@@ -1,0 +1,611 @@
+# Cloacina WebSocket API, written by hand for the Gná test corpus (GNA-T-0003).
+# Read from colliery-io/cloacina at commit 4da1433d920740e406a6e1038dcc059a96e13082:
+#   crates/cloacina-server/src/lib.rs                 (routes, nested under /v1)
+#   crates/cloacina-server/src/main.rs                (default bind 127.0.0.1:8080)
+#   crates/cloacina-server/src/routes/ws.rs           (accumulator and reactor sockets, WsAuthQuery)
+#   crates/cloacina-server/src/routes/delivery_ws.rs  (delivery socket)
+#   crates/cloacina-api-types/src/reactor.rs          (ReactorCommand, ReactorResponse)
+#   crates/cloacina-api-types/src/delivery.rs         (ServerMessage, ClientMessage, ReactorFiring)
+# The document describes the server: `send` is a frame the server sends,
+# `receive` is a frame the server receives.
+asyncapi: 3.0.0
+info:
+  title: Cloacina WebSocket API
+  version: 0.12.0
+  description: >-
+    Read from colliery-io/cloacina at commit 4da1433d920740e406a6e1038dcc059a96e13082:
+    crates/cloacina-server/src/routes/ws.rs, crates/cloacina-server/src/routes/delivery_ws.rs,
+    crates/cloacina-api-types/src/reactor.rs and crates/cloacina-api-types/src/delivery.rs.
+    The WebSocket sockets of the Cloacina server: events pushed into an
+    accumulator, commands to a reactor, and the delivery socket that a fleet
+    agent (and other recipients) opens.
+servers:
+  local:
+    host: localhost:8080
+    pathname: /v1
+    protocol: ws
+    description: >-
+      The server with its default bind address. Each WebSocket route is nested
+      under /v1. The upgrade request is authenticated like a REST route: a key
+      in the `Authorization: Bearer` header, or a single-use ticket from
+      `POST /v1/auth/ws-ticket` in the `token` query parameter. A raw key is not
+      accepted in the query.
+    security:
+      - $ref: '#/components/securitySchemes/bearerKey'
+      - $ref: '#/components/securitySchemes/wsTicket'
+channels:
+  accumulator:
+    address: /ws/accumulator/{name}
+    title: Accumulator stream
+    description: >-
+      External producers push events into the accumulators of this name. Each
+      event is a binary frame that holds the JSON of the accumulator's event
+      type; text frames are ignored. The server sends no data frames: when the
+      accumulator cannot be reached it closes the socket with code 4404. When
+      another replica runs the reactor of the accumulator, the handshake answers
+      307 with the URL of that replica.
+    parameters:
+      name:
+        description: Accumulator name.
+    messages:
+      accumulatorEvent:
+        $ref: '#/components/messages/AccumulatorEvent'
+  reactor:
+    address: /ws/reactor/{name}
+    title: Reactor stream
+    description: >-
+      Operators send commands to a reactor as JSON text frames
+      (`ReactorCommand`, tag `command`). The server answers each frame with one
+      JSON text frame (`ReactorResponse`, tag `type`). A frame that is not a
+      valid command is answered with `error`.
+    parameters:
+      name:
+        description: Reactor name.
+    messages:
+      forceFire:
+        $ref: '#/components/messages/ReactorForceFire'
+      fireWith:
+        $ref: '#/components/messages/ReactorFireWith'
+      getState:
+        $ref: '#/components/messages/ReactorGetState'
+      pause:
+        $ref: '#/components/messages/ReactorPause'
+      resume:
+        $ref: '#/components/messages/ReactorResume'
+      fired:
+        $ref: '#/components/messages/ReactorFired'
+      state:
+        $ref: '#/components/messages/ReactorState'
+      paused:
+        $ref: '#/components/messages/ReactorPaused'
+      resumed:
+        $ref: '#/components/messages/ReactorResumed'
+      error:
+        $ref: '#/components/messages/ReactorError'
+  delivery:
+    address: /ws/delivery/{recipient}
+    title: Delivery stream
+    description: >-
+      The substrate delivery socket. JSON text frames in both directions, tag
+      `type`. The server sends `welcome` first, then a `push` for each
+      delivery-outbox row of the recipient; the client acks each push.
+      Delivery is at least once: recipients are idempotent on the row `id`.
+      The fleet agent opens it as `agent:<agent_id>` and also sends reactor
+      checkpoints, status and metrics. An invalid client frame closes the
+      socket with 4400; a `hello` with another protocol version closes it with
+      4426. Binary frames are ignored.
+    parameters:
+      recipient:
+        description: >-
+          The recipient: `agent:<agent_id>`, `exec_events:<execution_id>` or
+          `ops_metrics:<scope>`.
+    messages:
+      welcome:
+        $ref: '#/components/messages/DeliveryWelcome'
+      push:
+        $ref: '#/components/messages/DeliveryPush'
+      reactorCheckpointStored:
+        $ref: '#/components/messages/DeliveryReactorCheckpointStored'
+      reactorCheckpointRefused:
+        $ref: '#/components/messages/DeliveryReactorCheckpointRefused'
+      hello:
+        $ref: '#/components/messages/DeliveryHello'
+      ack:
+        $ref: '#/components/messages/DeliveryAck'
+      reactorCheckpoint:
+        $ref: '#/components/messages/DeliveryReactorCheckpoint'
+      reactorStatus:
+        $ref: '#/components/messages/DeliveryReactorStatus'
+      reactorMetrics:
+        $ref: '#/components/messages/DeliveryReactorMetrics'
+operations:
+  receiveAccumulatorEvent:
+    action: receive
+    channel:
+      $ref: '#/channels/accumulator'
+    summary: A producer pushes one event into the accumulator.
+    messages:
+      - $ref: '#/channels/accumulator/messages/accumulatorEvent'
+  receiveReactorCommand:
+    action: receive
+    channel:
+      $ref: '#/channels/reactor'
+    summary: An operator sends a command to the reactor.
+    messages:
+      - $ref: '#/channels/reactor/messages/forceFire'
+      - $ref: '#/channels/reactor/messages/fireWith'
+      - $ref: '#/channels/reactor/messages/getState'
+      - $ref: '#/channels/reactor/messages/pause'
+      - $ref: '#/channels/reactor/messages/resume'
+  sendReactorResponse:
+    action: send
+    channel:
+      $ref: '#/channels/reactor'
+    summary: The server answers one command.
+    messages:
+      - $ref: '#/channels/reactor/messages/fired'
+      - $ref: '#/channels/reactor/messages/state'
+      - $ref: '#/channels/reactor/messages/paused'
+      - $ref: '#/channels/reactor/messages/resumed'
+      - $ref: '#/channels/reactor/messages/error'
+  sendDeliveryServerMessage:
+    action: send
+    channel:
+      $ref: '#/channels/delivery'
+    summary: Frames the server sends to the recipient (`ServerMessage`).
+    messages:
+      - $ref: '#/channels/delivery/messages/welcome'
+      - $ref: '#/channels/delivery/messages/push'
+      - $ref: '#/channels/delivery/messages/reactorCheckpointStored'
+      - $ref: '#/channels/delivery/messages/reactorCheckpointRefused'
+  receiveDeliveryClientMessage:
+    action: receive
+    channel:
+      $ref: '#/channels/delivery'
+    summary: Frames the recipient sends to the server (`ClientMessage`).
+    messages:
+      - $ref: '#/channels/delivery/messages/hello'
+      - $ref: '#/channels/delivery/messages/ack'
+      - $ref: '#/channels/delivery/messages/reactorCheckpoint'
+      - $ref: '#/channels/delivery/messages/reactorStatus'
+      - $ref: '#/channels/delivery/messages/reactorMetrics'
+components:
+  securitySchemes:
+    bearerKey:
+      type: http
+      scheme: bearer
+      description: "An API key in the `Authorization: Bearer <key>` header of the upgrade request."
+    wsTicket:
+      type: httpApiKey
+      name: token
+      in: query
+      description: >-
+        A single-use ticket with a short TTL from `POST /v1/auth/ws-ticket`, for a
+        client that cannot set the `Authorization` header (`WsAuthQuery.token`).
+  messages:
+    AccumulatorEvent:
+      name: AccumulatorEvent
+      title: Accumulator event
+      summary: >-
+        One event for the accumulator, sent as a binary frame. The bytes are the
+        JSON of the accumulator's own event type, which the accumulator
+        deserializes; the server does not define its shape.
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/AccumulatorEvent'
+    ReactorForceFire:
+      name: ReactorForceFire
+      title: force_fire
+      summary: Fire the graph with the reactor's current cache. Needs `reactors.operate`.
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/ReactorForceFire'
+    ReactorFireWith:
+      name: ReactorFireWith
+      title: fire_with
+      summary: Replace the reactor's cache with `cache`, then fire. Needs `reactors.operate`.
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/ReactorFireWith'
+    ReactorGetState:
+      name: ReactorGetState
+      title: get_state
+      summary: Read the reactor's cache.
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/ReactorGetState'
+    ReactorPause:
+      name: ReactorPause
+      title: pause
+      summary: Pause the reactor. Needs `reactors.operate`.
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/ReactorPause'
+    ReactorResume:
+      name: ReactorResume
+      title: resume
+      summary: Resume the reactor. Needs `reactors.operate`.
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/ReactorResume'
+    ReactorFired:
+      name: ReactorFired
+      title: fired
+      summary: The fire command was sent to the reactor.
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/ReactorFired'
+    ReactorState:
+      name: ReactorState
+      title: state
+      summary: The reactor's cache.
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/ReactorState'
+    ReactorPaused:
+      name: ReactorPaused
+      title: paused
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/ReactorPaused'
+    ReactorResumed:
+      name: ReactorResumed
+      title: resumed
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/ReactorResumed'
+    ReactorError:
+      name: ReactorError
+      title: error
+      summary: The command was invalid, not permitted or failed.
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/ReactorError'
+    DeliveryWelcome:
+      name: DeliveryWelcome
+      title: welcome
+      summary: Sent first on a new connection.
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/DeliveryWelcome'
+    DeliveryPush:
+      name: DeliveryPush
+      title: push
+      summary: A delivery-outbox row addressed to this recipient.
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/DeliveryPush'
+    DeliveryReactorCheckpointStored:
+      name: DeliveryReactorCheckpointStored
+      title: reactor_checkpoint_stored
+      summary: The answer to a `reactor_checkpoint` that the server stored.
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/DeliveryReactorCheckpointStored'
+    DeliveryReactorCheckpointRefused:
+      name: DeliveryReactorCheckpointRefused
+      title: reactor_checkpoint_refused
+      summary: >-
+        The answer to a `reactor_checkpoint` of an agent that is not the owner of
+        the reactor at that epoch. Nothing was stored; the agent stops the reactor.
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/DeliveryReactorCheckpointRefused'
+    DeliveryHello:
+      name: DeliveryHello
+      title: hello
+      summary: Optional connect-time advisory. The server checks `protocol_version`; v1 ignores `since_id`.
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/DeliveryHello'
+    DeliveryAck:
+      name: DeliveryAck
+      title: ack
+      summary: The recipient has processed row `id`. Idempotent.
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/DeliveryAck'
+    DeliveryReactorCheckpoint:
+      name: DeliveryReactorCheckpoint
+      title: reactor_checkpoint
+      summary: >-
+        An agent's checkpoint of a reactor it runs. Answered with
+        `reactor_checkpoint_stored` or `reactor_checkpoint_refused`.
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/DeliveryReactorCheckpoint'
+    DeliveryReactorStatus:
+      name: DeliveryReactorStatus
+      title: reactor_status
+      summary: What an agent reports of a reactor it runs. No answer.
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/DeliveryReactorStatus'
+    DeliveryReactorMetrics:
+      name: DeliveryReactorMetrics
+      title: reactor_metrics
+      summary: The metrics the worker of a reactor recorded since the frame before. No answer.
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/DeliveryReactorMetrics'
+  schemas:
+    AccumulatorEvent:
+      description: >-
+        Any JSON value: the event type of the accumulator. The server forwards
+        the bytes of the binary frame as they are.
+    ProtocolVersion:
+      type: integer
+      format: int32
+      minimum: 0
+      description: The substrate protocol version (u32). This server speaks 1.
+    Bytes:
+      type: array
+      description: A Rust `Vec<u8>`, which serde_json writes as an array of numbers.
+      items:
+        type: integer
+        minimum: 0
+        maximum: 255
+    # ReactorCommand: #[serde(tag = "command", rename_all = "snake_case")]
+    ReactorForceFire:
+      type: object
+      required: [command]
+      properties:
+        command:
+          type: string
+          const: force_fire
+    ReactorFireWith:
+      type: object
+      required: [command, cache]
+      properties:
+        command:
+          type: string
+          const: fire_with
+        cache:
+          type: object
+          description: The new input cache, by source name (`HashMap<String, Vec<u8>>`).
+          additionalProperties:
+            $ref: '#/components/schemas/Bytes'
+    ReactorGetState:
+      type: object
+      required: [command]
+      properties:
+        command:
+          type: string
+          const: get_state
+    ReactorPause:
+      type: object
+      required: [command]
+      properties:
+        command:
+          type: string
+          const: pause
+    ReactorResume:
+      type: object
+      required: [command]
+      properties:
+        command:
+          type: string
+          const: resume
+    # ReactorResponse: #[serde(tag = "type", rename_all = "snake_case")]
+    ReactorFired:
+      type: object
+      required: [type]
+      properties:
+        type:
+          type: string
+          const: fired
+    ReactorState:
+      type: object
+      required: [type, cache]
+      properties:
+        type:
+          type: string
+          const: state
+        cache:
+          type: object
+          description: The cache, by source name (`HashMap<String, String>`).
+          additionalProperties:
+            type: string
+    ReactorPaused:
+      type: object
+      required: [type]
+      properties:
+        type:
+          type: string
+          const: paused
+    ReactorResumed:
+      type: object
+      required: [type]
+      properties:
+        type:
+          type: string
+          const: resumed
+    ReactorError:
+      type: object
+      required: [type, message]
+      properties:
+        type:
+          type: string
+          const: error
+        message:
+          type: string
+    # ServerMessage: #[serde(tag = "type", rename_all = "snake_case")]
+    DeliveryWelcome:
+      type: object
+      required: [type, protocol_version, max_known_id]
+      properties:
+        type:
+          type: string
+          const: welcome
+        protocol_version:
+          $ref: '#/components/schemas/ProtocolVersion'
+        max_known_id:
+          type: integer
+          format: int64
+          description: Advisory; v1 sends 0.
+    DeliveryPush:
+      type: object
+      required: [type, protocol_version, id, kind, recipient, tenant_id, payload_b64]
+      properties:
+        type:
+          type: string
+          const: push
+        protocol_version:
+          $ref: '#/components/schemas/ProtocolVersion'
+        id:
+          type: integer
+          format: int64
+          description: The outbox row id. Ack it with `ack`.
+        kind:
+          type: string
+          description: The kind of the row, which says what the payload holds.
+        recipient:
+          type: string
+        tenant_id:
+          type: [string, "null"]
+        payload_b64:
+          type: string
+          contentEncoding: base64
+          description: Base64 of the raw bytes of `delivery_outbox.payload`.
+    DeliveryReactorCheckpointStored:
+      type: object
+      required: [type, protocol_version, reactor_name, epoch, version]
+      properties:
+        type:
+          type: string
+          const: reactor_checkpoint_stored
+        protocol_version:
+          $ref: '#/components/schemas/ProtocolVersion'
+        reactor_name:
+          type: string
+        epoch:
+          type: integer
+          format: int64
+        version:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The version that is stored now (u64).
+    DeliveryReactorCheckpointRefused:
+      type: object
+      required: [type, protocol_version, reactor_name, epoch]
+      properties:
+        type:
+          type: string
+          const: reactor_checkpoint_refused
+        protocol_version:
+          $ref: '#/components/schemas/ProtocolVersion'
+        reactor_name:
+          type: string
+        epoch:
+          type: integer
+          format: int64
+    # ClientMessage: #[serde(tag = "type", rename_all = "snake_case")]
+    DeliveryHello:
+      type: object
+      required: [type, protocol_version]
+      properties:
+        type:
+          type: string
+          const: hello
+        protocol_version:
+          $ref: '#/components/schemas/ProtocolVersion'
+        since_id:
+          type: [integer, "null"]
+          format: int64
+          description: >-
+            `Option<i64>`: serde writes it as null when it is None, and reads a
+            missing field as None.
+    DeliveryAck:
+      type: object
+      required: [type, protocol_version, id]
+      properties:
+        type:
+          type: string
+          const: ack
+        protocol_version:
+          $ref: '#/components/schemas/ProtocolVersion'
+        id:
+          type: integer
+          format: int64
+    DeliveryReactorCheckpoint:
+      type: object
+      required: [type, protocol_version, reactor_name, epoch, version, state]
+      properties:
+        type:
+          type: string
+          const: reactor_checkpoint
+        protocol_version:
+          $ref: '#/components/schemas/ProtocolVersion'
+        reactor_name:
+          type: string
+        epoch:
+          type: integer
+          format: int64
+        version:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The agent's count of this checkpoint (u64); it rises with each one.
+        state:
+          type: string
+          contentEncoding: base64
+          description: Base64 of the state of the reactor and its accumulators.
+        firings:
+          type: array
+          description: Left out when empty (`skip_serializing_if = "Vec::is_empty"`, `default`).
+          items:
+            $ref: '#/components/schemas/ReactorFiring'
+    ReactorFiring:
+      type: object
+      required: [reactor, fired_at_unix_ms]
+      properties:
+        reactor:
+          type: string
+        payload:
+          description: >-
+            The inputs of the firing (`Option<Vec<u8>>`). Left out when None
+            (`skip_serializing_if = "Option::is_none"`, `default`); serde also
+            reads null as None.
+          type: [array, "null"]
+          items:
+            type: integer
+            minimum: 0
+            maximum: 255
+        fired_at_unix_ms:
+          type: integer
+          format: int64
+    DeliveryReactorStatus:
+      type: object
+      required: [type, protocol_version, reactor_name, epoch, status]
+      properties:
+        type:
+          type: string
+          const: reactor_status
+        protocol_version:
+          $ref: '#/components/schemas/ProtocolVersion'
+        reactor_name:
+          type: string
+        epoch:
+          type: integer
+          format: int64
+        status:
+          type: string
+          description: The health, counters and state of the reactor, as JSON text.
+    DeliveryReactorMetrics:
+      type: object
+      required: [type, protocol_version, reactor_name, epoch, metrics]
+      properties:
+        type:
+          type: string
+          const: reactor_metrics
+        protocol_version:
+          $ref: '#/components/schemas/ProtocolVersion'
+        reactor_name:
+          type: string
+        epoch:
+          type: integer
+          format: int64
+        metrics:
+          type: string
+          description: Counter increases, gauge values and histogram observations, as JSON text.

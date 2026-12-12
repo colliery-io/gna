@@ -1,0 +1,1124 @@
+---
+source: crates/gna-ir/tests/snapshots.rs
+assertion_line: 58
+expression: ir
+input_file: corpus/colliery/cloacina.yaml
+---
+{
+  "ir_version": 2,
+  "source_version": "3.0.0",
+  "document_describes": "server",
+  "info": {
+    "title": "Cloacina WebSocket API",
+    "version": "0.12.0",
+    "description": "Read from colliery-io/cloacina at commit 4da1433d920740e406a6e1038dcc059a96e13082: crates/cloacina-server/src/routes/ws.rs, crates/cloacina-server/src/routes/delivery_ws.rs, crates/cloacina-api-types/src/reactor.rs and crates/cloacina-api-types/src/delivery.rs. The WebSocket sockets of the Cloacina server: events pushed into an accumulator, commands to a reactor, and the delivery socket that a fleet agent (and other recipients) opens."
+  },
+  "servers": [
+    {
+      "name": "local",
+      "host": "localhost:8080",
+      "protocol": "ws",
+      "pathname": "/v1",
+      "description": "The server with its default bind address. Each WebSocket route is nested under /v1. The upgrade request is authenticated like a REST route: a key in the `Authorization: Bearer` header, or a single-use ticket from `POST /v1/auth/ws-ticket` in the `token` query parameter. A raw key is not accepted in the query."
+    }
+  ],
+  "channels": [
+    {
+      "name": "accumulator",
+      "address": "/ws/accumulator/{name}",
+      "parameters": [
+        {
+          "name": "name",
+          "description": "Accumulator name."
+        }
+      ],
+      "messages": [
+        {
+          "key": "accumulatorEvent",
+          "name": "AccumulatorEvent",
+          "title": "Accumulator event",
+          "summary": "One event for the accumulator, sent as a binary frame. The bytes are the JSON of the accumulator's own event type, which the accumulator deserializes; the server does not define its shape.",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "AccumulatorEvent"
+          }
+        }
+      ],
+      "outbound": {
+        "members": [
+          {
+            "message": "accumulatorEvent"
+          }
+        ],
+        "unknown_name": "Unknown"
+      },
+      "description": "External producers push events into the accumulators of this name. Each event is a binary frame that holds the JSON of the accumulator's event type; text frames are ignored. The server sends no data frames: when the accumulator cannot be reached it closes the socket with code 4404. When another replica runs the reactor of the accumulator, the handshake answers 307 with the URL of that replica."
+    },
+    {
+      "name": "delivery",
+      "address": "/ws/delivery/{recipient}",
+      "parameters": [
+        {
+          "name": "recipient",
+          "description": "The recipient: `agent:<agent_id>`, `exec_events:<execution_id>` or `ops_metrics:<scope>`."
+        }
+      ],
+      "messages": [
+        {
+          "key": "ack",
+          "name": "DeliveryAck",
+          "title": "ack",
+          "summary": "The recipient has processed row `id`. Idempotent.",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "DeliveryAck"
+          }
+        },
+        {
+          "key": "hello",
+          "name": "DeliveryHello",
+          "title": "hello",
+          "summary": "Optional connect-time advisory. The server checks `protocol_version`; v1 ignores `since_id`.",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "DeliveryHello"
+          }
+        },
+        {
+          "key": "push",
+          "name": "DeliveryPush",
+          "title": "push",
+          "summary": "A delivery-outbox row addressed to this recipient.",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "DeliveryPush"
+          }
+        },
+        {
+          "key": "reactorCheckpoint",
+          "name": "DeliveryReactorCheckpoint",
+          "title": "reactor_checkpoint",
+          "summary": "An agent's checkpoint of a reactor it runs. Answered with `reactor_checkpoint_stored` or `reactor_checkpoint_refused`.",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "DeliveryReactorCheckpoint"
+          }
+        },
+        {
+          "key": "reactorCheckpointRefused",
+          "name": "DeliveryReactorCheckpointRefused",
+          "title": "reactor_checkpoint_refused",
+          "summary": "The answer to a `reactor_checkpoint` of an agent that is not the owner of the reactor at that epoch. Nothing was stored; the agent stops the reactor.",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "DeliveryReactorCheckpointRefused"
+          }
+        },
+        {
+          "key": "reactorCheckpointStored",
+          "name": "DeliveryReactorCheckpointStored",
+          "title": "reactor_checkpoint_stored",
+          "summary": "The answer to a `reactor_checkpoint` that the server stored.",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "DeliveryReactorCheckpointStored"
+          }
+        },
+        {
+          "key": "reactorMetrics",
+          "name": "DeliveryReactorMetrics",
+          "title": "reactor_metrics",
+          "summary": "The metrics the worker of a reactor recorded since the frame before. No answer.",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "DeliveryReactorMetrics"
+          }
+        },
+        {
+          "key": "reactorStatus",
+          "name": "DeliveryReactorStatus",
+          "title": "reactor_status",
+          "summary": "What an agent reports of a reactor it runs. No answer.",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "DeliveryReactorStatus"
+          }
+        },
+        {
+          "key": "welcome",
+          "name": "DeliveryWelcome",
+          "title": "welcome",
+          "summary": "Sent first on a new connection.",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "DeliveryWelcome"
+          }
+        }
+      ],
+      "inbound": {
+        "tag": "type",
+        "members": [
+          {
+            "message": "welcome",
+            "tag_value": "welcome"
+          },
+          {
+            "message": "push",
+            "tag_value": "push"
+          },
+          {
+            "message": "reactorCheckpointStored",
+            "tag_value": "reactor_checkpoint_stored"
+          },
+          {
+            "message": "reactorCheckpointRefused",
+            "tag_value": "reactor_checkpoint_refused"
+          }
+        ],
+        "unknown_name": "Unknown"
+      },
+      "outbound": {
+        "tag": "type",
+        "members": [
+          {
+            "message": "hello",
+            "tag_value": "hello"
+          },
+          {
+            "message": "ack",
+            "tag_value": "ack"
+          },
+          {
+            "message": "reactorCheckpoint",
+            "tag_value": "reactor_checkpoint"
+          },
+          {
+            "message": "reactorStatus",
+            "tag_value": "reactor_status"
+          },
+          {
+            "message": "reactorMetrics",
+            "tag_value": "reactor_metrics"
+          }
+        ],
+        "unknown_name": "Unknown"
+      },
+      "description": "The substrate delivery socket. JSON text frames in both directions, tag `type`. The server sends `welcome` first, then a `push` for each delivery-outbox row of the recipient; the client acks each push. Delivery is at least once: recipients are idempotent on the row `id`. The fleet agent opens it as `agent:<agent_id>` and also sends reactor checkpoints, status and metrics. An invalid client frame closes the socket with 4400; a `hello` with another protocol version closes it with 4426. Binary frames are ignored."
+    },
+    {
+      "name": "reactor",
+      "address": "/ws/reactor/{name}",
+      "parameters": [
+        {
+          "name": "name",
+          "description": "Reactor name."
+        }
+      ],
+      "messages": [
+        {
+          "key": "error",
+          "name": "ReactorError",
+          "title": "error",
+          "summary": "The command was invalid, not permitted or failed.",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "ReactorError"
+          }
+        },
+        {
+          "key": "fireWith",
+          "name": "ReactorFireWith",
+          "title": "fire_with",
+          "summary": "Replace the reactor's cache with `cache`, then fire. Needs `reactors.operate`.",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "ReactorFireWith"
+          }
+        },
+        {
+          "key": "fired",
+          "name": "ReactorFired",
+          "title": "fired",
+          "summary": "The fire command was sent to the reactor.",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "ReactorFired"
+          }
+        },
+        {
+          "key": "forceFire",
+          "name": "ReactorForceFire",
+          "title": "force_fire",
+          "summary": "Fire the graph with the reactor's current cache. Needs `reactors.operate`.",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "ReactorForceFire"
+          }
+        },
+        {
+          "key": "getState",
+          "name": "ReactorGetState",
+          "title": "get_state",
+          "summary": "Read the reactor's cache.",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "ReactorGetState"
+          }
+        },
+        {
+          "key": "pause",
+          "name": "ReactorPause",
+          "title": "pause",
+          "summary": "Pause the reactor. Needs `reactors.operate`.",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "ReactorPause"
+          }
+        },
+        {
+          "key": "paused",
+          "name": "ReactorPaused",
+          "title": "paused",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "ReactorPaused"
+          }
+        },
+        {
+          "key": "resume",
+          "name": "ReactorResume",
+          "title": "resume",
+          "summary": "Resume the reactor. Needs `reactors.operate`.",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "ReactorResume"
+          }
+        },
+        {
+          "key": "resumed",
+          "name": "ReactorResumed",
+          "title": "resumed",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "ReactorResumed"
+          }
+        },
+        {
+          "key": "state",
+          "name": "ReactorState",
+          "title": "state",
+          "summary": "The reactor's cache.",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "ReactorState"
+          }
+        }
+      ],
+      "inbound": {
+        "tag": "type",
+        "members": [
+          {
+            "message": "fired",
+            "tag_value": "fired"
+          },
+          {
+            "message": "state",
+            "tag_value": "state"
+          },
+          {
+            "message": "paused",
+            "tag_value": "paused"
+          },
+          {
+            "message": "resumed",
+            "tag_value": "resumed"
+          },
+          {
+            "message": "error",
+            "tag_value": "error"
+          }
+        ],
+        "unknown_name": "Unknown"
+      },
+      "outbound": {
+        "tag": "command",
+        "members": [
+          {
+            "message": "forceFire",
+            "tag_value": "force_fire"
+          },
+          {
+            "message": "fireWith",
+            "tag_value": "fire_with"
+          },
+          {
+            "message": "getState",
+            "tag_value": "get_state"
+          },
+          {
+            "message": "pause",
+            "tag_value": "pause"
+          },
+          {
+            "message": "resume",
+            "tag_value": "resume"
+          }
+        ],
+        "unknown_name": "Unknown"
+      },
+      "description": "Operators send commands to a reactor as JSON text frames (`ReactorCommand`, tag `command`). The server answers each frame with one JSON text frame (`ReactorResponse`, tag `type`). A frame that is not a valid command is answered with `error`."
+    }
+  ],
+  "operations": [
+    {
+      "name": "receiveAccumulatorEvent",
+      "action": "receive",
+      "channel": "accumulator",
+      "messages": [
+        "accumulatorEvent"
+      ],
+      "summary": "A producer pushes one event into the accumulator."
+    },
+    {
+      "name": "receiveDeliveryClientMessage",
+      "action": "receive",
+      "channel": "delivery",
+      "messages": [
+        "hello",
+        "ack",
+        "reactorCheckpoint",
+        "reactorStatus",
+        "reactorMetrics"
+      ],
+      "summary": "Frames the recipient sends to the server (`ClientMessage`)."
+    },
+    {
+      "name": "receiveReactorCommand",
+      "action": "receive",
+      "channel": "reactor",
+      "messages": [
+        "forceFire",
+        "fireWith",
+        "getState",
+        "pause",
+        "resume"
+      ],
+      "summary": "An operator sends a command to the reactor."
+    },
+    {
+      "name": "sendDeliveryServerMessage",
+      "action": "send",
+      "channel": "delivery",
+      "messages": [
+        "welcome",
+        "push",
+        "reactorCheckpointStored",
+        "reactorCheckpointRefused"
+      ],
+      "summary": "Frames the server sends to the recipient (`ServerMessage`)."
+    },
+    {
+      "name": "sendReactorResponse",
+      "action": "send",
+      "channel": "reactor",
+      "messages": [
+        "fired",
+        "state",
+        "paused",
+        "resumed",
+        "error"
+      ],
+      "summary": "The server answers one command."
+    }
+  ],
+  "schemas": [
+    {
+      "name": "AccumulatorEvent",
+      "schema": {
+        "kind": "any",
+        "description": "Any JSON value: the event type of the accumulator. The server forwards the bytes of the binary frame as they are."
+      }
+    },
+    {
+      "name": "Bytes",
+      "schema": {
+        "kind": "array",
+        "items": {
+          "kind": "integer"
+        },
+        "description": "A Rust `Vec<u8>`, which serde_json writes as an array of numbers."
+      }
+    },
+    {
+      "name": "DeliveryAck",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "id",
+            "required": true,
+            "schema": {
+              "kind": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "protocol_version",
+            "required": true,
+            "schema": {
+              "kind": "ref",
+              "name": "ProtocolVersion"
+            }
+          },
+          {
+            "name": "type",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "ack"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "DeliveryHello",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "protocol_version",
+            "required": true,
+            "schema": {
+              "kind": "ref",
+              "name": "ProtocolVersion"
+            }
+          },
+          {
+            "name": "since_id",
+            "required": false,
+            "schema": {
+              "kind": "integer",
+              "nullable": true,
+              "description": "`Option<i64>`: serde writes it as null when it is None, and reads a missing field as None.",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "type",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "hello"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "DeliveryPush",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "id",
+            "required": true,
+            "schema": {
+              "kind": "integer",
+              "description": "The outbox row id. Ack it with `ack`.",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "description": "The kind of the row, which says what the payload holds."
+            }
+          },
+          {
+            "name": "payload_b64",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "description": "Base64 of the raw bytes of `delivery_outbox.payload`."
+            }
+          },
+          {
+            "name": "protocol_version",
+            "required": true,
+            "schema": {
+              "kind": "ref",
+              "name": "ProtocolVersion"
+            }
+          },
+          {
+            "name": "recipient",
+            "required": true,
+            "schema": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "type",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "push"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "DeliveryReactorCheckpoint",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "epoch",
+            "required": true,
+            "schema": {
+              "kind": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "firings",
+            "required": false,
+            "schema": {
+              "kind": "array",
+              "items": {
+                "kind": "ref",
+                "name": "ReactorFiring"
+              },
+              "description": "Left out when empty (`skip_serializing_if = \"Vec::is_empty\"`, `default`)."
+            }
+          },
+          {
+            "name": "protocol_version",
+            "required": true,
+            "schema": {
+              "kind": "ref",
+              "name": "ProtocolVersion"
+            }
+          },
+          {
+            "name": "reactor_name",
+            "required": true,
+            "schema": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "state",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "description": "Base64 of the state of the reactor and its accumulators."
+            }
+          },
+          {
+            "name": "type",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "reactor_checkpoint"
+            }
+          },
+          {
+            "name": "version",
+            "required": true,
+            "schema": {
+              "kind": "integer",
+              "description": "The agent's count of this checkpoint (u64); it rises with each one.",
+              "format": "int64"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "DeliveryReactorCheckpointRefused",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "epoch",
+            "required": true,
+            "schema": {
+              "kind": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "protocol_version",
+            "required": true,
+            "schema": {
+              "kind": "ref",
+              "name": "ProtocolVersion"
+            }
+          },
+          {
+            "name": "reactor_name",
+            "required": true,
+            "schema": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "type",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "reactor_checkpoint_refused"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "DeliveryReactorCheckpointStored",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "epoch",
+            "required": true,
+            "schema": {
+              "kind": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "protocol_version",
+            "required": true,
+            "schema": {
+              "kind": "ref",
+              "name": "ProtocolVersion"
+            }
+          },
+          {
+            "name": "reactor_name",
+            "required": true,
+            "schema": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "type",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "reactor_checkpoint_stored"
+            }
+          },
+          {
+            "name": "version",
+            "required": true,
+            "schema": {
+              "kind": "integer",
+              "description": "The version that is stored now (u64).",
+              "format": "int64"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "DeliveryReactorMetrics",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "epoch",
+            "required": true,
+            "schema": {
+              "kind": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "metrics",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "description": "Counter increases, gauge values and histogram observations, as JSON text."
+            }
+          },
+          {
+            "name": "protocol_version",
+            "required": true,
+            "schema": {
+              "kind": "ref",
+              "name": "ProtocolVersion"
+            }
+          },
+          {
+            "name": "reactor_name",
+            "required": true,
+            "schema": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "type",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "reactor_metrics"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "DeliveryReactorStatus",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "epoch",
+            "required": true,
+            "schema": {
+              "kind": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "protocol_version",
+            "required": true,
+            "schema": {
+              "kind": "ref",
+              "name": "ProtocolVersion"
+            }
+          },
+          {
+            "name": "reactor_name",
+            "required": true,
+            "schema": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "description": "The health, counters and state of the reactor, as JSON text."
+            }
+          },
+          {
+            "name": "type",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "reactor_status"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "DeliveryWelcome",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "max_known_id",
+            "required": true,
+            "schema": {
+              "kind": "integer",
+              "description": "Advisory; v1 sends 0.",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "protocol_version",
+            "required": true,
+            "schema": {
+              "kind": "ref",
+              "name": "ProtocolVersion"
+            }
+          },
+          {
+            "name": "type",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "welcome"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ProtocolVersion",
+      "schema": {
+        "kind": "integer",
+        "description": "The substrate protocol version (u32). This server speaks 1.",
+        "format": "int32"
+      }
+    },
+    {
+      "name": "ReactorError",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "message",
+            "required": true,
+            "schema": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "type",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "error"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ReactorFireWith",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "cache",
+            "required": true,
+            "schema": {
+              "kind": "object",
+              "properties": [],
+              "additional_properties": {
+                "schema": {
+                  "kind": "ref",
+                  "name": "Bytes"
+                }
+              },
+              "description": "The new input cache, by source name (`HashMap<String, Vec<u8>>`)."
+            }
+          },
+          {
+            "name": "command",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "fire_with"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ReactorFired",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "type",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "fired"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ReactorFiring",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "fired_at_unix_ms",
+            "required": true,
+            "schema": {
+              "kind": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "payload",
+            "required": false,
+            "schema": {
+              "kind": "array",
+              "items": {
+                "kind": "integer"
+              },
+              "nullable": true,
+              "description": "The inputs of the firing (`Option<Vec<u8>>`). Left out when None (`skip_serializing_if = \"Option::is_none\"`, `default`); serde also reads null as None."
+            }
+          },
+          {
+            "name": "reactor",
+            "required": true,
+            "schema": {
+              "kind": "string"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ReactorForceFire",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "command",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "force_fire"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ReactorGetState",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "command",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "get_state"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ReactorPause",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "command",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "pause"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ReactorPaused",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "type",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "paused"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ReactorResume",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "command",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "resume"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ReactorResumed",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "type",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "resumed"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ReactorState",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "cache",
+            "required": true,
+            "schema": {
+              "kind": "object",
+              "properties": [],
+              "additional_properties": {
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              "description": "The cache, by source name (`HashMap<String, String>`)."
+            }
+          },
+          {
+            "name": "type",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "state"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,1397 @@
+---
+source: crates/gna-ir/tests/snapshots.rs
+assertion_line: 58
+expression: ir
+input_file: corpus/colliery/brokkr.yaml
+---
+{
+  "ir_version": 2,
+  "source_version": "3.0.0",
+  "document_describes": "server",
+  "info": {
+    "title": "Brokkr WebSocket API",
+    "version": "0.12.1",
+    "description": "Read from colliery-io/brokkr at commit b3181bf814ef74d84576b6c4c96c1a1137b192f6. Message types: crates/brokkr-wire/src/lib.rs, crates/brokkr-models/src/models/work_orders.rs, crates/brokkr-models/src/models/agent_targets.rs, crates/brokkr-models/src/models/stacks.rs, crates/brokkr-models/src/models/agent_events.rs, crates/brokkr-models/src/models/deployment_health.rs. Endpoints: crates/brokkr-broker/src/ws/handler.rs, crates/brokkr-broker/src/ws/subscribe.rs, crates/brokkr-broker/src/ws/fleet_subscribe.rs. Each frame is a JSON text frame of the adjacently tagged enum WsMessage ({\"type\": ..., \"body\": ...})."
+  },
+  "servers": [
+    {
+      "name": "local",
+      "host": "localhost:3000",
+      "protocol": "ws",
+      "description": "The broker binds 0.0.0.0:3000 (crates/brokkr-broker/src/cli/commands.rs). The WebSocket routes are merged at the root of the router, with no prefix."
+    }
+  ],
+  "channels": [
+    {
+      "name": "agent",
+      "address": "/internal/ws/agent",
+      "messages": [
+        {
+          "key": "AgentEvent",
+          "name": "agent_event",
+          "title": "Agent event",
+          "summary": "A deployment event of the agent (WsMessage::AgentEvent).",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "AgentEventMessage"
+          }
+        },
+        {
+          "key": "AgentHealth",
+          "name": "agent_health",
+          "title": "Agent health",
+          "summary": "Health of a deployment object (WsMessage::AgentHealth).",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "AgentHealthMessage"
+          }
+        },
+        {
+          "key": "Heartbeat",
+          "name": "heartbeat",
+          "title": "Heartbeat",
+          "summary": "Agent liveness tick (WsMessage::Heartbeat).",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "HeartbeatMessage"
+          }
+        },
+        {
+          "key": "K8sEvent",
+          "name": "k8s_event",
+          "title": "Kubernetes event",
+          "summary": "A Kubernetes Event of a managed object (WsMessage::K8sEvent).",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "K8sEventMessage"
+          }
+        },
+        {
+          "key": "LogGap",
+          "name": "log_gap",
+          "title": "Log gap",
+          "summary": "Log lines were dropped (WsMessage::LogGap).",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "LogGapMessage"
+          }
+        },
+        {
+          "key": "PodLogLine",
+          "name": "pod_log_line",
+          "title": "Pod log line",
+          "summary": "One line of pod log output (WsMessage::PodLogLine).",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "PodLogLineMessage"
+          }
+        },
+        {
+          "key": "StackChanged",
+          "name": "stack_changed",
+          "title": "Stack changed",
+          "summary": "A targeted stack changed (WsMessage::StackChanged).",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "StackChangedMessage"
+          }
+        },
+        {
+          "key": "TargetChanged",
+          "name": "target_changed",
+          "title": "Target changed",
+          "summary": "The agent's targets changed (WsMessage::TargetChanged).",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "TargetChangedMessage"
+          }
+        },
+        {
+          "key": "WorkOrder",
+          "name": "work_order",
+          "title": "Work order",
+          "summary": "A work order for the agent (WsMessage::WorkOrder).",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "WorkOrderMessage"
+          }
+        }
+      ],
+      "inbound": {
+        "tag": "type",
+        "members": [
+          {
+            "message": "WorkOrder",
+            "tag_value": "work_order"
+          },
+          {
+            "message": "TargetChanged",
+            "tag_value": "target_changed"
+          },
+          {
+            "message": "StackChanged",
+            "tag_value": "stack_changed"
+          }
+        ],
+        "unknown_name": "Unknown"
+      },
+      "outbound": {
+        "tag": "type",
+        "members": [
+          {
+            "message": "Heartbeat",
+            "tag_value": "heartbeat"
+          },
+          {
+            "message": "AgentEvent",
+            "tag_value": "agent_event"
+          },
+          {
+            "message": "AgentHealth",
+            "tag_value": "agent_health"
+          },
+          {
+            "message": "K8sEvent",
+            "tag_value": "k8s_event"
+          },
+          {
+            "message": "PodLogLine",
+            "tag_value": "pod_log_line"
+          },
+          {
+            "message": "LogGap",
+            "tag_value": "log_gap"
+          }
+        ],
+        "unknown_name": "Unknown"
+      },
+      "description": "Internal two-way channel between the broker and one agent. The PAK must be an agent's (an admin or generator PAK gets 403). The upgrade answer carries the header x-brokkr-wire-capabilities (comma-separated; this broker sends \"work-order-telemetry\"): an agent sends K8sEvent and PodLogLine with a work_order_id and no stack_id only when the broker names that capability. The broker drops a control-plane variant that it receives on this channel, and a telemetry frame whose agent_id is not the connection's agent."
+    },
+    {
+      "name": "fleetLive",
+      "address": "/api/v1/fleet/live",
+      "messages": [
+        {
+          "key": "FleetUpdate",
+          "name": "fleet_update",
+          "title": "Fleet update",
+          "summary": "One agent's full fleet record (WsMessage::FleetUpdate).",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "FleetUpdateMessage"
+          }
+        }
+      ],
+      "inbound": {
+        "members": [
+          {
+            "message": "FleetUpdate"
+          }
+        ],
+        "unknown_name": "Unknown"
+      },
+      "description": "Read-only push of per-agent fleet records. Admin PAK only. Same subprotocol auth as stackLive. A lagging subscriber's missed frames are dropped with no marker. The broker ignores every frame the client sends."
+    },
+    {
+      "name": "stackLive",
+      "address": "/api/v1/stacks/{id}/live",
+      "parameters": [
+        {
+          "name": "id",
+          "description": "The stack id (UUID)."
+        }
+      ],
+      "messages": [
+        {
+          "key": "K8sEvent",
+          "name": "k8s_event",
+          "title": "Kubernetes event",
+          "summary": "A Kubernetes Event of a managed object (WsMessage::K8sEvent).",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "K8sEventMessage"
+          }
+        },
+        {
+          "key": "LogGap",
+          "name": "log_gap",
+          "title": "Log gap",
+          "summary": "Log lines were dropped (WsMessage::LogGap).",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "LogGapMessage"
+          }
+        },
+        {
+          "key": "PodLogLine",
+          "name": "pod_log_line",
+          "title": "Pod log line",
+          "summary": "One line of pod log output (WsMessage::PodLogLine).",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "PodLogLineMessage"
+          }
+        }
+      ],
+      "inbound": {
+        "tag": "type",
+        "members": [
+          {
+            "message": "K8sEvent",
+            "tag_value": "k8s_event"
+          },
+          {
+            "message": "PodLogLine",
+            "tag_value": "pod_log_line"
+          },
+          {
+            "message": "LogGap",
+            "tag_value": "log_gap"
+          }
+        ],
+        "unknown_name": "Unknown"
+      },
+      "description": "Read-only, short-lived tail of the kube events and pod log lines of one stack. Allowed for an admin PAK or the PAK of the generator that owns the stack. A browser may pass the PAK as the subprotocol \"brokkr.pak.<PAK>\" in Sec-WebSocket-Protocol in place of the Authorization header; the broker echoes the subprotocol \"brokkr.v1\" when offered. The broker ignores every frame the client sends. When the subscriber lags, the broker sends a synthetic LogGap with a nil agent_id and reason buffer_full. Telemetry of a work order is not streamed here."
+    }
+  ],
+  "operations": [
+    {
+      "name": "receiveAgentUplink",
+      "action": "receive",
+      "channel": "agent",
+      "messages": [
+        "Heartbeat",
+        "AgentEvent",
+        "AgentHealth",
+        "K8sEvent",
+        "PodLogLine",
+        "LogGap"
+      ]
+    },
+    {
+      "name": "sendAgentControl",
+      "action": "send",
+      "channel": "agent",
+      "messages": [
+        "WorkOrder",
+        "TargetChanged",
+        "StackChanged"
+      ]
+    },
+    {
+      "name": "sendFleetLive",
+      "action": "send",
+      "channel": "fleetLive",
+      "messages": [
+        "FleetUpdate"
+      ]
+    },
+    {
+      "name": "sendStackLive",
+      "action": "send",
+      "channel": "stackLive",
+      "messages": [
+        "K8sEvent",
+        "PodLogLine",
+        "LogGap"
+      ]
+    }
+  ],
+  "schemas": [
+    {
+      "name": "AgentEvent",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "created_at",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "deleted_at",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "nullable": true,
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "deployment_object_id",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "event_type",
+            "required": true,
+            "schema": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "message",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "status",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "description": "For example SUCCESS. A plain string in the code."
+            }
+          },
+          {
+            "name": "updated_at",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "description": "brokkr_models::models::agent_events::AgentEvent"
+      }
+    },
+    {
+      "name": "AgentEventMessage",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "body",
+            "required": true,
+            "schema": {
+              "kind": "ref",
+              "name": "AgentEvent"
+            }
+          },
+          {
+            "name": "type",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "agent_event"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "AgentHealthMessage",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "body",
+            "required": true,
+            "schema": {
+              "kind": "ref",
+              "name": "DeploymentHealth"
+            }
+          },
+          {
+            "name": "type",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "agent_health"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "AgentTarget",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "stack_id",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "description": "brokkr_models::models::agent_targets::AgentTarget"
+      }
+    },
+    {
+      "name": "DeploymentHealth",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "checked_at",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "created_at",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "deployment_object_id",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "description": "For example healthy, degraded or failing. A plain string in the code."
+            }
+          },
+          {
+            "name": "summary",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "nullable": true,
+              "description": "A JSON document (HealthSummary) encoded as a string."
+            }
+          },
+          {
+            "name": "updated_at",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "description": "brokkr_models::models::deployment_health::DeploymentHealth"
+      }
+    },
+    {
+      "name": "FleetAgentRecord",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "claimed_work_orders",
+            "required": true,
+            "schema": {
+              "kind": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "cluster_name",
+            "required": true,
+            "schema": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "connected_since",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "nullable": true,
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "health_degraded",
+            "required": true,
+            "schema": {
+              "kind": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "health_failing",
+            "required": true,
+            "schema": {
+              "kind": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "heartbeat_age_seconds",
+            "required": false,
+            "schema": {
+              "kind": "integer",
+              "nullable": true,
+              "format": "int64"
+            }
+          },
+          {
+            "name": "k8s_api_latency_ms",
+            "required": false,
+            "schema": {
+              "kind": "integer",
+              "nullable": true,
+              "format": "int64"
+            }
+          },
+          {
+            "name": "k8s_reachable",
+            "required": false,
+            "schema": {
+              "kind": "boolean",
+              "nullable": true
+            }
+          },
+          {
+            "name": "last_event_at",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "nullable": true,
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "last_heartbeat",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "nullable": true,
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "name",
+            "required": true,
+            "schema": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "pending_object_count",
+            "required": true,
+            "schema": {
+              "kind": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "pending_work_orders",
+            "required": true,
+            "schema": {
+              "kind": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "seconds_since_last_event",
+            "required": false,
+            "schema": {
+              "kind": "integer",
+              "nullable": true,
+              "format": "int64"
+            }
+          },
+          {
+            "name": "status",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "description": "For example ACTIVE. A plain string in the code."
+            }
+          },
+          {
+            "name": "ws_connected",
+            "required": true,
+            "schema": {
+              "kind": "boolean"
+            }
+          }
+        ],
+        "description": "brokkr_wire::FleetAgentRecord"
+      }
+    },
+    {
+      "name": "FleetUpdateMessage",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "body",
+            "required": true,
+            "schema": {
+              "kind": "ref",
+              "name": "FleetAgentRecord"
+            }
+          },
+          {
+            "name": "type",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "fleet_update"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "GapReason",
+      "schema": {
+        "kind": "string",
+        "description": "brokkr_wire::GapReason, rename_all = snake_case.",
+        "enum": [
+          "rate_limit",
+          "buffer_full",
+          "disconnected"
+        ]
+      }
+    },
+    {
+      "name": "Heartbeat",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "k8s_api_latency_ms",
+            "required": false,
+            "schema": {
+              "kind": "integer",
+              "nullable": true,
+              "format": "int32"
+            }
+          },
+          {
+            "name": "k8s_reachable",
+            "required": false,
+            "schema": {
+              "kind": "boolean",
+              "nullable": true
+            }
+          },
+          {
+            "name": "sent_at",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "description": "brokkr_wire::Heartbeat"
+      }
+    },
+    {
+      "name": "HeartbeatMessage",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "body",
+            "required": true,
+            "schema": {
+              "kind": "ref",
+              "name": "Heartbeat"
+            }
+          },
+          {
+            "name": "type",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "heartbeat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "K8sEvent",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "event_type",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "description": "Typically Normal or Warning."
+            }
+          },
+          {
+            "name": "involved_object",
+            "required": true,
+            "schema": {
+              "kind": "ref",
+              "name": "ObjectRef"
+            }
+          },
+          {
+            "name": "message",
+            "required": true,
+            "schema": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "observed_at",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "reason",
+            "required": true,
+            "schema": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "source",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "stack_id",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "nullable": true,
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "work_order_id",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "nullable": true,
+              "format": "uuid"
+            }
+          }
+        ],
+        "description": "brokkr_wire::K8sEvent. Exactly one of stack_id and work_order_id has a value."
+      }
+    },
+    {
+      "name": "K8sEventMessage",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "body",
+            "required": true,
+            "schema": {
+              "kind": "ref",
+              "name": "K8sEvent"
+            }
+          },
+          {
+            "name": "type",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "k8s_event"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "LogGap",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "dropped_count",
+            "required": true,
+            "schema": {
+              "kind": "integer",
+              "description": "u64 in the code."
+            }
+          },
+          {
+            "name": "reason",
+            "required": true,
+            "schema": {
+              "kind": "ref",
+              "name": "GapReason"
+            }
+          },
+          {
+            "name": "since_ts",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "stack_id",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "description": "brokkr_wire::LogGap"
+      }
+    },
+    {
+      "name": "LogGapMessage",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "body",
+            "required": true,
+            "schema": {
+              "kind": "ref",
+              "name": "LogGap"
+            }
+          },
+          {
+            "name": "type",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "log_gap"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ObjectRef",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "api_version",
+            "required": true,
+            "schema": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "name",
+            "required": true,
+            "schema": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "namespace",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "uid",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "nullable": true
+            }
+          }
+        ],
+        "description": "brokkr_wire::ObjectRef"
+      }
+    },
+    {
+      "name": "PodLogLine",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "container",
+            "required": true,
+            "schema": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "line",
+            "required": true,
+            "schema": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "pod",
+            "required": true,
+            "schema": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "stack_id",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "nullable": true,
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "ts",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "work_order_id",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "nullable": true,
+              "format": "uuid"
+            }
+          }
+        ],
+        "description": "brokkr_wire::PodLogLine. Exactly one of stack_id and work_order_id has a value."
+      }
+    },
+    {
+      "name": "PodLogLineMessage",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "body",
+            "required": true,
+            "schema": {
+              "kind": "ref",
+              "name": "PodLogLine"
+            }
+          },
+          {
+            "name": "type",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "pod_log_line"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Stack",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "created_at",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "deleted_at",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "nullable": true,
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "description",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "generator_id",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "name",
+            "required": true,
+            "schema": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "updated_at",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "description": "brokkr_models::models::stacks::Stack"
+      }
+    },
+    {
+      "name": "StackChangedMessage",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "body",
+            "required": true,
+            "schema": {
+              "kind": "ref",
+              "name": "Stack"
+            }
+          },
+          {
+            "name": "type",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "stack_changed"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "TargetChangedMessage",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "body",
+            "required": true,
+            "schema": {
+              "kind": "ref",
+              "name": "AgentTarget"
+            }
+          },
+          {
+            "name": "type",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "target_changed"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "WorkOrder",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "backoff_seconds",
+            "required": true,
+            "schema": {
+              "kind": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "claim_timeout_seconds",
+            "required": true,
+            "schema": {
+              "kind": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "claimed_at",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "nullable": true,
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "claimed_by",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "nullable": true,
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "created_at",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "last_error",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "last_error_at",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "nullable": true,
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "max_retries",
+            "required": true,
+            "schema": {
+              "kind": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "next_retry_after",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "nullable": true,
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "owner_generator_id",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "nullable": true,
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "retry_count",
+            "required": true,
+            "schema": {
+              "kind": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "status",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "description": "For example PENDING or CLAIMED. A plain string in the code."
+            }
+          },
+          {
+            "name": "updated_at",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "work_type",
+            "required": true,
+            "schema": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "yaml_content",
+            "required": true,
+            "schema": {
+              "kind": "string"
+            }
+          }
+        ],
+        "description": "brokkr_models::models::work_orders::WorkOrder"
+      }
+    },
+    {
+      "name": "WorkOrderMessage",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "body",
+            "required": true,
+            "schema": {
+              "kind": "ref",
+              "name": "WorkOrder"
+            }
+          },
+          {
+            "name": "type",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "work_order"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

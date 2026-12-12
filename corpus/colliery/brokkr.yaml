@@ -1,0 +1,681 @@
+# Brokkr WebSocket API, written by hand (GNA-T-0003).
+# Read from colliery-io/brokkr at commit b3181bf814ef74d84576b6c4c96c1a1137b192f6.
+# Message types:
+#   crates/brokkr-wire/src/lib.rs (WsMessage, Heartbeat, K8sEvent, ObjectRef,
+#     PodLogLine, LogGap, GapReason, FleetAgentRecord)
+#   crates/brokkr-models/src/models/work_orders.rs (WorkOrder)
+#   crates/brokkr-models/src/models/agent_targets.rs (AgentTarget)
+#   crates/brokkr-models/src/models/stacks.rs (Stack)
+#   crates/brokkr-models/src/models/agent_events.rs (AgentEvent)
+#   crates/brokkr-models/src/models/deployment_health.rs (DeploymentHealth)
+# Endpoints:
+#   crates/brokkr-broker/src/ws/handler.rs (/internal/ws/agent)
+#   crates/brokkr-broker/src/ws/subscribe.rs (/api/v1/stacks/{id}/live)
+#   crates/brokkr-broker/src/ws/fleet_subscribe.rs (/api/v1/fleet/live)
+#
+# Every frame is a JSON text frame of WsMessage, an adjacently tagged serde
+# enum: {"type": "<snake_case variant>", "body": {...}}.
+# The document describes the broker: `send` is broker to client, `receive` is
+# client to broker.
+# Option fields have no skip_serializing_if: the serializer always writes them
+# (null when empty), and serde accepts them missing. They are nullable and not
+# required here.
+asyncapi: 3.0.0
+info:
+  title: Brokkr WebSocket API
+  version: 0.12.1
+  description: >-
+    Read from colliery-io/brokkr at commit b3181bf814ef74d84576b6c4c96c1a1137b192f6.
+    Message types: crates/brokkr-wire/src/lib.rs,
+    crates/brokkr-models/src/models/work_orders.rs,
+    crates/brokkr-models/src/models/agent_targets.rs,
+    crates/brokkr-models/src/models/stacks.rs,
+    crates/brokkr-models/src/models/agent_events.rs,
+    crates/brokkr-models/src/models/deployment_health.rs.
+    Endpoints: crates/brokkr-broker/src/ws/handler.rs,
+    crates/brokkr-broker/src/ws/subscribe.rs,
+    crates/brokkr-broker/src/ws/fleet_subscribe.rs.
+    Each frame is a JSON text frame of the adjacently tagged enum WsMessage
+    ({"type": ..., "body": ...}).
+
+servers:
+  local:
+    host: localhost:3000
+    protocol: ws
+    description: >-
+      The broker binds 0.0.0.0:3000 (crates/brokkr-broker/src/cli/commands.rs).
+      The WebSocket routes are merged at the root of the router, with no prefix.
+    security:
+      - $ref: '#/components/securitySchemes/pak'
+
+channels:
+  agent:
+    address: /internal/ws/agent
+    title: Broker-agent channel
+    description: >-
+      Internal two-way channel between the broker and one agent. The PAK must
+      be an agent's (an admin or generator PAK gets 403). The upgrade answer
+      carries the header x-brokkr-wire-capabilities (comma-separated; this
+      broker sends "work-order-telemetry"): an agent sends K8sEvent and
+      PodLogLine with a work_order_id and no stack_id only when the broker
+      names that capability. The broker drops a control-plane variant that it
+      receives on this channel, and a telemetry frame whose agent_id is not
+      the connection's agent.
+    messages:
+      WorkOrder:
+        $ref: '#/components/messages/WorkOrder'
+      TargetChanged:
+        $ref: '#/components/messages/TargetChanged'
+      StackChanged:
+        $ref: '#/components/messages/StackChanged'
+      Heartbeat:
+        $ref: '#/components/messages/Heartbeat'
+      AgentEvent:
+        $ref: '#/components/messages/AgentEvent'
+      AgentHealth:
+        $ref: '#/components/messages/AgentHealth'
+      K8sEvent:
+        $ref: '#/components/messages/K8sEvent'
+      PodLogLine:
+        $ref: '#/components/messages/PodLogLine'
+      LogGap:
+        $ref: '#/components/messages/LogGap'
+  stackLive:
+    address: /api/v1/stacks/{id}/live
+    title: Live telemetry of a stack
+    description: >-
+      Read-only, short-lived tail of the kube events and pod log lines of one
+      stack. Allowed for an admin PAK or the PAK of the generator that owns
+      the stack. A browser may pass the PAK as the subprotocol
+      "brokkr.pak.<PAK>" in Sec-WebSocket-Protocol in place of the
+      Authorization header; the broker echoes the subprotocol "brokkr.v1" when
+      offered. The broker ignores every frame the client sends. When the
+      subscriber lags, the broker sends a synthetic LogGap with a nil agent_id
+      and reason buffer_full. Telemetry of a work order is not streamed here.
+    parameters:
+      id:
+        description: The stack id (UUID).
+    messages:
+      K8sEvent:
+        $ref: '#/components/messages/K8sEvent'
+      PodLogLine:
+        $ref: '#/components/messages/PodLogLine'
+      LogGap:
+        $ref: '#/components/messages/LogGap'
+  fleetLive:
+    address: /api/v1/fleet/live
+    title: Live fleet records
+    description: >-
+      Read-only push of per-agent fleet records. Admin PAK only. Same
+      subprotocol auth as stackLive. A lagging subscriber's missed frames are
+      dropped with no marker. The broker ignores every frame the client sends.
+    messages:
+      FleetUpdate:
+        $ref: '#/components/messages/FleetUpdate'
+
+operations:
+  sendAgentControl:
+    action: send
+    title: Push control-plane messages to the agent
+    channel:
+      $ref: '#/channels/agent'
+    messages:
+      - $ref: '#/channels/agent/messages/WorkOrder'
+      - $ref: '#/channels/agent/messages/TargetChanged'
+      - $ref: '#/channels/agent/messages/StackChanged'
+  receiveAgentUplink:
+    action: receive
+    title: Receive the agent's uplink and telemetry
+    channel:
+      $ref: '#/channels/agent'
+    messages:
+      - $ref: '#/channels/agent/messages/Heartbeat'
+      - $ref: '#/channels/agent/messages/AgentEvent'
+      - $ref: '#/channels/agent/messages/AgentHealth'
+      - $ref: '#/channels/agent/messages/K8sEvent'
+      - $ref: '#/channels/agent/messages/PodLogLine'
+      - $ref: '#/channels/agent/messages/LogGap'
+  sendStackLive:
+    action: send
+    title: Stream a stack's live telemetry
+    channel:
+      $ref: '#/channels/stackLive'
+    messages:
+      - $ref: '#/channels/stackLive/messages/K8sEvent'
+      - $ref: '#/channels/stackLive/messages/PodLogLine'
+      - $ref: '#/channels/stackLive/messages/LogGap'
+  sendFleetLive:
+    action: send
+    title: Stream fleet record updates
+    channel:
+      $ref: '#/channels/fleetLive'
+    messages:
+      - $ref: '#/channels/fleetLive/messages/FleetUpdate'
+
+components:
+  securitySchemes:
+    pak:
+      type: httpApiKey
+      name: Authorization
+      in: header
+      description: >-
+        Prefixed API key (PAK) in the Authorization header, as "Bearer <PAK>"
+        or the raw PAK (crates/brokkr-broker/src/api/v1/middleware.rs).
+
+  messages:
+    WorkOrder:
+      name: work_order
+      title: Work order
+      summary: A work order for the agent (WsMessage::WorkOrder).
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/WorkOrderMessage'
+    TargetChanged:
+      name: target_changed
+      title: Target changed
+      summary: The agent's targets changed (WsMessage::TargetChanged).
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/TargetChangedMessage'
+    StackChanged:
+      name: stack_changed
+      title: Stack changed
+      summary: A targeted stack changed (WsMessage::StackChanged).
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/StackChangedMessage'
+    Heartbeat:
+      name: heartbeat
+      title: Heartbeat
+      summary: Agent liveness tick (WsMessage::Heartbeat).
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/HeartbeatMessage'
+    AgentEvent:
+      name: agent_event
+      title: Agent event
+      summary: A deployment event of the agent (WsMessage::AgentEvent).
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/AgentEventMessage'
+    AgentHealth:
+      name: agent_health
+      title: Agent health
+      summary: Health of a deployment object (WsMessage::AgentHealth).
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/AgentHealthMessage'
+    K8sEvent:
+      name: k8s_event
+      title: Kubernetes event
+      summary: A Kubernetes Event of a managed object (WsMessage::K8sEvent).
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/K8sEventMessage'
+    PodLogLine:
+      name: pod_log_line
+      title: Pod log line
+      summary: One line of pod log output (WsMessage::PodLogLine).
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/PodLogLineMessage'
+    LogGap:
+      name: log_gap
+      title: Log gap
+      summary: Log lines were dropped (WsMessage::LogGap).
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/LogGapMessage'
+    FleetUpdate:
+      name: fleet_update
+      title: Fleet update
+      summary: One agent's full fleet record (WsMessage::FleetUpdate).
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/FleetUpdateMessage'
+
+  schemas:
+    # Envelopes: WsMessage, #[serde(tag = "type", content = "body", rename_all = "snake_case")].
+    WorkOrderMessage:
+      type: object
+      required: [type, body]
+      properties:
+        type:
+          type: string
+          const: work_order
+        body:
+          $ref: '#/components/schemas/WorkOrder'
+    TargetChangedMessage:
+      type: object
+      required: [type, body]
+      properties:
+        type:
+          type: string
+          const: target_changed
+        body:
+          $ref: '#/components/schemas/AgentTarget'
+    StackChangedMessage:
+      type: object
+      required: [type, body]
+      properties:
+        type:
+          type: string
+          const: stack_changed
+        body:
+          $ref: '#/components/schemas/Stack'
+    HeartbeatMessage:
+      type: object
+      required: [type, body]
+      properties:
+        type:
+          type: string
+          const: heartbeat
+        body:
+          $ref: '#/components/schemas/Heartbeat'
+    AgentEventMessage:
+      type: object
+      required: [type, body]
+      properties:
+        type:
+          type: string
+          const: agent_event
+        body:
+          $ref: '#/components/schemas/AgentEvent'
+    AgentHealthMessage:
+      type: object
+      required: [type, body]
+      properties:
+        type:
+          type: string
+          const: agent_health
+        body:
+          $ref: '#/components/schemas/DeploymentHealth'
+    K8sEventMessage:
+      type: object
+      required: [type, body]
+      properties:
+        type:
+          type: string
+          const: k8s_event
+        body:
+          $ref: '#/components/schemas/K8sEvent'
+    PodLogLineMessage:
+      type: object
+      required: [type, body]
+      properties:
+        type:
+          type: string
+          const: pod_log_line
+        body:
+          $ref: '#/components/schemas/PodLogLine'
+    LogGapMessage:
+      type: object
+      required: [type, body]
+      properties:
+        type:
+          type: string
+          const: log_gap
+        body:
+          $ref: '#/components/schemas/LogGap'
+    FleetUpdateMessage:
+      type: object
+      required: [type, body]
+      properties:
+        type:
+          type: string
+          const: fleet_update
+        body:
+          $ref: '#/components/schemas/FleetAgentRecord'
+
+    # Bodies.
+    WorkOrder:
+      type: object
+      description: brokkr_models::models::work_orders::WorkOrder
+      required:
+        - id
+        - created_at
+        - updated_at
+        - work_type
+        - yaml_content
+        - status
+        - claim_timeout_seconds
+        - max_retries
+        - retry_count
+        - backoff_seconds
+      properties:
+        id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        work_type:
+          type: string
+        yaml_content:
+          type: string
+        status:
+          type: string
+          description: For example PENDING or CLAIMED. A plain string in the code.
+        claimed_by:
+          type: [string, 'null']
+          format: uuid
+        claimed_at:
+          type: [string, 'null']
+          format: date-time
+        claim_timeout_seconds:
+          type: integer
+          format: int32
+        max_retries:
+          type: integer
+          format: int32
+        retry_count:
+          type: integer
+          format: int32
+        backoff_seconds:
+          type: integer
+          format: int32
+        next_retry_after:
+          type: [string, 'null']
+          format: date-time
+        last_error:
+          type: [string, 'null']
+        last_error_at:
+          type: [string, 'null']
+          format: date-time
+        owner_generator_id:
+          type: [string, 'null']
+          format: uuid
+    AgentTarget:
+      type: object
+      description: brokkr_models::models::agent_targets::AgentTarget
+      required: [id, agent_id, stack_id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        agent_id:
+          type: string
+          format: uuid
+        stack_id:
+          type: string
+          format: uuid
+    Stack:
+      type: object
+      description: brokkr_models::models::stacks::Stack
+      required: [id, created_at, updated_at, name, generator_id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        deleted_at:
+          type: [string, 'null']
+          format: date-time
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        generator_id:
+          type: string
+          format: uuid
+    Heartbeat:
+      type: object
+      description: brokkr_wire::Heartbeat
+      required: [agent_id, sent_at]
+      properties:
+        agent_id:
+          type: string
+          format: uuid
+        sent_at:
+          type: string
+          format: date-time
+        k8s_reachable:
+          type: [boolean, 'null']
+        k8s_api_latency_ms:
+          type: [integer, 'null']
+          format: int32
+    AgentEvent:
+      type: object
+      description: brokkr_models::models::agent_events::AgentEvent
+      required:
+        - id
+        - created_at
+        - updated_at
+        - agent_id
+        - deployment_object_id
+        - event_type
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        deleted_at:
+          type: [string, 'null']
+          format: date-time
+        agent_id:
+          type: string
+          format: uuid
+        deployment_object_id:
+          type: string
+          format: uuid
+        event_type:
+          type: string
+        status:
+          type: string
+          description: For example SUCCESS. A plain string in the code.
+        message:
+          type: [string, 'null']
+    DeploymentHealth:
+      type: object
+      description: brokkr_models::models::deployment_health::DeploymentHealth
+      required:
+        - id
+        - agent_id
+        - deployment_object_id
+        - status
+        - checked_at
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        agent_id:
+          type: string
+          format: uuid
+        deployment_object_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          description: For example healthy, degraded or failing. A plain string in the code.
+        summary:
+          type: [string, 'null']
+          description: A JSON document (HealthSummary) encoded as a string.
+        checked_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ObjectRef:
+      type: object
+      description: brokkr_wire::ObjectRef
+      required: [api_version, kind, name]
+      properties:
+        api_version:
+          type: string
+        kind:
+          type: string
+        namespace:
+          type: [string, 'null']
+        name:
+          type: string
+        uid:
+          type: [string, 'null']
+    K8sEvent:
+      type: object
+      description: >-
+        brokkr_wire::K8sEvent. Exactly one of stack_id and work_order_id has a
+        value.
+      required:
+        - agent_id
+        - observed_at
+        - reason
+        - message
+        - event_type
+        - involved_object
+      properties:
+        agent_id:
+          type: string
+          format: uuid
+        stack_id:
+          type: [string, 'null']
+          format: uuid
+        work_order_id:
+          type: [string, 'null']
+          format: uuid
+        observed_at:
+          type: string
+          format: date-time
+        reason:
+          type: string
+        message:
+          type: string
+        event_type:
+          type: string
+          description: Typically Normal or Warning.
+        source:
+          type: [string, 'null']
+        involved_object:
+          $ref: '#/components/schemas/ObjectRef'
+    PodLogLine:
+      type: object
+      description: >-
+        brokkr_wire::PodLogLine. Exactly one of stack_id and work_order_id has
+        a value.
+      required: [agent_id, namespace, pod, container, ts, line]
+      properties:
+        agent_id:
+          type: string
+          format: uuid
+        stack_id:
+          type: [string, 'null']
+          format: uuid
+        work_order_id:
+          type: [string, 'null']
+          format: uuid
+        namespace:
+          type: string
+        pod:
+          type: string
+        container:
+          type: string
+        ts:
+          type: string
+          format: date-time
+        line:
+          type: string
+    GapReason:
+      type: string
+      description: brokkr_wire::GapReason, rename_all = snake_case.
+      enum: [rate_limit, buffer_full, disconnected]
+    LogGap:
+      type: object
+      description: brokkr_wire::LogGap
+      required: [agent_id, stack_id, since_ts, dropped_count, reason]
+      properties:
+        agent_id:
+          type: string
+          format: uuid
+        stack_id:
+          type: string
+          format: uuid
+        since_ts:
+          type: string
+          format: date-time
+        dropped_count:
+          type: integer
+          minimum: 0
+          description: u64 in the code.
+        reason:
+          $ref: '#/components/schemas/GapReason'
+    FleetAgentRecord:
+      type: object
+      description: brokkr_wire::FleetAgentRecord
+      required:
+        - agent_id
+        - name
+        - cluster_name
+        - status
+        - ws_connected
+        - pending_object_count
+        - pending_work_orders
+        - claimed_work_orders
+        - health_failing
+        - health_degraded
+      properties:
+        agent_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        cluster_name:
+          type: string
+        status:
+          type: string
+          description: For example ACTIVE. A plain string in the code.
+        ws_connected:
+          type: boolean
+        connected_since:
+          type: [string, 'null']
+          format: date-time
+        last_heartbeat:
+          type: [string, 'null']
+          format: date-time
+        heartbeat_age_seconds:
+          type: [integer, 'null']
+          format: int64
+        pending_object_count:
+          type: integer
+          format: int64
+        pending_work_orders:
+          type: integer
+          format: int64
+        claimed_work_orders:
+          type: integer
+          format: int64
+        last_event_at:
+          type: [string, 'null']
+          format: date-time
+        seconds_since_last_event:
+          type: [integer, 'null']
+          format: int64
+        health_failing:
+          type: integer
+          format: int64
+        health_degraded:
+          type: integer
+          format: int64
+        k8s_reachable:
+          type: [boolean, 'null']
+        k8s_api_latency_ms:
+          type: [integer, 'null']
+          format: int64
