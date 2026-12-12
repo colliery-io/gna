@@ -1,0 +1,15 @@
+[package]
+name = "gna"
+description = "Generate client SDKs for Python, Rust and TypeScript from AsyncAPI documents"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "gna"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
