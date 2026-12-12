@@ -9,6 +9,8 @@ import { Client } from "@colliery-io/gna-runtime";
 const client = await Client.connect({ url: "wss://example.test/ws", webSocket: WebSocket });
 ```
 
+With `ws`, the runtime also uses the handshake status (a 4xx gives `RefusedError`, counted by `maxRefusals`), the response headers (`handshake.headers`), and pings (`heartbeat: { interval, timeout }`). The standard WebSocket API gives none of these.
+
 Auth: `query` and `protocols` work everywhere. `headers` work in Node only: browsers cannot set handshake headers.
 
 Licence: Apache-2.0.

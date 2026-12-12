@@ -450,3 +450,15 @@ test("an injected WebSocket constructor is used, with the handshake headers", as
     mock.stop();
   }
 });
+
+test("heartbeat is ignored with the global WebSocket", async () => {
+  const mock = await Mock.start();
+  try {
+    const client = await open({ url: mock.channelUrl(), heartbeat: { interval: 20, timeout: 20 } });
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(client.state, "open");
+    assert.equal(connections(mock.events), 1);
+  } finally {
+    mock.stop();
+  }
+});

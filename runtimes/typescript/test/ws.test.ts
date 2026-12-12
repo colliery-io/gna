@@ -6,7 +6,7 @@ import { afterEach, test } from "node:test";
 
 import { WebSocket as Ws } from "ws";
 
-import { Client, type Backoff, type Config } from "../src/index.js";
+import { Client, RefusedError, type Backoff, type Config } from "../src/index.js";
 import { Mock, connections, received } from "./mock.js";
 
 const FAST: Backoff = { initial: 20, max: 100, factor: 2 };
@@ -102,6 +102,82 @@ test("ws: no global WebSocket is needed (Node 20)", async () => {
     await within(client.close());
   } finally {
     Object.assign(g, saved);
+    mock.stop();
+  }
+});
+
+
+test("ws: a refused first handshake rejects connect with its status", async () => {
+  const mock = await Mock.start({ connections: [{ refuse_handshake: 401 }] });
+  try {
+    await assert.rejects(
+      within(Client.connect({ url: mock.channelUrl(), webSocket: Ws })),
+      (e: unknown) => e instanceof RefusedError && e.status === 401,
+    );
+  } finally {
+    mock.stop();
+  }
+});
+
+test("ws: a refused reconnect stops the client", async () => {
+  const mock = await Mock.start({ connections: [{ on_connect: ["drop"] }, { refuse_handshake: 403 }] });
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: FAST });
+    await assert.rejects(within(client.recv()), (e: unknown) => e instanceof RefusedError && e.status === 403);
+  } finally {
+    mock.stop();
+  }
+});
+
+test("ws: fewer refusals than maxRefusals are retried", async () => {
+  const mock = await Mock.start({
+    connections: [{ on_connect: ["drop"] }, { refuse_handshake: 403 }, { on_connect: [{ send: join("in") }] }],
+  });
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: FAST, maxRefusals: 2 });
+    assert.equal(((await within(client.recv())) as any).username, "in");
+  } finally {
+    mock.stop();
+  }
+});
+
+test("ws: the handshake holds the response headers", async () => {
+  const mock = await Mock.start({ connections: [{ response_headers: { "X-Capabilities": "a,b" } }] });
+  try {
+    const client = await open({ url: mock.channelUrl() });
+    assert.equal(client.handshake?.headers["x-capabilities"], "a,b");
+  } finally {
+    mock.stop();
+  }
+});
+
+test("ws: pings keep a quiet connection up", async () => {
+  const mock = await Mock.start();
+  try {
+    let pongs = 0;
+    class Counting extends Ws {
+      constructor(...args: ConstructorParameters<typeof Ws>) {
+        super(...args);
+        this.on("pong", () => (pongs += 1));
+      }
+    }
+    await Client.connect({ url: mock.channelUrl(), webSocket: Counting, heartbeat: { interval: 30, timeout: 100 } })
+      .then((c) => clients.push(c));
+    await new Promise((r) => setTimeout(r, 300));
+    assert.ok(pongs >= 3, `pongs: ${pongs}`);
+    assert.equal(connections(mock.events), 1);
+  } finally {
+    mock.stop();
+  }
+});
+
+test("ws: a missing pong reconnects", async () => {
+  const mock = await Mock.start({ connections: [{ stall_after_ms: 0 }, { on_connect: [{ send: join("back") }] }] });
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: FAST, heartbeat: { interval: 30, timeout: 60 } });
+    assert.equal(((await within(client.recv())) as any).username, "back");
+    assert.ok(await mock.waitFor((e) => connections(e) === 2));
+  } finally {
     mock.stop();
   }
 });

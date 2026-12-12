@@ -19,6 +19,9 @@
 //   idle timeout, off by default;
 // - it gives no handshake status, so a refused handshake looks like any other
 //   failure and counts toward `maxAttempts`.
+// With the `ws` package in `Config.webSocket`, the runtime uses what `ws`
+// gives (GNA-T-0038): the handshake status (`RefusedError`, `maxRefusals`),
+// the response headers, and pings (`heartbeat`).
 
 /** The wait before a reconnect attempt, in milliseconds. */
 export interface Backoff {
@@ -71,6 +74,17 @@ export interface Config {
   auth?: () => Auth | Promise<Auth>;
   /** Close codes from the server that stop the client (no reconnect). */
   stopOnClose?: number[];
+  /**
+   * Stop after this many refused handshakes (HTTP 4xx) in a row (default 1,
+   * GNA-A-0003). Only with `ws`: the standard API gives no status.
+   */
+  maxRefusals?: number;
+  /**
+   * Send a ping each `interval` ms and reconnect when no pong comes in
+   * `timeout` ms. Only with `ws`: the standard API cannot send pings, so it
+   * is ignored there (use `idleTimeout`).
+   */
+  heartbeat?: { interval: number; timeout: number } | null;
   /**
    * Retry the first connect too, like a reconnect. Off by default
    * (GNA-A-0003). The standard API gives no handshake status, so a refused
@@ -129,6 +143,18 @@ export type WebSocketConstructor = new (
   options?: { headers?: Record<string, string> },
 ) => WebSocketLike;
 
+/** The Node events and methods of a `ws` socket, when it has them. */
+interface WsExtras {
+  on(event: string, listener: (...args: any[]) => void): unknown;
+  ping?: () => void;
+  terminate?: () => void;
+}
+
+function wsExtras(socket: WebSocketLike): WsExtras | null {
+  const s = socket as unknown as Partial<WsExtras>;
+  return typeof s.on === "function" ? (s as WsExtras) : null;
+}
+
 // The values of `WebSocket.readyState`, so that no global is needed.
 const OPEN = 1;
 const CLOSED = 3;
@@ -163,7 +189,8 @@ export function basic(config: Config, user: string, password: string): Config {
 
 /**
  * What the server answered to a handshake. The standard WebSocket API hides
- * the response headers, so `headers` is always empty here.
+ * the response headers, so `headers` is empty there; with `ws` it holds them,
+ * by lower-case name.
  */
 export interface Handshake {
   protocol: string | null;
@@ -198,6 +225,12 @@ export class ClosedByServerError extends GnaError {
  * revoked. `connect` or `recv` gets it. Any other throw fails only the attempt.
  */
 export class AuthStopError extends GnaError {}
+/** The server refused the handshake with an HTTP 4xx status (with `ws` only). */
+export class RefusedError extends GnaError {
+  constructor(readonly status: number) {
+    super(`the server refused the handshake: HTTP ${status}`);
+  }
+}
 export class GaveUpError extends GnaError {
   constructor(readonly attempts: number) {
     super(`the client stopped after ${attempts} failed attempts`);
@@ -218,6 +251,9 @@ export class Client {
   private closed = false;
   private _state: State = "connecting";
   private attempt = 0;
+  private refusals = 0;
+  private pinger: ReturnType<typeof setInterval> | null = null;
+  private pongWait: ReturnType<typeof setTimeout> | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private idle: ReturnType<typeof setTimeout> | null = null;
   /** Events of an older socket are ignored. */
@@ -347,6 +383,7 @@ export class Client {
     this.closed = true;
     if (this.timer) clearTimeout(this.timer);
     this.clearIdle();
+    this.stopPings();
     const socket = this.socket;
     if (socket && socket.readyState !== CLOSED) {
       await new Promise<void>((resolve) => {
@@ -434,13 +471,33 @@ export class Client {
       const generation = ++this.generation;
       const current = () => generation === this.generation;
       let opened = false;
+      // A failure comes as a close event too. `ws` needs a listener, or an
+      // error event ends the process.
+      socket.addEventListener("error", () => {});
+      const extras = wsExtras(socket);
+      let refused: number | null = null;
+      let responseHeaders: Record<string, string> = {};
+      extras?.on("unexpected-response", (_req: unknown, res: { statusCode?: number }) => {
+        refused = res.statusCode ?? null;
+        // Abort the handshake; a close event follows.
+        extras.terminate?.();
+      });
+      extras?.on("upgrade", (res: { headers?: Record<string, string | string[] | undefined> }) => {
+        responseHeaders = {};
+        for (const [name, value] of Object.entries(res.headers ?? {})) {
+          if (value !== undefined) responseHeaders[name.toLowerCase()] = Array.isArray(value) ? value.join(", ") : value;
+        }
+      });
+      extras?.on("pong", () => this.clearPongWait());
       socket.addEventListener("open", async () => {
         if (!current()) return;
         opened = true;
         this.attempt = 0;
-        const handshake: Handshake = { protocol: socket.protocol || null, headers: {} };
+        this.refusals = 0;
+        const handshake: Handshake = { protocol: socket.protocol || null, headers: responseHeaders };
         this._handshake = handshake;
         this.touch();
+        this.startPings(extras);
         // The on-open messages go first, before those that wait.
         let opening: unknown[] = [];
         try {
@@ -495,6 +552,22 @@ export class Client {
         if (!current()) return;
         this.connected = false;
         this.clearIdle();
+        this.stopPings();
+        if (!opened && refused !== null && refused >= 400 && refused < 500) {
+          // A refusal (GNA-A-0003): stop at `maxRefusals` in a row.
+          this.refusals += 1;
+          const error = new RefusedError(refused);
+          if (this.refusals >= Math.max(this.config.maxRefusals ?? 1, 1) || (first && !this.config.retryFirstConnect)) {
+            if (first) reject(error);
+            else this.fail(error);
+            return;
+          }
+          if (this.closed) return;
+          resolve();
+          this.retry();
+          return;
+        }
+        if (!opened) this.refusals = 0;
         if (!opened && first && !this.config.retryFirstConnect) {
           reject(new ConnectError(`cannot connect to ${this.config.url}`));
           return;
@@ -552,17 +625,54 @@ export class Client {
     this.idle = setTimeout(() => {
       // Nothing came for too long: the connection is dead. A dead server
       // answers no close frame, so leave the socket and reconnect now.
-      const socket = this.socket;
-      this.generation += 1;
-      this.connected = false;
       this.idle = null;
-      socket?.close(4000, "idle timeout");
-      if (!this.closed) this.retry();
+      this.dead("idle timeout");
     }, timeout);
   }
 
   private clearIdle(): void {
     if (this.idle) clearTimeout(this.idle);
     this.idle = null;
+  }
+
+  /** The connection is dead: leave the socket and reconnect now. */
+  private dead(reason: string): void {
+    const socket = this.socket;
+    this.generation += 1;
+    this.connected = false;
+    this.clearIdle();
+    this.stopPings();
+    socket?.close(4000, reason);
+    if (!this.closed) this.retry();
+  }
+
+  private startPings(extras: WsExtras | null): void {
+    const heartbeat = this.config.heartbeat ?? null;
+    if (heartbeat === null || !extras?.ping) return;
+    const ping = extras.ping.bind(extras);
+    this.stopPings();
+    this.pinger = setInterval(() => {
+      if (this.pongWait) return;
+      try {
+        ping();
+      } catch {
+        return;
+      }
+      this.pongWait = setTimeout(() => {
+        this.pongWait = null;
+        this.dead("no pong");
+      }, heartbeat.timeout);
+    }, heartbeat.interval);
+  }
+
+  private clearPongWait(): void {
+    if (this.pongWait) clearTimeout(this.pongWait);
+    this.pongWait = null;
+  }
+
+  private stopPings(): void {
+    if (this.pinger) clearInterval(this.pinger);
+    this.pinger = null;
+    this.clearPongWait();
   }
 }
