@@ -81,9 +81,10 @@ fn python_types_pass_ty_and_import() {
 
     let uv = uv();
     let venv = root.join(".venv");
-    if !venv.join("bin/python").exists() {
-        run(Command::new(&uv).args(["venv", "--quiet"]).arg(&venv));
-    }
+    // A new venv each run: one from a cache can point at an interpreter
+    // that is gone (GNA-T-0043).
+    let _ = std::fs::remove_dir_all(&venv);
+    run(Command::new(&uv).args(["venv", "--quiet"]).arg(&venv));
     run(Command::new(&uv)
         .args(["pip", "install", "--quiet", "--python"])
         .arg(venv.join("bin/python"))

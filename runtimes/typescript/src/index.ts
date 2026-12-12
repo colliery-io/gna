@@ -471,9 +471,16 @@ export class Client {
       const generation = ++this.generation;
       const current = () => generation === this.generation;
       let opened = false;
-      // A failure comes as a close event too. `ws` needs a listener, or an
-      // error event ends the process.
-      socket.addEventListener("error", () => {});
+      // The attempt ends once: on the close event, or on an error before the
+      // socket opens. Node 22's WebSocket fires only `error` when a handshake
+      // fails, with no `close` (GNA-T-0043). `ws` also needs an error
+      // listener, or an error event ends the process.
+      let ended = false;
+      socket.addEventListener("error", () => {
+        if (opened || ended) return;
+        ended = true;
+        onEnd({ code: 1006, reason: "" });
+      });
       const extras = wsExtras(socket);
       let refused: number | null = null;
       let responseHeaders: Record<string, string> = {};
@@ -549,6 +556,11 @@ export class Client {
         }
       });
       socket.addEventListener("close", (event: { code: number; reason: string }) => {
+        if (ended) return;
+        ended = true;
+        onEnd(event);
+      });
+      const onEnd = (event: { code: number; reason: string }) => {
         if (!current()) return;
         this.connected = false;
         this.clearIdle();
@@ -582,7 +594,7 @@ export class Client {
         }
         resolve();
         this.retry();
-      });
+      };
     });
   }
 

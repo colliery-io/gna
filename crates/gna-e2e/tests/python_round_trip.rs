@@ -87,9 +87,10 @@ async fn every_corpus_channel_round_trips_in_python() {
 
     let uv = common::tool("uv", ".local/bin");
     let venv = root.join(".venv");
-    if !venv.join("bin/python").exists() {
-        common::run(Command::new(&uv).args(["venv", "--quiet"]).arg(&venv));
-    }
+    // A new venv each run: one from a cache can point at an interpreter
+    // that is gone (GNA-T-0043).
+    let _ = std::fs::remove_dir_all(&venv);
+    common::run(Command::new(&uv).args(["venv", "--quiet"]).arg(&venv));
     common::run(
         Command::new(&uv)
             .args(["pip", "install", "--quiet", "--python"])

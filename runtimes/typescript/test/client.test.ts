@@ -462,3 +462,29 @@ test("heartbeat is ignored with the global WebSocket", async () => {
     mock.stop();
   }
 });
+
+test("an error with no close event fails the attempt (Node 22)", async () => {
+  // Node 22's WebSocket fires only `error` when the handshake fails (GNA-T-0043).
+  const mock = await Mock.start({ connections: [{ refuse_handshake: 401 }] });
+  try {
+    class ErrorOnly {
+      constructor(url: string, protocols?: string[]) {
+        const socket = new WebSocket(url, protocols);
+        const add = socket.addEventListener.bind(socket) as (t: string, l: (e: any) => void, o?: unknown) => void;
+        let opened = false;
+        add("open", () => (opened = true));
+        (socket as any).addEventListener = (type: string, listener: (e: any) => void, options?: unknown) => {
+          if (type === "close") add(type, (e) => opened && listener(e), options);
+          else add(type, listener, options);
+        };
+        return socket;
+      }
+    }
+    await assert.rejects(
+      within(Client.connect({ url: mock.channelUrl(), webSocket: ErrorOnly as unknown as WebSocketConstructor })),
+      ConnectError,
+    );
+  } finally {
+    mock.stop();
+  }
+});
