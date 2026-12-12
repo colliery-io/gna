@@ -14,6 +14,35 @@ pub mod servers {
 {% endfor %}
 }
 {% endif %}
+{% if auth %}
+
+/// Auth helpers, one per security scheme of the document. Each sets a fixed
+/// credential on a config. For a value that changes per handshake, such as a
+/// single-use ticket, use `Config::auth` with a `gna_runtime::Auth`.
+pub mod auth {
+    use gna_runtime::Config;
+{% for a in auth %}
+
+    /// Scheme `{{ a.scheme }}`.{% for line in a.doc %} {{ line }}{% endfor %}
+
+{% if a.kind == "basic" %}
+    pub fn {{ a.name }}(config: Config, user: &str, password: &str) -> Config {
+        config.basic(user, password)
+    }
+{% else %}
+    pub fn {{ a.name }}(config: Config, value: &str) -> Config {
+{% if a.kind == "bearer" %}
+        config.bearer(value)
+{% elif a.kind == "header" %}
+        config.header({{ a.param }}, value)
+{% else %}
+        config.query({{ a.param }}, value)
+{% endif %}
+    }
+{% endif %}
+{% endfor %}
+}
+{% endif %}
 {% for c in clients %}
 
 /// The client of channel `{{ c.channel }}`{% if c.address %} (`{{ c.address }}`){% endif %}.

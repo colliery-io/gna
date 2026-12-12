@@ -63,6 +63,13 @@ export const servers = {
   local: "ws://localhost:3000",
 } as const;
 
+/**
+ * Auth helper of scheme `pak`: a fixed credential on the options. * Prefixed API key (PAK) in the Authorization header, as "Bearer <PAK>" or the raw PAK (crates/brokkr-broker/src/api/v1/middleware.rs). * For a value that changes per handshake, use the `auth` hook of the options.
+ */
+export function authPak(options: ConnectOptions, value: string): ConnectOptions {
+  return { ...options, headers: { ...options.headers, ["Authorization"]: value } };
+}
+
 /** The client of channel `agent` (`/internal/ws/agent`). *
  * Internal two-way channel between the broker and one agent. The PAK must be an agent's (an admin or generator PAK gets 403). The upgrade answer carries the header x-brokkr-wire-capabilities (comma-separated; this broker sends "work-order-telemetry"): an agent sends K8sEvent and PodLogLine with a work_order_id and no stack_id only when the broker names that capability. The broker drops a control-plane variant that it receives on this channel, and a telemetry frame whose agent_id is not the connection's agent. */
 export class AgentClient {

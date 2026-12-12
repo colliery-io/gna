@@ -1,6 +1,8 @@
 """The runtime of the Python SDKs that Gná generates."""
 
 from gna_runtime._client import (
+    Auth,
+    AuthHook,
     Backoff,
     BufferFullError,
     Client,
@@ -19,6 +21,8 @@ from gna_runtime._client import (
 )
 
 __all__ = [
+    "Auth",
+    "AuthHook",
     "Backoff",
     "BufferFullError",
     "Client",

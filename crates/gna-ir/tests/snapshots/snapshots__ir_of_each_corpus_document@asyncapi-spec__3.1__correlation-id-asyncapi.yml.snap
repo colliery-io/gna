@@ -5,7 +5,7 @@ expression: ir
 input_file: corpus/asyncapi-spec/3.1/correlation-id-asyncapi.yml
 ---
 {
-  "ir_version": 2,
+  "ir_version": 3,
   "source_version": "3.1.0",
   "document_describes": "server",
   "info": {
@@ -18,7 +18,26 @@ input_file: corpus/asyncapi-spec/3.1/correlation-id-asyncapi.yml
       "name": "production",
       "host": "test.mosquitto.org:{port}",
       "protocol": "mqtt",
-      "description": "Test broker"
+      "description": "Test broker",
+      "security": [
+        {
+          "name": "apiKey",
+          "type": "other",
+          "scheme_type": "apiKey",
+          "description": "Provide your API key as the user and leave the password empty."
+        },
+        {
+          "name": "production_1",
+          "type": "other",
+          "scheme_type": "oauth2",
+          "description": "Flows to support OAuth 2.0"
+        },
+        {
+          "name": "openIdConnectWellKnown",
+          "type": "other",
+          "scheme_type": "openIdConnect"
+        }
+      ]
     }
   ],
   "channels": [

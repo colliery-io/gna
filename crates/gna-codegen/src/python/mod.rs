@@ -653,6 +653,33 @@ pub fn client(ir: &gna_ir::Ir, model: &Model) -> String {
             version => py_doc(&ir.info.version),
             servers,
             clients,
+            auth => python_auth(ir),
         })
         .expect("the template renders")
+}
+
+#[derive(Serialize)]
+struct AuthView {
+    name: String,
+    scheme: String,
+    kind: &'static str,
+    param: Option<String>,
+    doc: Option<String>,
+}
+
+fn python_auth(ir: &gna_ir::Ir) -> Vec<AuthView> {
+    let mut used = HashSet::new();
+    crate::package::auth_helpers(ir)
+        .into_iter()
+        .map(|h| AuthView {
+            name: unique_field(&format!("auth_{}", h.scheme), &mut used),
+            scheme: py_doc(&h.scheme),
+            kind: h.kind,
+            param: h.param.as_deref().map(py_str),
+            doc: h
+                .description
+                .as_deref()
+                .map(|d| py_doc(&d.replace('\n', " "))),
+        })
+        .collect()
 }

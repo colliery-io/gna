@@ -519,6 +519,34 @@ pub fn client(ir: &gna_ir::Ir, model: &Model) -> String {
             version => &ir.info.version,
             servers,
             clients,
+            auth => rust_auth(ir),
         })
         .expect("the template renders")
+}
+
+#[derive(Serialize)]
+struct AuthView {
+    name: String,
+    scheme: String,
+    kind: &'static str,
+    /// The header or query name as a Rust string literal.
+    param: Option<String>,
+    doc: Vec<String>,
+}
+
+fn rust_auth(ir: &gna_ir::Ir) -> Vec<AuthView> {
+    let mut used = HashSet::new();
+    crate::package::auth_helpers(ir)
+        .into_iter()
+        .map(|h| AuthView {
+            name: unique_field(&h.scheme, &mut used),
+            scheme: h.scheme.clone(),
+            kind: h.kind,
+            param: h.param.map(|p| format!("{p:?}")),
+            doc: doc_lines(h.description.as_deref())
+                .into_iter()
+                .map(|l| l.replace('\n', " "))
+                .collect(),
+        })
+        .collect()
 }

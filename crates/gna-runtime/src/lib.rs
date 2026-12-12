@@ -53,6 +53,51 @@ pub struct Config {
     pub protocols: Vec<String>,
     /// Messages to send first on each connection, before those that wait.
     pub on_open: Option<OnOpen>,
+    /// A hook that gives auth for each handshake, such as a fresh ticket.
+    pub auth: Option<AuthHook>,
+}
+
+/// Auth for one handshake. It adds to the headers, query and subprotocols
+/// of the config.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Auth {
+    pub headers: Vec<(String, String)>,
+    pub query: Vec<(String, String)>,
+    pub protocols: Vec<String>,
+}
+
+impl Auth {
+    pub fn header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        self.headers.push((name.into(), value.into()));
+        self
+    }
+
+    pub fn query(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        self.query.push((name.into(), value.into()));
+        self
+    }
+
+    pub fn protocol(mut self, protocol: impl Into<String>) -> Self {
+        self.protocols.push(protocol.into());
+        self
+    }
+}
+
+/// The future of an [`AuthHook`]. An error fails the connection attempt.
+pub type AuthFuture =
+    std::pin::Pin<Box<dyn std::future::Future<Output = Result<Auth, String>> + Send>>;
+
+/// The function of an [`AuthHook`].
+pub type AuthFn = dyn Fn() -> AuthFuture + Send + Sync;
+
+/// A hook that runs before each handshake, the first and each reconnect.
+#[derive(Clone)]
+pub struct AuthHook(pub Arc<AuthFn>);
+
+impl fmt::Debug for AuthHook {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("AuthHook(..)")
+    }
 }
 
 /// A hook that runs after each handshake and gives the messages to send
@@ -104,7 +149,28 @@ impl Config {
             ca_pem: Vec::new(),
             protocols: Vec::new(),
             on_open: None,
+            auth: None,
         }
+    }
+
+    /// `Authorization: Basic <user:password>` on each handshake.
+    pub fn basic(self, user: impl AsRef<str>, password: impl AsRef<str>) -> Self {
+        let value = format!(
+            "Basic {}",
+            base64(format!("{}:{}", user.as_ref(), password.as_ref()).as_bytes())
+        );
+        self.header("Authorization", value)
+    }
+
+    /// Run `hook` before each handshake and add the auth it gives. Use it
+    /// for credentials that change, such as a single-use ticket.
+    pub fn auth<F, Fut>(mut self, hook: F) -> Self
+    where
+        F: Fn() -> Fut + Send + Sync + 'static,
+        Fut: std::future::Future<Output = Result<Auth, String>> + Send + 'static,
+    {
+        self.auth = Some(AuthHook(Arc::new(move || Box::pin(hook()))));
+        self
     }
 
     /// Ask for this subprotocol on each handshake.
@@ -519,8 +585,14 @@ fn tls(config: &Config) -> Result<Tls, Error> {
 }
 
 async fn open(config: &Config, tls: &Tls) -> Result<(Ws, Handshake), Error> {
+    let auth = match &config.auth {
+        Some(hook) => (hook.0)()
+            .await
+            .map_err(|e| Error::Connect(format!("the auth hook failed: {e}")))?,
+        None => Auth::default(),
+    };
     let mut url = config.url.clone();
-    for (i, (k, v)) in config.query.iter().enumerate() {
+    for (i, (k, v)) in config.query.iter().chain(&auth.query).enumerate() {
         let sep = if i == 0 && !url.contains('?') {
             '?'
         } else {
@@ -534,15 +606,17 @@ async fn open(config: &Config, tls: &Tls) -> Result<(Ws, Handshake), Error> {
     let mut request = url
         .into_client_request()
         .map_err(|e| Error::Connect(e.to_string()))?;
-    for (k, v) in &config.headers {
+    for (k, v) in config.headers.iter().chain(&auth.headers) {
         let name =
             HeaderName::from_bytes(k.as_bytes()).map_err(|e| Error::Connect(e.to_string()))?;
         let value = HeaderValue::from_str(v).map_err(|e| Error::Connect(e.to_string()))?;
         request.headers_mut().append(name, value);
     }
-    if !config.protocols.is_empty() {
-        let value = HeaderValue::from_str(&config.protocols.join(", "))
-            .map_err(|e| Error::Connect(e.to_string()))?;
+    let protocols: Vec<&String> = config.protocols.iter().chain(&auth.protocols).collect();
+    if !protocols.is_empty() {
+        let joined: Vec<&str> = protocols.iter().map(|p| p.as_str()).collect();
+        let value =
+            HeaderValue::from_str(&joined.join(", ")).map_err(|e| Error::Connect(e.to_string()))?;
         request
             .headers_mut()
             .insert("sec-websocket-protocol", value);
@@ -576,6 +650,28 @@ async fn open(config: &Config, tls: &Tls) -> Result<(Ws, Handshake), Error> {
         }
         Err(e) => Err(Error::Connect(e.to_string())),
     }
+}
+
+/// Standard base64 with padding.
+fn base64(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
+        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        for i in 0..4 {
+            if i <= chunk.len() {
+                out.push(TABLE[((n >> (18 - 6 * i)) & 63) as usize] as char);
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
 }
 
 /// Percent-encode a path segment or a query component. The generated
@@ -824,6 +920,13 @@ mod tests {
             let v = r.next();
             assert!((0.0..1.0).contains(&v));
         }
+    }
+
+    #[test]
+    fn base64_matches_the_standard() {
+        assert_eq!(base64(b"robin:pw"), "cm9iaW46cHc=");
+        assert_eq!(base64(b"ab"), "YWI=");
+        assert_eq!(base64(b"abc"), "YWJj");
     }
 
     #[test]

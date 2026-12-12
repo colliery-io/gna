@@ -117,13 +117,31 @@ impl<'a> Doc<'a> {
     fn servers(&self) -> Result<Vec<Server>, Error> {
         let mut servers = Vec::new();
         for (name, value) in entries(self.root, "servers") {
-            let (server, _) = self.resolve(value, &child("/servers", name))?;
+            let (server, at) = self.resolve(value, &child("/servers", name))?;
+            let mut security = Vec::new();
+            if let Some(list) = server.get("security").and_then(Value::as_array) {
+                for (i, entry) in list.iter().enumerate() {
+                    let scheme_name = entry
+                        .get("$ref")
+                        .and_then(Value::as_str)
+                        .and_then(|r| r.strip_prefix("#/components/securitySchemes/"))
+                        .map(unescape)
+                        .unwrap_or_else(|| format!("{name}_{i}"));
+                    let (scheme, _) = self.resolve(entry, &format!("{at}/security/{i}"))?;
+                    security.push(crate::SecurityScheme {
+                        name: scheme_name,
+                        kind: security_kind(scheme),
+                        description: string(scheme, "description"),
+                    });
+                }
+            }
             servers.push(Server {
                 name: name.clone(),
                 host: string(server, "host").unwrap_or_default(),
                 protocol: string(server, "protocol").unwrap_or_default(),
                 pathname: string(server, "pathname"),
                 description: string(server, "description"),
+                security,
             });
         }
         Ok(servers)
@@ -314,6 +332,29 @@ fn entries<'v>(value: &'v Value, key: &str) -> impl Iterator<Item = (&'v String,
         .and_then(Value::as_object)
         .into_iter()
         .flat_map(Map::iter)
+}
+
+/// The kind of a Security Scheme Object.
+fn security_kind(scheme: &Value) -> crate::SecurityKind {
+    use crate::{KeyLocation, SecurityKind};
+    let kind = string(scheme, "type").unwrap_or_default();
+    let http_scheme = string(scheme, "scheme").map(|s| s.to_ascii_lowercase());
+    let location = match string(scheme, "in").as_deref() {
+        Some("header") => Some(KeyLocation::Header),
+        Some("query") => Some(KeyLocation::Query),
+        _ => None,
+    };
+    match (
+        kind.as_str(),
+        http_scheme.as_deref(),
+        location,
+        string(scheme, "name"),
+    ) {
+        ("http", Some("bearer"), _, _) => SecurityKind::Bearer,
+        ("http", Some("basic"), _, _) => SecurityKind::Basic,
+        ("httpApiKey", _, Some(location), Some(param)) => SecurityKind::ApiKey { location, param },
+        _ => SecurityKind::Other { scheme_type: kind },
+    }
 }
 
 fn string(value: &Value, key: &str) -> Option<String> {

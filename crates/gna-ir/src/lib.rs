@@ -17,7 +17,7 @@ mod unions;
 pub use normalize::{Error, Options, normalize};
 
 /// The version of the IR shape. Change it when the shape changes.
-pub const IR_VERSION: u32 = 2;
+pub const IR_VERSION: u32 = 3;
 
 /// Which application the document describes (GNA-A-0002).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -65,6 +65,43 @@ pub struct Server {
     pub pathname: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// The ways a client can authenticate to the server.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub security: Vec<SecurityScheme>,
+}
+
+/// A security scheme of a server.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecurityScheme {
+    /// The key in `#/components/securitySchemes`, or `<server>_<n>` inline.
+    pub name: String,
+    #[serde(flatten)]
+    pub kind: SecurityKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum SecurityKind {
+    /// `Authorization: Bearer <token>`.
+    Bearer,
+    /// `Authorization: Basic <user:password>`.
+    Basic,
+    /// A key in a header or in the query of the handshake.
+    ApiKey {
+        location: KeyLocation,
+        param: String,
+    },
+    /// A scheme that Gná has no helper for (oauth2, cookies, ...).
+    Other { scheme_type: String },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum KeyLocation {
+    Header,
+    Query,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

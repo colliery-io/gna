@@ -5,7 +5,7 @@ expression: ir
 input_file: corpus/asyncapi-spec/2.6/streetlights-operation-security.yml
 ---
 {
-  "ir_version": 2,
+  "ir_version": 3,
   "source_version": "2.6.0",
   "document_describes": "server",
   "info": {
@@ -18,13 +18,29 @@ input_file: corpus/asyncapi-spec/2.6/streetlights-operation-security.yml
       "name": "test",
       "host": "test.mykafkacluster.org:8092",
       "protocol": "kafka-secure",
-      "description": "Test broker"
+      "description": "Test broker",
+      "security": [
+        {
+          "name": "saslScram",
+          "type": "other",
+          "scheme_type": "scramSha256",
+          "description": "Provide your username and password for SASL/SCRAM authentication"
+        }
+      ]
     },
     {
       "name": "test_oauth",
       "host": "test.mykafkacluster.org:8093",
       "protocol": "kafka-secure",
-      "description": "Test port for oauth"
+      "description": "Test port for oauth",
+      "security": [
+        {
+          "name": "streetlights_auth",
+          "type": "other",
+          "scheme_type": "oauth2",
+          "description": "The oauth security descriptions"
+        }
+      ]
     }
   ],
   "channels": [

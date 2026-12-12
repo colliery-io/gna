@@ -60,6 +60,25 @@ export interface Config {
    * as a `hello`. It can be async.
    */
   onOpen?: (handshake: Handshake) => unknown[] | Promise<unknown[]>;
+  /**
+   * A hook that runs before each handshake, the first and each reconnect,
+   * such as one that mints a single-use ticket. A throw fails the attempt.
+   */
+  auth?: () => Auth | Promise<Auth>;
+}
+
+/** Auth for one handshake. It adds to the query, subprotocols and headers. */
+export interface Auth {
+  query?: Record<string, string>;
+  protocols?: string[];
+  /** Node only: browsers cannot set handshake headers. */
+  headers?: Record<string, string>;
+}
+
+/** Add `Authorization: Basic <user:password>` to the handshake headers (Node only). */
+export function basic(config: Config, user: string, password: string): Config {
+  const value = btoa(String.fromCharCode(...new TextEncoder().encode(`${user}:${password}`)));
+  return { ...config, headers: { ...config.headers, Authorization: `Basic ${value}` } };
 }
 
 /**
@@ -212,27 +231,42 @@ export class Client {
     for (const w of rest) w({ end: true });
   }
 
-  private url(): string {
-    const query = this.config.query;
+  private url(extra: Record<string, string> = {}): string {
+    const query = { ...this.config.query, ...extra };
     if (!query || Object.keys(query).length === 0) return this.config.url;
     const params = new URLSearchParams(query).toString().replace(/\+/g, "%20");
     return this.config.url + (this.config.url.includes("?") ? "&" : "?") + params;
   }
 
-  private open(first: boolean): Promise<void> {
+  private async open(first: boolean): Promise<void> {
+    let auth: Auth = {};
+    try {
+      auth = (await this.config.auth?.()) ?? {};
+    } catch (e) {
+      if (first) {
+        this.closed = true;
+        this._state = "closed";
+        throw new ConnectError(`the auth hook failed: ${e}`);
+      }
+      this.retry();
+      return;
+    }
     return new Promise((resolve, reject) => {
+      const protocols = [...(this.config.protocols ?? []), ...(auth.protocols ?? [])];
+      const headers = { ...this.config.headers, ...auth.headers };
       const init: Record<string, unknown> = {};
-      if (this.config.protocols) init.protocols = this.config.protocols;
-      if (this.config.headers) init.headers = this.config.headers;
+      if (protocols.length > 0) init.protocols = protocols;
+      if (Object.keys(headers).length > 0) init.headers = headers;
+      const url = this.url(auth.query);
       let socket: WebSocket;
       try {
         // The init object is Node's (undici's) form; browsers take protocols.
         socket =
           Object.keys(init).length === 0
-            ? new WebSocket(this.url())
+            ? new WebSocket(url)
             : (globalThis as { process?: unknown }).process !== undefined
-              ? new WebSocket(this.url(), init as unknown as string[])
-              : new WebSocket(this.url(), this.config.protocols);
+              ? new WebSocket(url, init as unknown as string[])
+              : new WebSocket(url, protocols);
       } catch (e) {
         reject(new ConnectError(String(e)));
         return;

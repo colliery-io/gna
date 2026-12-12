@@ -30,6 +30,23 @@ pub mod servers {
     pub const LOCAL: &str = "ws://localhost:8080/v1";
 }
 
+/// Auth helpers, one per security scheme of the document. Each sets a fixed
+/// credential on a config. For a value that changes per handshake, such as a
+/// single-use ticket, use `Config::auth` with a `gna_runtime::Auth`.
+pub mod auth {
+    use gna_runtime::Config;
+
+    /// Scheme `bearerKey`. An API key in the `Authorization: Bearer <key>` header of the upgrade request.
+    pub fn bearer_key(config: Config, value: &str) -> Config {
+        config.bearer(value)
+    }
+
+    /// Scheme `wsTicket`. A single-use ticket with a short TTL from `POST /v1/auth/ws-ticket`, for a client that cannot set the `Authorization` header (`WsAuthQuery.token`).
+    pub fn ws_ticket(config: Config, value: &str) -> Config {
+        config.query("token", value)
+    }
+}
+
 /// The client of channel `accumulator` (`/ws/accumulator/{name}`).
 ///
 /// External producers push events into the accumulators of this name. Each event is a binary frame that holds the JSON of the accumulator's event type; text frames are ignored. The server sends no data frames: when the accumulator cannot be reached it closes the socket with code 4404. When another replica runs the reactor of the accumulator, the handshake answers 307 with the URL of that replica.

@@ -43,6 +43,50 @@ pub(crate) fn ws_servers(ir: &Ir) -> Vec<(String, String)> {
         .collect()
 }
 
+/// One auth helper of a generated client, from a security scheme.
+#[derive(Debug, Clone, serde::Serialize)]
+pub(crate) struct AuthHelper {
+    /// The scheme name, as in the document.
+    pub scheme: String,
+    /// `bearer`, `basic`, `header` or `query`.
+    pub kind: &'static str,
+    /// The header or query parameter name, for `header` and `query`.
+    pub param: Option<String>,
+    pub description: Option<String>,
+}
+
+/// The auth helpers of the document's servers: one per scheme, by name.
+/// Schemes that Gná has no helper for are left out.
+pub(crate) fn auth_helpers(ir: &Ir) -> Vec<AuthHelper> {
+    use gna_ir::{KeyLocation, SecurityKind};
+    let mut out: Vec<AuthHelper> = Vec::new();
+    for scheme in ir.servers.iter().flat_map(|s| &s.security) {
+        if out.iter().any(|h| h.scheme == scheme.name) {
+            continue;
+        }
+        let (kind, param) = match &scheme.kind {
+            SecurityKind::Bearer => ("bearer", None),
+            SecurityKind::Basic => ("basic", None),
+            SecurityKind::ApiKey {
+                location: KeyLocation::Header,
+                param,
+            } => ("header", Some(param.clone())),
+            SecurityKind::ApiKey {
+                location: KeyLocation::Query,
+                param,
+            } => ("query", Some(param.clone())),
+            SecurityKind::Other { .. } => continue,
+        };
+        out.push(AuthHelper {
+            scheme: scheme.name.clone(),
+            kind,
+            param,
+            description: scheme.description.clone(),
+        });
+    }
+    out
+}
+
 /// The `{parameter}` names of an address, in order.
 pub(crate) fn address_params(address: &str) -> Vec<String> {
     let mut out = Vec::new();

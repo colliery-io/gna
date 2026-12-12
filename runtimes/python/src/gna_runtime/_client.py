@@ -17,6 +17,7 @@ Behaviour shared with the Rust and TypeScript runtimes (GNA-A-0003):
 from __future__ import annotations
 
 import asyncio
+import base64
 import enum
 import json
 import random
@@ -109,6 +110,21 @@ class Handshake:
         return self.headers.get(name.lower())
 
 
+@dataclass(frozen=True)
+class Auth:
+    """Auth for one handshake. It adds to the headers, query and subprotocols
+    of the config."""
+
+    headers: dict[str, str] = field(default_factory=dict)
+    query: dict[str, str] = field(default_factory=dict)
+    protocols: list[str] = field(default_factory=list)
+
+
+AuthHook = Callable[[], Union[Auth, Awaitable[Auth]]]
+"""A hook that runs before each handshake, the first and each reconnect, such
+as one that mints a single-use ticket. It can be async; an exception fails
+the attempt."""
+
 OnOpen = Callable[[Handshake], Union[list[Any], Awaitable[list[Any]]]]
 """A hook that runs after each handshake and gives the messages to send
 first, such as a `hello`. It can be async."""
@@ -134,10 +150,17 @@ class Config:
     """Subprotocols of each handshake."""
     on_open: OnOpen | None = None
     """Messages to send first on each connection, before those that wait."""
+    auth: AuthHook | None = None
+    """A hook that gives auth for each handshake."""
 
     def bearer(self, token: str) -> Config:
         """A copy with `Authorization: Bearer <token>` on each handshake."""
         return replace(self, headers={**self.headers, "Authorization": f"Bearer {token}"})
+
+    def basic(self, user: str, password: str) -> Config:
+        """A copy with `Authorization: Basic <user:password>` on each handshake."""
+        value = base64.b64encode(f"{user}:{password}".encode()).decode()
+        return replace(self, headers={**self.headers, "Authorization": f"Basic {value}"})
 
 
 class State(enum.Enum):
@@ -237,20 +260,28 @@ class Client:
     def _set(self, state: State) -> None:
         self._state = state
 
-    def _url(self) -> str:
+    def _url(self, query: dict[str, str]) -> str:
         url = self._config.url
-        if self._config.query:
+        if query:
             sep = "&" if "?" in url else "?"
-            url += sep + urllib.parse.urlencode(self._config.query, quote_via=urllib.parse.quote)
+            url += sep + urllib.parse.urlencode(query, quote_via=urllib.parse.quote)
         return url
 
     async def _open(self) -> ClientConnection:
         hb = self._config.heartbeat
+        auth = Auth()
+        if self._config.auth is not None:
+            try:
+                got = self._config.auth()
+                auth = await got if inspect.isawaitable(got) else got
+            except Exception as e:
+                raise ConnectError(f"the auth hook failed: {e}") from e
+        protocols = [*self._config.protocols, *auth.protocols]
         try:
             return await ws_connect(
-                self._url(),
-                additional_headers=self._config.headers,
-                subprotocols=[Subprotocol(p) for p in self._config.protocols] or None,
+                self._url({**self._config.query, **auth.query}),
+                additional_headers={**self._config.headers, **auth.headers},
+                subprotocols=[Subprotocol(p) for p in protocols] or None,
                 ping_interval=hb.interval if hb else None,
                 ping_timeout=hb.timeout if hb else None,
                 # A dead server sends no close frame: do not wait long for it.

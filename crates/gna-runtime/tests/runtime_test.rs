@@ -439,3 +439,77 @@ async fn on_open_messages_go_first_on_each_connect() {
         .collect();
     assert_eq!(second, [&json!("hello"), &json!("queued")]);
 }
+
+#[tokio::test]
+async fn the_auth_hook_gives_a_fresh_ticket_for_each_handshake() {
+    let script = Script {
+        connections: vec![
+            ConnectionScript {
+                on_connect: vec![Step::Drop],
+                ..Default::default()
+            },
+            ConnectionScript::default(),
+        ],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let counter = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let config = Config::new(mock.channel_url("chat").unwrap())
+        .backoff(fast())
+        .auth({
+            let counter = counter.clone();
+            move || {
+                let n = counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+                async move { Ok(gna_runtime::Auth::default().query("token", format!("t{n}"))) }
+            }
+        });
+    let _client: Client<Value, Value> = Client::connect(config).await.unwrap();
+    assert!(mock.wait_for(WAIT, |e| connections_in(e) == 2).await);
+    let queries: Vec<Option<String>> = mock
+        .events()
+        .iter()
+        .filter_map(|e| match e {
+            Event::Connected { query, .. } => Some(query.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        queries,
+        [Some("token=t1".to_owned()), Some("token=t2".to_owned())]
+    );
+}
+
+#[tokio::test]
+async fn a_failed_auth_hook_fails_the_first_connect() {
+    let mock = Mock::start(chat_ir(), Script::default()).await.unwrap();
+    let config = Config::new(mock.channel_url("chat").unwrap())
+        .auth(|| async { Err("no ticket".to_owned()) });
+    let err = Client::<Value, Value>::connect(config).await.err().unwrap();
+    assert_eq!(
+        err,
+        Error::Connect("the auth hook failed: no ticket".into())
+    );
+}
+
+#[tokio::test]
+async fn basic_auth_goes_on_the_handshake() {
+    let mock = Mock::start(chat_ir(), Script::default()).await.unwrap();
+    let _client: Client<Value, Value> =
+        Client::connect(Config::new(mock.channel_url("chat").unwrap()).basic("robin", "pw"))
+            .await
+            .unwrap();
+    assert!(mock.wait_for(WAIT, |e| !e.is_empty()).await);
+    let Event::Connected { headers, .. } = &mock.events()[0] else {
+        panic!()
+    };
+    assert_eq!(
+        headers.get("authorization").map(String::as_str),
+        Some("Basic cm9iaW46cHc=")
+    );
+}
+
+fn connections_in(events: &[Event]) -> usize {
+    events
+        .iter()
+        .filter(|e| matches!(e, Event::Connected { .. }))
+        .count()
+}

@@ -22,6 +22,26 @@ export const servers = {
 {% endfor %}
 } as const;
 {% endif %}
+{% for a in auth %}
+
+/**
+ * Auth helper of scheme `{{ a.scheme }}`: a fixed credential on the options.{% for line in a.doc %}
+ * {{ line }}{% endfor %}
+ * For a value that changes per handshake, use the `auth` hook of the options.
+ */
+export function {{ a.name }}(options: ConnectOptions, {% if a.kind == "basic" %}user: string, password: string{% else %}value: string{% endif %}): ConnectOptions {
+{% if a.kind == "basic" %}
+  const encoded = btoa(String.fromCharCode(...new TextEncoder().encode(`${user}:${password}`)));
+  return { ...options, headers: { ...options.headers, Authorization: `Basic ${encoded}` } };
+{% elif a.kind == "bearer" %}
+  return { ...options, headers: { ...options.headers, Authorization: `Bearer ${value}` } };
+{% elif a.kind == "header" %}
+  return { ...options, headers: { ...options.headers, [{{ a.param }}]: value } };
+{% else %}
+  return { ...options, query: { ...options.query, [{{ a.param }}]: value } };
+{% endif %}
+}
+{% endfor %}
 {% for c in clients %}
 
 /** The client of channel `{{ c.channel }}`{% if c.address %} (`{{ c.address }}`){% endif %}.{% for line in c.doc %}

@@ -5,7 +5,7 @@ expression: ir
 input_file: corpus/asyncapi-spec/2.6/streetlights-kafka.yml
 ---
 {
-  "ir_version": 2,
+  "ir_version": 3,
   "source_version": "2.6.0",
   "document_describes": "server",
   "info": {
@@ -18,13 +18,29 @@ input_file: corpus/asyncapi-spec/2.6/streetlights-kafka.yml
       "name": "mtls-connections",
       "host": "test.mykafkacluster.org:28092",
       "protocol": "kafka-secure",
-      "description": "Test broker secured with X509"
+      "description": "Test broker secured with X509",
+      "security": [
+        {
+          "name": "certs",
+          "type": "other",
+          "scheme_type": "X509",
+          "description": "Download the certificate files from service provider"
+        }
+      ]
     },
     {
       "name": "scram-connections",
       "host": "test.mykafkacluster.org:18092",
       "protocol": "kafka-secure",
-      "description": "Test broker secured with scramSha256"
+      "description": "Test broker secured with scramSha256",
+      "security": [
+        {
+          "name": "saslScram",
+          "type": "other",
+          "scheme_type": "scramSha256",
+          "description": "Provide your username and password for SASL/SCRAM authentication"
+        }
+      ]
     }
   ],
   "channels": [

@@ -9,6 +9,8 @@ import pytest
 from mock import Mock, connections
 
 from gna_runtime import (
+    Auth,
+    ConnectError,
     Handshake,
     Backoff,
     BufferFullError,
@@ -230,3 +232,47 @@ def test_the_handshake_answer_and_on_open() -> None:
         asyncio.run(main())
         connected = next(e for e in mock.events if e["event"] == "connected")
         assert connected["headers"]["sec-websocket-protocol"] == "chat.v1"
+
+
+def test_the_auth_hook_gives_a_fresh_ticket_for_each_handshake() -> None:
+    with Mock({"connections": [{"on_connect": ["drop"]}, {}]}) as mock:
+
+        async def main() -> None:
+            count = 0
+
+            async def ticket() -> Auth:
+                nonlocal count
+                count += 1
+                return Auth(query={"token": f"t{count}"})
+
+            async with await Client.connect(Config(mock.channel_url(), backoff=FAST, auth=ticket)):
+                assert await asyncio.to_thread(mock.wait_for, lambda e: connections(e) == 2)
+
+        asyncio.run(main())
+        queries = [e["query"] for e in mock.events if e["event"] == "connected"]
+        assert queries == ["token=t1", "token=t2"]
+
+
+def test_a_failed_auth_hook_fails_the_first_connect() -> None:
+    with Mock() as mock:
+
+        def broken() -> Auth:
+            raise RuntimeError("no ticket")
+
+        async def main() -> None:
+            with pytest.raises(ConnectError, match="no ticket"):
+                await Client.connect(Config(mock.channel_url(), auth=broken))
+
+        asyncio.run(main())
+
+
+def test_basic_auth_goes_on_the_handshake() -> None:
+    with Mock() as mock:
+
+        async def main() -> None:
+            async with await Client.connect(Config(mock.channel_url()).basic("robin", "pw")):
+                assert await asyncio.to_thread(mock.wait_for, lambda e: connections(e) == 1)
+
+        asyncio.run(main())
+        connected = next(e for e in mock.events if e["event"] == "connected")
+        assert connected["headers"]["authorization"] == "Basic cm9iaW46cHc="

@@ -70,6 +70,20 @@ export const servers = {
   local: "ws://localhost:8080/v1",
 } as const;
 
+/**
+ * Auth helper of scheme `bearerKey`: a fixed credential on the options. * An API key in the `Authorization: Bearer <key>` header of the upgrade request. * For a value that changes per handshake, use the `auth` hook of the options.
+ */
+export function authBearerKey(options: ConnectOptions, value: string): ConnectOptions {
+  return { ...options, headers: { ...options.headers, Authorization: `Bearer ${value}` } };
+}
+
+/**
+ * Auth helper of scheme `wsTicket`: a fixed credential on the options. * A single-use ticket with a short TTL from `POST /v1/auth/ws-ticket`, for a client that cannot set the `Authorization` header (`WsAuthQuery.token`). * For a value that changes per handshake, use the `auth` hook of the options.
+ */
+export function authWsTicket(options: ConnectOptions, value: string): ConnectOptions {
+  return { ...options, query: { ...options.query, ["token"]: value } };
+}
+
 /** The client of channel `accumulator` (`/ws/accumulator/{name}`). *
  * External producers push events into the accumulators of this name. Each event is a binary frame that holds the JSON of the accumulator's event type; text frames are ignored. The server sends no data frames: when the accumulator cannot be reached it closes the socket with code 4404. When another replica runs the reactor of the accumulator, the handshake answers 307 with the URL of that replica. */
 export class AccumulatorClient {

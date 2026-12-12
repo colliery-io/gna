@@ -5,7 +5,7 @@ expression: ir
 input_file: corpus/colliery/brokkr.yaml
 ---
 {
-  "ir_version": 2,
+  "ir_version": 3,
   "source_version": "3.0.0",
   "document_describes": "server",
   "info": {
@@ -18,7 +18,16 @@ input_file: corpus/colliery/brokkr.yaml
       "name": "local",
       "host": "localhost:3000",
       "protocol": "ws",
-      "description": "The broker binds 0.0.0.0:3000 (crates/brokkr-broker/src/cli/commands.rs). The WebSocket routes are merged at the root of the router, with no prefix."
+      "description": "The broker binds 0.0.0.0:3000 (crates/brokkr-broker/src/cli/commands.rs). The WebSocket routes are merged at the root of the router, with no prefix.",
+      "security": [
+        {
+          "name": "pak",
+          "type": "api_key",
+          "location": "header",
+          "param": "Authorization",
+          "description": "Prefixed API key (PAK) in the Authorization header, as \"Bearer <PAK>\" or the raw PAK (crates/brokkr-broker/src/api/v1/middleware.rs)."
+        }
+      ]
     }
   ],
   "channels": [

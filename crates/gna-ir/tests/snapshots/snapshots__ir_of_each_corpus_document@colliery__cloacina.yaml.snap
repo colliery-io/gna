@@ -5,7 +5,7 @@ expression: ir
 input_file: corpus/colliery/cloacina.yaml
 ---
 {
-  "ir_version": 2,
+  "ir_version": 3,
   "source_version": "3.0.0",
   "document_describes": "server",
   "info": {
@@ -19,7 +19,21 @@ input_file: corpus/colliery/cloacina.yaml
       "host": "localhost:8080",
       "protocol": "ws",
       "pathname": "/v1",
-      "description": "The server with its default bind address. Each WebSocket route is nested under /v1. The upgrade request is authenticated like a REST route: a key in the `Authorization: Bearer` header, or a single-use ticket from `POST /v1/auth/ws-ticket` in the `token` query parameter. A raw key is not accepted in the query."
+      "description": "The server with its default bind address. Each WebSocket route is nested under /v1. The upgrade request is authenticated like a REST route: a key in the `Authorization: Bearer` header, or a single-use ticket from `POST /v1/auth/ws-ticket` in the `token` query parameter. A raw key is not accepted in the query.",
+      "security": [
+        {
+          "name": "bearerKey",
+          "type": "bearer",
+          "description": "An API key in the `Authorization: Bearer <key>` header of the upgrade request."
+        },
+        {
+          "name": "wsTicket",
+          "type": "api_key",
+          "location": "query",
+          "param": "token",
+          "description": "A single-use ticket with a short TTL from `POST /v1/auth/ws-ticket`, for a client that cannot set the `Authorization` header (`WsAuthQuery.token`)."
+        }
+      ]
     }
   ],
   "channels": [

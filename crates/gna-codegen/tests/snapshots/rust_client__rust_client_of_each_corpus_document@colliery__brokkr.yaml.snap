@@ -30,6 +30,18 @@ pub mod servers {
     pub const LOCAL: &str = "ws://localhost:3000";
 }
 
+/// Auth helpers, one per security scheme of the document. Each sets a fixed
+/// credential on a config. For a value that changes per handshake, such as a
+/// single-use ticket, use `Config::auth` with a `gna_runtime::Auth`.
+pub mod auth {
+    use gna_runtime::Config;
+
+    /// Scheme `pak`. Prefixed API key (PAK) in the Authorization header, as "Bearer <PAK>" or the raw PAK (crates/brokkr-broker/src/api/v1/middleware.rs).
+    pub fn pak(config: Config, value: &str) -> Config {
+        config.header("Authorization", value)
+    }
+}
+
 /// The client of channel `agent` (`/internal/ws/agent`).
 ///
 /// Internal two-way channel between the broker and one agent. The PAK must be an agent's (an admin or generator PAK gets 403). The upgrade answer carries the header x-brokkr-wire-capabilities (comma-separated; this broker sends "work-order-telemetry"): an agent sends K8sEvent and PodLogLine with a work_order_id and no stack_id only when the broker names that capability. The broker drops a control-plane variant that it receives on this channel, and a telemetry frame whose agent_id is not the connection's agent.

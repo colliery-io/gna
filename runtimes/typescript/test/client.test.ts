@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import {
-  BufferFullError, Client, ClosedError, ConnectError, GaveUpError, backoffDelay, bearer, type Backoff, type State,
+  BufferFullError, Client, ClosedError, ConnectError, GaveUpError, backoffDelay, basic, bearer, type Backoff, type State,
 } from "../src/index.js";
 import { Mock, connections, received } from "./mock.js";
 
@@ -190,6 +190,43 @@ test("the handshake protocol and on-open messages", async () => {
       .filter((x) => x.event === "received" && x.connection === 1)
       .map((x) => x.message.username);
     assert.deepEqual(names, ["hello", "queued"]);
+  } finally {
+    mock.stop();
+  }
+});
+
+test("the auth hook gives a fresh ticket for each handshake", async () => {
+  const mock = await Mock.start({ connections: [{ on_connect: ["drop"] }, {}] });
+  try {
+    let n = 0;
+    await open({ url: mock.channelUrl(), backoff: FAST, auth: async () => ({ query: { token: `t${++n}` } }) });
+    assert.ok(await mock.waitFor((e) => connections(e) === 2));
+    const queries = mock.events.filter((e) => e.event === "connected").map((e) => e.query);
+    assert.deepEqual(queries, ["token=t1", "token=t2"]);
+  } finally {
+    mock.stop();
+  }
+});
+
+test("a failed auth hook fails the first connect", async () => {
+  const mock = await Mock.start();
+  try {
+    await assert.rejects(
+      Client.connect({ url: mock.channelUrl(), auth: () => { throw new Error("no ticket"); } }),
+      (e: unknown) => e instanceof ConnectError && String(e).includes("no ticket"),
+    );
+  } finally {
+    mock.stop();
+  }
+});
+
+test("basic auth goes on the handshake", async () => {
+  const mock = await Mock.start();
+  try {
+    await open(basic({ url: mock.channelUrl() }, "robin", "pw"));
+    assert.ok(await mock.waitFor((e) => connections(e) === 1));
+    const connected = mock.events.find((e) => e.event === "connected")!;
+    assert.equal(connected.headers.authorization, "Basic cm9iaW46cHc=");
   } finally {
     mock.stop();
   }
