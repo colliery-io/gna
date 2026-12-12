@@ -1,0 +1,20 @@
+[package]
+name = "gna-codegen"
+description = "The emitters of Gná: Rust, Python and TypeScript code from the IR"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+gna-ir.workspace = true
+heck = "0.5"
+minijinja = "2"
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+gna-asyncapi.workspace = true
+insta = { version = "1", features = ["glob"] }

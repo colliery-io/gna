@@ -1,0 +1,5 @@
+//! The emitters of Gná. Each one reads the type [`model`] of an IR and
+//! writes code for one language.
+
+pub mod model;
+pub mod rust;

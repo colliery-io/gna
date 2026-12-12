@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/gna", "crates/gna-asyncapi", "crates/gna-ir"]
+members = ["crates/gna", "crates/gna-asyncapi", "crates/gna-ir", "crates/gna-codegen"]
 resolver = "2"
 
 [workspace.package]
@@ -12,6 +12,7 @@ rust-version = "1.85"
 [workspace.dependencies]
 gna-asyncapi = { path = "crates/gna-asyncapi" }
 gna-ir = { path = "crates/gna-ir" }
+gna-codegen = { path = "crates/gna-codegen" }
 clap = { version = "4", features = ["derive"] }
 enumset = "1.1.13"
 serde = { version = "1.0.219", features = ["derive"] }

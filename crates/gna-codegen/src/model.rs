@@ -1,0 +1,657 @@
+//! The type model: the named types of a document, shared by every emitter.
+//!
+//! The model gives each type that an SDK needs one name, so the three
+//! languages name and split types the same way:
+//! - each schema of `#/components/schemas` is a named type;
+//! - an inline object, string enum or union is hoisted to a named type, and
+//!   takes its name from where it is (parent and property, or the message);
+//! - each direction of a channel is a union type, `<Channel>Inbound` or
+//!   `<Channel>Outbound` (GNA-T-0006, GNA-A-0002).
+//!
+//! Names are PascalCase, unique in any casing, and avoid the builtin type
+//! names of Rust, Python and TypeScript.
+
+use std::collections::{BTreeMap, HashSet};
+use std::fmt;
+
+use gna_ir::{AdditionalProperties, Ir, Schema, SchemaKind};
+use heck::ToUpperCamelCase;
+use serde_json::Value;
+
+/// The named types and channels of one document.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Model {
+    pub types: Vec<TypeDef>,
+    pub channels: Vec<ChannelModel>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TypeDef {
+    pub name: String,
+    pub doc: Option<String>,
+    pub body: TypeBody,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum TypeBody {
+    Struct {
+        fields: Vec<Field>,
+        /// The type of other properties, when the schema names one.
+        extra: Option<TypeRef>,
+    },
+    /// A string with a closed set of values.
+    StringEnum {
+        values: Vec<String>,
+    },
+    /// A union whose member is known from a tag, with an unknown case. `tag`
+    /// is `None` only for a union of one member.
+    Tagged {
+        tag: Option<String>,
+        variants: Vec<Variant>,
+        unknown: String,
+    },
+    /// A `oneOf` or `anyOf` with no discriminator: the first member that
+    /// fits.
+    Untagged {
+        variants: Vec<Variant>,
+    },
+    Alias {
+        target: TypeRef,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Variant {
+    pub name: String,
+    pub tag_value: Option<Value>,
+    /// `None` for a message with no payload.
+    pub ty: Option<TypeRef>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Field {
+    /// The name in JSON.
+    pub name: String,
+    pub ty: TypeRef,
+    pub required: bool,
+    pub doc: Option<String>,
+    /// The one value of the field, from `const` or a one-value `enum`.
+    pub const_value: Option<Value>,
+    /// The field is the tag of a union that this struct is a member of.
+    pub is_tag: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum TypeRef {
+    String,
+    Integer {
+        bits32: bool,
+    },
+    Number,
+    Boolean,
+    /// Any JSON value.
+    Any,
+    Null,
+    Named(String),
+    List(Box<TypeRef>),
+    /// A JSON object with string keys.
+    Map(Box<TypeRef>),
+    Nullable(Box<TypeRef>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChannelModel {
+    pub name: String,
+    /// The channel name in PascalCase.
+    pub type_name: String,
+    pub address: Option<String>,
+    pub parameters: Vec<String>,
+    /// The name of the inbound union type.
+    pub inbound: Option<String>,
+    /// The name of the outbound union type.
+    pub outbound: Option<String>,
+}
+
+/// Why the model cannot be built.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Error(pub String);
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Error {}
+
+/// Type names that each language has already, in folded form.
+const RESERVED: &[&str] = &[
+    "any",
+    "array",
+    "basemodel",
+    "bool",
+    "boolean",
+    "box",
+    "bytes",
+    "client",
+    "connection",
+    "date",
+    "dict",
+    "error",
+    "field",
+    "float",
+    "int",
+    "json",
+    "list",
+    "literal",
+    "map",
+    "model",
+    "none",
+    "null",
+    "number",
+    "object",
+    "option",
+    "optional",
+    "promise",
+    "record",
+    "result",
+    "self",
+    "set",
+    "str",
+    "string",
+    "symbol",
+    "type",
+    "union",
+    "unknown",
+    "value",
+    "vec",
+];
+
+/// Build the type model of an IR.
+pub fn build(ir: &Ir) -> Result<Model, Error> {
+    let mut builder = Builder {
+        ir,
+        types: Vec::new(),
+        used: HashSet::new(),
+        components: BTreeMap::new(),
+    };
+    for named in &ir.schemas {
+        let name = builder.unique(&named.name);
+        builder.components.insert(named.name.clone(), name);
+    }
+    for named in &ir.schemas {
+        let name = builder.components[&named.name].clone();
+        builder.define(name, &named.schema)?;
+    }
+    let channels = builder.channels()?;
+    builder.mark_tags();
+    Ok(Model {
+        types: builder.types,
+        channels,
+    })
+}
+
+struct Builder<'a> {
+    ir: &'a Ir,
+    types: Vec<TypeDef>,
+    /// Folded names in use.
+    used: HashSet<String>,
+    /// Component schema name → type name.
+    components: BTreeMap<String, String>,
+}
+
+impl Builder<'_> {
+    /// A new unique type name from a hint.
+    fn unique(&mut self, hint: &str) -> String {
+        let mut base = hint.to_upper_camel_case();
+        if base.is_empty() || !base.starts_with(|c: char| c.is_ascii_alphabetic()) {
+            base = format!("Type{base}");
+        }
+        if RESERVED.contains(&fold(&base).as_str()) {
+            base.push_str("Type");
+        }
+        let mut name = base.clone();
+        let mut n = 2;
+        while !self.used.insert(fold(&name)) {
+            name = format!("{base}{n}");
+            n += 1;
+        }
+        name
+    }
+
+    fn define(&mut self, name: String, schema: &Schema) -> Result<(), Error> {
+        // Keep the place, so the order of the types follows the document.
+        let index = self.types.len();
+        self.types.push(TypeDef {
+            name: name.clone(),
+            doc: schema.description.clone(),
+            body: TypeBody::Alias {
+                target: TypeRef::Any,
+            },
+        });
+        let body = self.body(&name, schema)?;
+        self.types[index].body = body;
+        Ok(())
+    }
+
+    fn body(&mut self, name: &str, schema: &Schema) -> Result<TypeBody, Error> {
+        Ok(match &schema.kind {
+            SchemaKind::Object { .. } | SchemaKind::AllOf { .. } if !is_map(schema) => {
+                self.struct_or_union(name, schema)?
+            }
+            SchemaKind::String if schema.enum_values.len() > 1 && !schema.nullable => {
+                TypeBody::StringEnum {
+                    values: string_values(&schema.enum_values, name)?,
+                }
+            }
+            SchemaKind::TaggedUnion {
+                tag,
+                variants,
+                unknown_name,
+            } if !schema.nullable => {
+                let mut out = Vec::new();
+                let mut names = HashSet::new();
+                for (i, v) in variants.iter().enumerate() {
+                    let ty =
+                        self.type_ref(&v.schema, &format!("{name}{}", variant_hint(&v.schema, i)))?;
+                    out.push(Variant {
+                        name: variant_name(&ty, &v.tag_value, i, &mut names),
+                        tag_value: Some(v.tag_value.clone()),
+                        ty: Some(ty),
+                    });
+                }
+                TypeBody::Tagged {
+                    tag: Some(tag.clone()),
+                    variants: out,
+                    unknown: unknown_name.clone(),
+                }
+            }
+            SchemaKind::OneOf { variants } | SchemaKind::AnyOf { variants } if !schema.nullable => {
+                let mut out = Vec::new();
+                let mut names = HashSet::new();
+                for (i, v) in variants.iter().enumerate() {
+                    let ty = self.type_ref(v, &format!("{name}{}", variant_hint(v, i)))?;
+                    out.push(Variant {
+                        name: variant_name(&ty, &Value::Null, i, &mut names),
+                        tag_value: None,
+                        ty: Some(ty),
+                    });
+                }
+                TypeBody::Untagged { variants: out }
+            }
+            _ => TypeBody::Alias {
+                target: self.inline_ref(schema, name)?,
+            },
+        })
+    }
+
+    /// An object, or an `allOf` of objects, is a struct. An `allOf` with a
+    /// tagged union part is that union.
+    fn struct_or_union(&mut self, name: &str, schema: &Schema) -> Result<TypeBody, Error> {
+        // An `allOf` with one union part is that union when the other parts
+        // add no properties: `type: object` beside `oneOf`, or the base of a
+        // `discriminator`.
+        if let SchemaKind::AllOf { parts } = &schema.kind {
+            let is_union = |p: &Schema| {
+                matches!(
+                    p.kind,
+                    SchemaKind::TaggedUnion { .. }
+                        | SchemaKind::OneOf { .. }
+                        | SchemaKind::AnyOf { .. }
+                )
+            };
+            let unions: Vec<&Schema> = parts.iter().filter(|p| is_union(p)).collect();
+            if let [union] = unions.as_slice() {
+                let tagged = matches!(union.kind, SchemaKind::TaggedUnion { .. });
+                let mut props = Vec::new();
+                let mut extra = AdditionalProperties::Any;
+                for part in parts.iter().filter(|p| !is_union(p)) {
+                    self.collect_properties(part, &mut props, &mut extra, 0)?;
+                }
+                if tagged || props.is_empty() {
+                    let mut union = (*union).clone();
+                    union.description = union.description.or(schema.description.clone());
+                    return self.body(name, &union);
+                }
+                return Err(Error(format!(
+                    "type `{name}`: an object with properties and a `oneOf` or `anyOf` with no discriminator is not supported"
+                )));
+            }
+        }
+        let mut props = Vec::new();
+        let mut extra = AdditionalProperties::Any;
+        self.collect_properties(schema, &mut props, &mut extra, 0)?;
+        let mut fields = Vec::new();
+        for (pname, required, pschema) in props {
+            let ty = self.type_ref(&pschema, &format!("{name}{}", pname.to_upper_camel_case()))?;
+            fields.push(Field {
+                name: pname,
+                ty,
+                required,
+                doc: pschema.description.clone(),
+                const_value: const_of(&pschema),
+                is_tag: false,
+            });
+        }
+        let extra = match extra {
+            AdditionalProperties::Schema(s) => Some(self.type_ref(&s, &format!("{name}Value"))?),
+            _ => None,
+        };
+        Ok(TypeBody::Struct { fields, extra })
+    }
+
+    /// The properties of an object or an `allOf` of objects, in order. A
+    /// property named twice keeps its first place and its last schema.
+    fn collect_properties(
+        &mut self,
+        schema: &Schema,
+        props: &mut Vec<(String, bool, Schema)>,
+        extra: &mut AdditionalProperties,
+        depth: usize,
+    ) -> Result<(), Error> {
+        if depth > 32 {
+            return Err(Error("an `allOf` refers to itself".into()));
+        }
+        match &schema.kind {
+            SchemaKind::Object {
+                properties,
+                additional_properties,
+            } => {
+                for p in properties {
+                    match props.iter_mut().find(|(n, _, _)| *n == p.name) {
+                        Some(existing) => {
+                            existing.1 |= p.required;
+                            existing.2 = p.schema.clone();
+                        }
+                        None => props.push((p.name.clone(), p.required, p.schema.clone())),
+                    }
+                }
+                if !matches!(additional_properties, AdditionalProperties::Any) {
+                    *extra = additional_properties.clone();
+                }
+            }
+            SchemaKind::AllOf { parts } => {
+                for part in parts {
+                    self.collect_properties(part, props, extra, depth + 1)?;
+                }
+            }
+            SchemaKind::Ref { name } => {
+                let target = self.component(name)?.clone();
+                self.collect_properties(&target, props, extra, depth + 1)?;
+            }
+            SchemaKind::Any => {}
+            other => {
+                return Err(Error(format!(
+                    "an `allOf` part of kind `{}` cannot be merged into an object",
+                    kind_name(other)
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    fn component(&self, name: &str) -> Result<&Schema, Error> {
+        self.ir
+            .schemas
+            .iter()
+            .find(|s| s.name == name)
+            .map(|s| &s.schema)
+            .ok_or_else(|| Error(format!("no schema `{name}`")))
+    }
+
+    /// The type of a schema in a field, an item or a variant. An object, a
+    /// string enum or a union is hoisted to a named type.
+    fn type_ref(&mut self, schema: &Schema, hint: &str) -> Result<TypeRef, Error> {
+        let base = match &schema.kind {
+            SchemaKind::Ref { name } => TypeRef::Named(
+                self.components
+                    .get(name)
+                    .cloned()
+                    .ok_or_else(|| Error(format!("no schema `{name}`")))?,
+            ),
+            SchemaKind::Object { .. } | SchemaKind::AllOf { .. } if !is_map(schema) => {
+                self.hoist(schema, hint)?
+            }
+            SchemaKind::String if schema.enum_values.len() > 1 => self.hoist(schema, hint)?,
+            SchemaKind::OneOf { .. }
+            | SchemaKind::AnyOf { .. }
+            | SchemaKind::TaggedUnion { .. } => self.hoist(schema, hint)?,
+            _ => return self.inline_ref(schema, hint),
+        };
+        Ok(if schema.nullable {
+            TypeRef::Nullable(Box::new(base))
+        } else {
+            base
+        })
+    }
+
+    fn hoist(&mut self, schema: &Schema, hint: &str) -> Result<TypeRef, Error> {
+        let name = self.unique(schema.title.as_deref().unwrap_or(hint));
+        let mut inner = schema.clone();
+        inner.nullable = false;
+        self.define(name.clone(), &inner)?;
+        Ok(TypeRef::Named(name))
+    }
+
+    /// A type that needs no name of its own.
+    fn inline_ref(&mut self, schema: &Schema, hint: &str) -> Result<TypeRef, Error> {
+        let base = match &schema.kind {
+            SchemaKind::String => TypeRef::String,
+            SchemaKind::Integer => TypeRef::Integer {
+                bits32: schema.format.as_deref() == Some("int32"),
+            },
+            SchemaKind::Number => TypeRef::Number,
+            SchemaKind::Boolean => TypeRef::Boolean,
+            SchemaKind::Null => TypeRef::Null,
+            SchemaKind::Any => TypeRef::Any,
+            SchemaKind::Array { items } => TypeRef::List(Box::new(match items {
+                Some(items) => self.type_ref(items, &format!("{hint}Item"))?,
+                None => TypeRef::Any,
+            })),
+            SchemaKind::Object {
+                additional_properties,
+                ..
+            } => TypeRef::Map(Box::new(match additional_properties {
+                AdditionalProperties::Schema(s) => self.type_ref(s, &format!("{hint}Value"))?,
+                _ => TypeRef::Any,
+            })),
+            _ => return self.type_ref(schema, hint),
+        };
+        Ok(if schema.nullable && base != TypeRef::Null {
+            TypeRef::Nullable(Box::new(base))
+        } else {
+            base
+        })
+    }
+
+    fn channels(&mut self) -> Result<Vec<ChannelModel>, Error> {
+        let mut out = Vec::new();
+        for channel in &self.ir.channels {
+            let type_name = channel.name.to_upper_camel_case();
+            let mut unions = [None, None];
+            for (slot, (direction, union)) in [
+                ("Inbound", &channel.inbound),
+                ("Outbound", &channel.outbound),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let Some(union) = union else { continue };
+                let name = self.unique(&format!("{type_name}{direction}"));
+                let index = self.types.len();
+                self.types.push(TypeDef {
+                    name: name.clone(),
+                    doc: Some(format!(
+                        "The messages that the client {} on channel `{}`.",
+                        if slot == 0 { "receives" } else { "sends" },
+                        channel.name
+                    )),
+                    body: TypeBody::Alias {
+                        target: TypeRef::Any,
+                    },
+                });
+                let mut variants = Vec::new();
+                let mut names = HashSet::new();
+                for member in &union.members {
+                    let message = channel
+                        .messages
+                        .iter()
+                        .find(|m| m.key == member.message)
+                        .ok_or_else(|| Error(format!("no message `{}`", member.message)))?;
+                    let hint = message.name.as_deref().unwrap_or(&message.key);
+                    let ty = match &message.payload {
+                        Some(p) => Some(self.type_ref(p, hint)?),
+                        None => None,
+                    };
+                    let mut vname = member.message.to_upper_camel_case();
+                    if vname.is_empty() || !vname.starts_with(|c: char| c.is_ascii_alphabetic()) {
+                        vname = format!("Message{vname}");
+                    }
+                    let mut candidate = vname.clone();
+                    let mut n = 2;
+                    while !names.insert(fold(&candidate))
+                        || fold(&candidate) == fold(&union.unknown_name)
+                    {
+                        candidate = format!("{vname}{n}");
+                        n += 1;
+                    }
+                    variants.push(Variant {
+                        name: candidate,
+                        tag_value: member.tag_value.clone(),
+                        ty,
+                    });
+                }
+                self.types[index].body = TypeBody::Tagged {
+                    tag: union.tag.clone(),
+                    variants,
+                    unknown: union.unknown_name.clone(),
+                };
+                unions[slot] = Some(name);
+            }
+            let [inbound, outbound] = unions;
+            out.push(ChannelModel {
+                name: channel.name.clone(),
+                type_name,
+                address: channel.address.clone(),
+                parameters: channel.parameters.iter().map(|p| p.name.clone()).collect(),
+                inbound,
+                outbound,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Mark each struct field that is the tag of a union the struct is in.
+    fn mark_tags(&mut self) {
+        let mut marks = Vec::new();
+        for def in &self.types {
+            if let TypeBody::Tagged {
+                tag: Some(tag),
+                variants,
+                ..
+            } = &def.body
+            {
+                for v in variants {
+                    if let Some(TypeRef::Named(n)) = &v.ty {
+                        marks.push((n.clone(), tag.clone()));
+                    }
+                }
+            }
+        }
+        for (struct_name, tag) in marks {
+            if let Some(def) = self.types.iter_mut().find(|d| d.name == struct_name)
+                && let TypeBody::Struct { fields, .. } = &mut def.body
+            {
+                for f in fields.iter_mut().filter(|f| f.name == tag) {
+                    f.is_tag = true;
+                }
+            }
+        }
+    }
+}
+
+fn is_map(schema: &Schema) -> bool {
+    matches!(&schema.kind, SchemaKind::Object { properties, .. } if properties.is_empty())
+}
+
+fn const_of(schema: &Schema) -> Option<Value> {
+    schema
+        .const_value
+        .clone()
+        .or_else(|| match schema.enum_values.as_slice() {
+            [one] => Some(one.clone()),
+            _ => None,
+        })
+}
+
+fn string_values(values: &[Value], name: &str) -> Result<Vec<String>, Error> {
+    values
+        .iter()
+        .map(|v| {
+            v.as_str()
+                .map(str::to_owned)
+                .ok_or_else(|| Error(format!("type `{name}`: enum value {v} is not a string")))
+        })
+        .collect()
+}
+
+fn variant_hint(schema: &Schema, index: usize) -> String {
+    schema
+        .title
+        .as_deref()
+        .map(|t| t.to_upper_camel_case())
+        .unwrap_or_else(|| format!("Variant{}", index + 1))
+}
+
+/// A variant name: the named type, the tag value, or the primitive.
+fn variant_name(ty: &TypeRef, tag: &Value, index: usize, used: &mut HashSet<String>) -> String {
+    let base = match (tag, ty) {
+        (Value::String(s), _) if !s.is_empty() => s.to_upper_camel_case(),
+        (_, TypeRef::Named(n)) => n.clone(),
+        (_, TypeRef::String) => "String".into(),
+        (_, TypeRef::Integer { .. }) => "Integer".into(),
+        (_, TypeRef::Number) => "Number".into(),
+        (_, TypeRef::Boolean) => "Boolean".into(),
+        (_, TypeRef::List(_)) => "List".into(),
+        (_, TypeRef::Map(_)) => "Map".into(),
+        _ => format!("Variant{}", index + 1),
+    };
+    let base = if base.starts_with(|c: char| c.is_ascii_alphabetic()) {
+        base
+    } else {
+        format!("Variant{base}")
+    };
+    let mut name = base.clone();
+    let mut n = 2;
+    while !used.insert(fold(&name)) {
+        name = format!("{base}{n}");
+        n += 1;
+    }
+    name
+}
+
+fn kind_name(kind: &SchemaKind) -> &'static str {
+    match kind {
+        SchemaKind::Ref { .. } => "ref",
+        SchemaKind::Object { .. } => "object",
+        SchemaKind::Array { .. } => "array",
+        SchemaKind::String => "string",
+        SchemaKind::Integer => "integer",
+        SchemaKind::Number => "number",
+        SchemaKind::Boolean => "boolean",
+        SchemaKind::Null => "null",
+        SchemaKind::OneOf { .. } => "oneOf",
+        SchemaKind::AnyOf { .. } => "anyOf",
+        SchemaKind::TaggedUnion { .. } => "tagged union",
+        SchemaKind::AllOf { .. } => "allOf",
+        SchemaKind::Any => "any",
+    }
+}
+
+/// Lower case with letters and digits only.
+pub(crate) fn fold(name: &str) -> String {
+    name.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
