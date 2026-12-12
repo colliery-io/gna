@@ -1,0 +1,24 @@
+{
+  "description": {{ description_lit }},
+  "devDependencies": {
+    "typescript": "^5"
+  },
+  "exports": {
+    ".": {
+      "default": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "main": "dist/index.js",
+  "name": {{ name_lit }},
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "type": "module",
+  "types": "dist/index.d.ts",
+  "version": {{ version_lit }}
+}
+

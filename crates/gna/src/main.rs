@@ -43,6 +43,20 @@ enum Command {
         /// crate of an `x-rust-type`. Repeat for more.
         #[arg(long = "rust-dependency")]
         rust_dependencies: Vec<String>,
+        /// A folder of templates. A file replaces the built-in template of
+        /// the same name; `gna templates` writes the built-in set.
+        #[arg(long)]
+        templates: Option<PathBuf>,
+    },
+    /// Write the built-in templates of a language, as a start for
+    /// `generate --templates`.
+    Templates {
+        /// The language.
+        #[arg(long, value_enum)]
+        lang: Lang,
+        /// The folder to write the templates to.
+        #[arg(long, short)]
+        out: PathBuf,
     },
     /// Print the intermediate representation of an AsyncAPI document as JSON.
     Ir {
@@ -72,6 +86,14 @@ impl From<Describes> for gna_ir::Side {
 }
 
 impl Lang {
+    fn templates(self) -> gna_codegen::templates::Lang {
+        match self {
+            Lang::Rust => gna_codegen::templates::Lang::Rust,
+            Lang::Python => gna_codegen::templates::Lang::Python,
+            Lang::Typescript => gna_codegen::templates::Lang::TypeScript,
+        }
+    }
+
     fn name(self) -> &'static str {
         match self {
             Lang::Rust => "rust",
@@ -100,6 +122,7 @@ fn main() -> ExitCode {
             typed_formats,
             types_only,
             rust_dependencies,
+            templates,
         } => generate(
             &document,
             lang,
@@ -112,7 +135,9 @@ fn main() -> ExitCode {
                 rust_dependencies,
             },
             gna_codegen::model::ModelOptions { typed_formats },
+            templates.as_deref(),
         ),
+        Command::Templates { lang, out } => write_templates(lang, &out),
         Command::Ir {
             document,
             document_describes,
@@ -156,7 +181,15 @@ fn generate(
     document_describes: gna_ir::Side,
     options: gna_codegen::package::PackageOptions,
     model_options: gna_codegen::model::ModelOptions,
+    templates: Option<&Path>,
 ) -> ExitCode {
+    let templates = match read_templates(lang, templates) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
     let ir = match load(document, document_describes) {
         Ok(ir) => ir,
         Err(code) => return code,
@@ -166,9 +199,18 @@ fn generate(
         Err(e) => return fail(document, &e),
     };
     let files = match lang {
-        Lang::Rust => gna_codegen::rust::package(&ir, &model, &options),
-        Lang::Python => gna_codegen::python::package(&ir, &model, &options),
-        Lang::Typescript => gna_codegen::typescript::package(&ir, &model, &options),
+        Lang::Rust => gna_codegen::rust::package_with(&ir, &model, &options, &templates),
+        Lang::Python => gna_codegen::python::package_with(&ir, &model, &options, &templates),
+        Lang::Typescript => {
+            gna_codegen::typescript::package_with(&ir, &model, &options, &templates)
+        }
+    };
+    let files = match files {
+        Ok(files) => files,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::FAILURE;
+        }
     };
     for file in files {
         let path = out.join(&file.path);
@@ -182,5 +224,65 @@ fn generate(
         }
     }
     eprintln!("wrote the {} package to {}", lang.name(), out.display());
+    ExitCode::SUCCESS
+}
+
+/// The template set of `lang`, with the files of `dir` as overrides. A
+/// file's name is its path in `dir`, with `/`; files whose name starts with
+/// a dot are skipped.
+fn read_templates(
+    lang: Lang,
+    dir: Option<&Path>,
+) -> Result<gna_codegen::templates::Templates, String> {
+    let lang = lang.templates();
+    let Some(dir) = dir else {
+        return Ok(gna_codegen::templates::Templates::builtin(lang));
+    };
+    let mut overrides = std::collections::BTreeMap::new();
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(folder) = pending.pop() {
+        let entries = std::fs::read_dir(&folder)
+            .map_err(|e| format!("cannot read the templates folder {}: {e}", folder.display()))?;
+        for entry in entries {
+            let path = entry.map_err(|e| e.to_string())?.path();
+            if path
+                .file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with('.'))
+            {
+                continue;
+            }
+            if path.is_dir() {
+                pending.push(path);
+                continue;
+            }
+            let name = path
+                .strip_prefix(dir)
+                .expect("under the folder")
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join("/");
+            let text = std::fs::read_to_string(&path)
+                .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+            overrides.insert(name, text);
+        }
+    }
+    gna_codegen::templates::Templates::with_overrides(lang, overrides).map_err(|e| e.to_string())
+}
+
+/// `gna templates`: write the built-in template set of a language.
+fn write_templates(lang: Lang, out: &Path) -> ExitCode {
+    for entry in gna_codegen::templates::builtin(lang.templates()) {
+        let path = out.join(entry.name);
+        let written = path
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(&path, entry.text));
+        if let Err(e) = written {
+            eprintln!("error: cannot write {}: {e}", path.display());
+            return ExitCode::FAILURE;
+        }
+    }
+    eprintln!("wrote the {} templates to {}", lang.name(), out.display());
     ExitCode::SUCCESS
 }

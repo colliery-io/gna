@@ -5,4 +5,5 @@ pub mod model;
 pub mod package;
 pub mod python;
 pub mod rust;
+pub mod templates;
 pub mod typescript;
