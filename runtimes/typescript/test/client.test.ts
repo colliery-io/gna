@@ -331,3 +331,22 @@ test("a binary send goes out in a binary frame, and a binary frame decodes", asy
     mock.stop();
   }
 });
+
+test("a full receiver reconnects when asked and drops nothing", async () => {
+  const flood = Array.from({ length: 300 }, (_, i) => ({ send: join(`m${i}`) }));
+  const mock = await Mock.start({ connections: [{ on_connect: flood }, {}] });
+  try {
+    const client = await open({
+      url: mock.channelUrl(), backoff: FAST, inboundCapacity: 100, reconnectWhenInboundFull: true,
+    });
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(connections(mock.events), 1);
+    const names: string[] = [];
+    for (let i = 0; i <= 100; i++) names.push(((await within(client.recv())) as any).username);
+    assert.deepEqual(names, Array.from({ length: 101 }, (_, i) => `m${i}`));
+    assert.ok(await mock.waitFor((e) => connections(e) === 2));
+    assert.equal(client.dropped.inbound, 0);
+  } finally {
+    mock.stop();
+  }
+});

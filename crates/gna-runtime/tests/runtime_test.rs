@@ -815,3 +815,31 @@ async fn a_binary_frame_from_the_server_decodes() {
             .unwrap();
     assert_eq!(next(&mut client).await["username"], "b");
 }
+
+#[tokio::test]
+async fn a_full_receiver_reconnects_when_asked_and_drops_nothing() {
+    let flood: Vec<Step> = (0..300)
+        .map(|i| Step::Send(join(&format!("m{i}"))))
+        .collect();
+    let script = Script {
+        connections: vec![
+            ConnectionScript {
+                on_connect: flood,
+                ..Default::default()
+            },
+            ConnectionScript::default(),
+        ],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let config = Config::new(mock.channel_url("chat").unwrap())
+        .backoff(fast())
+        .inbound_capacity(100)
+        .reconnect_when_inbound_full(true);
+    let mut client: Client<Value, Value> = Client::connect(config).await.unwrap();
+    // The client reads nothing until the second connection is there.
+    assert!(mock.wait_for(WAIT, |e| connections_in(e) == 2).await);
+    for i in 0..=100 {
+        assert_eq!(next(&mut client).await["username"], format!("m{i}"));
+    }
+    assert_eq!(client.dropped().inbound, 0);
+}

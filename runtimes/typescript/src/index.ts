@@ -85,6 +85,12 @@ export interface Config {
    * rest. Off by default: unread messages are kept.
    */
   dropInboundWhenFull?: boolean;
+  /**
+   * Close and reconnect when `inboundCapacity` messages wait unread, so the
+   * server sends again what was not acked and nothing unread is dropped. The
+   * reconnect waits until there is room again.
+   */
+  reconnectWhenInboundFull?: boolean;
   inboundCapacity?: number;
 }
 
@@ -301,13 +307,14 @@ export class Client {
     this.end();
   }
 
-  private push(item: Item): void {
+  private push(item: Item, keep = false): void {
     const waiter = this.waiters.shift();
     if (waiter) {
       waiter(item);
       return;
     }
     if (
+      !keep &&
       "value" in item &&
       this.config.dropInboundWhenFull &&
       this.inbox.length >= (this.config.inboundCapacity ?? 256)
@@ -406,10 +413,19 @@ export class Client {
         this.touch();
         const data =
           typeof event.data === "string" ? event.data : new TextDecoder().decode(event.data as ArrayBuffer);
+        const full = this.inbox.length >= (this.config.inboundCapacity ?? 256);
         try {
-          this.push({ value: JSON.parse(data) });
+          this.push({ value: JSON.parse(data) }, full && this.config.reconnectWhenInboundFull === true);
         } catch (e) {
           this.push({ error: new DecodeError(String(e)) });
+        }
+        if (full && this.config.reconnectWhenInboundFull) {
+          // Keep this message, leave the socket, reconnect when there is room.
+          this.generation += 1;
+          this.connected = false;
+          this.clearIdle();
+          socket.close(1000);
+          if (!this.closed) this.retry();
         }
       });
       socket.addEventListener("close", (event: CloseEvent) => {
@@ -443,12 +459,18 @@ export class Client {
     }
     this._state = "reconnecting";
     const delay = backoffDelay(this.config.backoff ?? defaultBackoff, this.attempt, Math.random());
-    this.timer = setTimeout(() => {
+    const reconnect = () => {
       this.timer = null;
       if (this.closed) return;
+      // With `reconnectWhenInboundFull`, wait for room before reconnecting.
+      if (this.config.reconnectWhenInboundFull && this.inbox.length >= (this.config.inboundCapacity ?? 256)) {
+        this.timer = setTimeout(reconnect, 50);
+        return;
+      }
       this._state = "connecting";
       this.open(false).catch(() => {});
-    }, delay);
+    };
+    this.timer = setTimeout(reconnect, delay);
   }
 
   private flush(): void {

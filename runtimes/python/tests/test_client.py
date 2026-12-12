@@ -428,3 +428,21 @@ def test_a_binary_send_goes_out_in_a_binary_frame() -> None:
         asyncio.run(main())
         frames = [(e["message"]["username"], e.get("binary", False)) for e in mock.events if e["event"] == "received"]
         assert frames == [("bin", True), ("txt", False)]
+
+
+def test_a_full_receiver_reconnects_when_asked_and_drops_nothing() -> None:
+    flood = [{"send": join(f"m{i}")} for i in range(300)]
+    with Mock({"connections": [{"on_connect": flood}, {}]}) as mock:
+
+        async def main() -> None:
+            config = Config(mock.channel_url(), backoff=FAST, inbound_capacity=100, reconnect_when_inbound_full=True)
+            async with await Client.connect(config) as client:
+                # Nothing is read yet: the client closes at 100 unread and waits.
+                await asyncio.sleep(0.3)
+                assert connections(mock.events) == 1
+                names = [(await asyncio.wait_for(client.recv(), WAIT))["username"] for _ in range(101)]
+                assert names == [f"m{i}" for i in range(101)]
+                assert await asyncio.to_thread(mock.wait_for, lambda e: connections(e) == 2)
+                assert client.dropped.inbound == 0
+
+        asyncio.run(main())

@@ -188,6 +188,12 @@ class Config:
     """Keep at most `inbound_capacity` unread messages, and drop and count the
     rest. Off by default: unread messages are kept."""
     inbound_capacity: int = 256
+    """The most unread messages for `drop_inbound_when_full` and
+    `reconnect_when_inbound_full`."""
+    reconnect_when_inbound_full: bool = False
+    """Close and reconnect when `inbound_capacity` messages wait unread, so the
+    server sends again what was not acked and nothing unread is dropped. The
+    reconnect waits until there is room again."""
 
     def bearer(self, token: str) -> Config:
         """A copy with `Authorization: Bearer <token>` on each handshake."""
@@ -438,6 +444,16 @@ class Client:
             await asyncio.wait_for(self._shutdown.wait(), timeout=delay)
         except asyncio.TimeoutError:
             pass
+        # With `reconnect_when_inbound_full`, wait for room before reconnecting.
+        while (
+            self._config.reconnect_when_inbound_full
+            and not self._closed
+            and self._inbound.qsize() >= self._config.inbound_capacity
+        ):
+            try:
+                await asyncio.wait_for(self._shutdown.wait(), timeout=0.05)
+            except asyncio.TimeoutError:
+                pass
         if self._closed:
             self._set(State.CLOSED)
             if self._first is not None and not self._first.done():
@@ -506,10 +522,16 @@ class Client:
                     item: object = json.loads(data)
                 except ValueError as e:
                     item = DecodeError(str(e))
-                if (
-                    self._config.drop_inbound_when_full
-                    and self._inbound.qsize() >= self._config.inbound_capacity
-                ):
+                full = self._inbound.qsize() >= self._config.inbound_capacity
+                if full and self._config.reconnect_when_inbound_full:
+                    # Keep this message, then close; the server sends again
+                    # what was not acked.
+                    self._inbound.put_nowait(item)
+                    # Abort, not close: frames still in flight would hold up
+                    # a close handshake.
+                    ws.transport.abort()
+                    return
+                if full and self._config.drop_inbound_when_full:
                     self._dropped_inbound += 1
                     continue
                 self._inbound.put_nowait(item)

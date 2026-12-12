@@ -81,6 +81,12 @@ pub struct Config {
     /// Drop an inbound message, and count it, when the receiver is full,
     /// so pings and sends go on. Off by default: the session waits.
     pub drop_inbound_when_full: bool,
+    /// Close and reconnect when the receiver is full, so the server sends
+    /// again what was not acked and nothing unread is dropped. Off by
+    /// default.
+    pub reconnect_when_inbound_full: bool,
+    /// The most messages that wait unread. 256 by default.
+    pub inbound_capacity: usize,
 }
 
 /// A close frame from the server.
@@ -192,7 +198,21 @@ impl Config {
             replay: true,
             open_queue_limit: None,
             drop_inbound_when_full: false,
+            reconnect_when_inbound_full: false,
+            inbound_capacity: 256,
         }
+    }
+
+    /// Close and reconnect when the receiver is full.
+    pub fn reconnect_when_inbound_full(mut self, reconnect: bool) -> Self {
+        self.reconnect_when_inbound_full = reconnect;
+        self
+    }
+
+    /// The most messages that wait unread (default 256).
+    pub fn inbound_capacity(mut self, messages: usize) -> Self {
+        self.inbound_capacity = messages.max(1);
+        self
     }
 
     /// Send what waited after a reconnect (default), or drop it.
@@ -495,7 +515,7 @@ where
             wake: Notify::new(),
             shutdown: Notify::new(),
         });
-        let (inbound_tx, inbound_rx) = mpsc::channel(256);
+        let (inbound_tx, inbound_rx) = mpsc::channel(config.inbound_capacity.max(1));
         let (state_tx, state_rx) = watch::channel(State::Connecting);
         let (handshake_tx, handshake_rx) = watch::channel(None);
         let (close_tx, close_rx) = watch::channel(None);
@@ -965,6 +985,9 @@ async fn run<In: DeserializeOwned + Send + 'static>(
     let mut random = Random::new();
     let mut attempt: u32 = 0;
     let mut refusals: u32 = 0;
+    // A message that did not fit in a full receiver; it goes first on the
+    // next connection (`reconnect_when_inbound_full`).
+    let mut overflow: Option<Result<In, Error>> = None;
     loop {
         let (ws, handshake) = match open(&config, &tls).await {
             Ok(opened) => opened,
@@ -1020,7 +1043,7 @@ async fn run<In: DeserializeOwned + Send + 'static>(
         if let Some(first) = first.take() {
             let _ = first.send(Ok(()));
         }
-        let close = session(ws, opening, &config, &shared, &inbound).await;
+        let close = session(ws, opening, &config, &shared, &inbound, &mut overflow).await;
         shared.connected.store(false, Ordering::SeqCst);
         if let Some(close) = &close {
             let _ = watches.close.send(Some(close.clone()));
@@ -1137,8 +1160,13 @@ async fn session<In: DeserializeOwned>(
     config: &Config,
     shared: &Shared,
     inbound: &mpsc::Sender<Result<In, Error>>,
+    overflow: &mut Option<Result<In, Error>>,
 ) -> Option<Close> {
     let (mut sink, mut stream) = ws.split();
+    // The message that did not fit last time: wait for room before reading.
+    if let Some(item) = overflow.take() {
+        let _ = inbound.send(item).await;
+    }
     // The on-open messages go first, before those that wait.
     for text in opening {
         if sink.send(Message::text(text)).await.is_err() {
@@ -1196,11 +1224,17 @@ async fn session<In: DeserializeOwned>(
                 match next {
                     Some(Ok(Message::Text(text))) => {
                         let item = serde_json::from_str::<In>(&text).map_err(|e| Error::Decode(e.to_string()));
-                        deliver(inbound, item, config, shared).await;
+                        if let Some(item) = deliver(inbound, item, config, shared, &mut sink).await {
+                            *overflow = Some(item);
+                            return None;
+                        }
                     }
                     Some(Ok(Message::Binary(bytes))) => {
                         let item = serde_json::from_slice::<In>(&bytes).map_err(|e| Error::Decode(e.to_string()));
-                        deliver(inbound, item, config, shared).await;
+                        if let Some(item) = deliver(inbound, item, config, shared, &mut sink).await {
+                            *overflow = Some(item);
+                            return None;
+                        }
                     }
                     Some(Ok(Message::Close(frame))) => {
                         return frame.map(|f| Close {
@@ -1216,22 +1250,36 @@ async fn session<In: DeserializeOwned>(
     }
 }
 
-/// Give an inbound message to the receiver: wait for room, or drop it and
-/// count it when `drop_inbound_when_full` is on.
+/// Give an inbound message to the receiver: wait for room; or, when it is
+/// full, drop and count the message (`drop_inbound_when_full`), or close the
+/// connection and give the message back to go first on the next one
+/// (`reconnect_when_inbound_full`). `Some` when the session must end.
 async fn deliver<In>(
     inbound: &mpsc::Sender<Result<In, Error>>,
     item: Result<In, Error>,
     config: &Config,
     shared: &Shared,
-) {
-    if config.drop_inbound_when_full {
-        if let Err(mpsc::error::TrySendError::Full(_)) = inbound.try_send(item) {
-            shared.dropped_inbound.fetch_add(1, Ordering::SeqCst);
-        }
-    } else {
+    sink: &mut WsSink,
+) -> Option<Result<In, Error>> {
+    if !config.drop_inbound_when_full && !config.reconnect_when_inbound_full {
         let _ = inbound.send(item).await;
+        return None;
+    }
+    match inbound.try_send(item) {
+        Ok(()) | Err(mpsc::error::TrySendError::Closed(_)) => None,
+        Err(mpsc::error::TrySendError::Full(item)) if config.reconnect_when_inbound_full => {
+            tracing::info!(target: "gna_runtime", "the receiver is full: reconnecting");
+            let _ = sink.send(Message::Close(None)).await;
+            Some(item)
+        }
+        Err(mpsc::error::TrySendError::Full(_)) => {
+            shared.dropped_inbound.fetch_add(1, Ordering::SeqCst);
+            None
+        }
     }
 }
+
+type WsSink = futures_util::stream::SplitSink<Ws, Message>;
 
 /// A URL for a log: each query value is replaced by `***`, so a token or a
 /// ticket never reaches the logs.
