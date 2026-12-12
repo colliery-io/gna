@@ -13,6 +13,10 @@
 //!   refuses a handshake with an HTTP 4xx status, or after the attempt limit;
 //! - the first connect does not retry: a bad URL or bad auth fails at once.
 //!
+//! The runtime logs with `tracing` (connects, closes with their code,
+//! reconnect waits, refusals, the stop). Logged URLs hide each query value
+//! ([`redact`]), and headers are never logged.
+//!
 //! Options amend these rules, with the defaults above kept (GNA-A-0004):
 //! close codes that stop the client, a refusal limit, a retry of the first
 //! connect, and handshake redirects.
@@ -803,9 +807,13 @@ async fn open(config: &Config, tls: &Tls) -> Result<(Ws, Handshake), Error> {
     // Follow a few redirects, as a server that sends a client to the
     // replica that owns a resource does (HTTP 307).
     for _ in 0..4 {
+        tracing::debug!(target: "gna_runtime", url = %redact(&url), "connecting");
         match handshake(config, tls, &auth, &url).await? {
             Opened::Done(ws, handshake) => return Ok((*ws, handshake)),
-            Opened::Redirect(location) => url = resolve(&url, &location),
+            Opened::Redirect(location) => {
+                url = resolve(&url, &location);
+                tracing::info!(target: "gna_runtime", url = %redact(&url), "redirected");
+            }
         }
     }
     Err(Error::Connect("too many redirects".into()))
@@ -961,6 +969,7 @@ async fn run<In: DeserializeOwned + Send + 'static>(
         let (ws, handshake) = match open(&config, &tls).await {
             Ok(opened) => opened,
             Err(e) => {
+                tracing::warn!(target: "gna_runtime", error = %e, "connection failed");
                 let refused = matches!(e, Error::Refused { .. });
                 refusals = if refused { refusals + 1 } else { 0 };
                 let stop = refused && refusals >= config.max_refusals.max(1);
@@ -1007,6 +1016,7 @@ async fn run<In: DeserializeOwned + Send + 'static>(
         }
         shared.connected.store(true, Ordering::SeqCst);
         let _ = state.send(State::Open);
+        tracing::info!(target: "gna_runtime", url = %redact(&config.url), "connected");
         if let Some(first) = first.take() {
             let _ = first.send(Ok(()));
         }
@@ -1014,6 +1024,12 @@ async fn run<In: DeserializeOwned + Send + 'static>(
         shared.connected.store(false, Ordering::SeqCst);
         if let Some(close) = &close {
             let _ = watches.close.send(Some(close.clone()));
+        }
+        match &close {
+            Some(c) => {
+                tracing::info!(target: "gna_runtime", code = c.code, reason = %c.reason, "the server closed the connection")
+            }
+            None => tracing::info!(target: "gna_runtime", "the connection was lost"),
         }
         if shared.closed.load(Ordering::SeqCst) {
             let _ = state.send(State::Closed);
@@ -1071,6 +1087,12 @@ async fn wait<In>(
     }
     let _ = state.send(State::Reconnecting { attempt });
     let delay = config.backoff.delay(attempt, random.next());
+    tracing::info!(
+        target: "gna_runtime",
+        attempt,
+        delay_ms = delay.as_millis() as u64,
+        "reconnecting"
+    );
     tokio::select! {
         () = tokio::time::sleep(delay) => {}
         () = shared.shutdown.notified() => {}
@@ -1097,6 +1119,7 @@ async fn finish<In>(
 ) {
     shared.closed.store(true, Ordering::SeqCst);
     let _ = state.send(State::Closed);
+    tracing::error!(target: "gna_runtime", error = %error, "the client stopped");
     match first.take() {
         Some(first) => {
             let _ = first.send(Err(error));
@@ -1208,6 +1231,22 @@ async fn deliver<In>(
     } else {
         let _ = inbound.send(item).await;
     }
+}
+
+/// A URL for a log: each query value is replaced by `***`, so a token or a
+/// ticket never reaches the logs.
+pub fn redact(url: &str) -> String {
+    let Some((base, query)) = url.split_once('?') else {
+        return url.to_owned();
+    };
+    let pairs: Vec<String> = query
+        .split('&')
+        .map(|pair| match pair.split_once('=') {
+            Some((k, _)) => format!("{k}=***"),
+            None => pair.to_owned(),
+        })
+        .collect();
+    format!("{base}?{}", pairs.join("&"))
 }
 
 /// A small random number source for jitter (xorshift).
