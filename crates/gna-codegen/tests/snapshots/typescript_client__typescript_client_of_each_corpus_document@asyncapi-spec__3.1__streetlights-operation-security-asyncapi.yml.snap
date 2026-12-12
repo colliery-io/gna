@@ -155,8 +155,11 @@ export class LightTurnOnClient {
   }
 }
 
-/** The client of channel `lightingMeasured` (`smartylighting.streetlights.1.0.event.{streetlightId}.lighting.measured`). *
- * The topic on which measured values may be produced and consumed. */
+/**
+ * The client of channel `lightingMeasured` (`smartylighting.streetlights.1.0.event.{streetlightId}.lighting.measured`).
+ *
+ * The topic on which measured values may be produced and consumed.
+ */
 export class LightingMeasuredClient {
   private constructor(private readonly client: Client) {}
 

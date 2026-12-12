@@ -36,7 +36,9 @@ pub mod servers {
 pub mod auth {
     use gna_runtime::Config;
 
-    /// Scheme `pak`. Prefixed API key (PAK) in the Authorization header, as "Bearer <PAK>" or the raw PAK (crates/brokkr-broker/src/api/v1/middleware.rs).
+    /// Scheme `pak`.
+    ///
+    /// Prefixed API key (PAK) in the Authorization header, as "Bearer <PAK>" or the raw PAK (crates/brokkr-broker/src/api/v1/middleware.rs).
     pub fn pak(config: Config, value: &str) -> Config {
         config.header("Authorization", value)
     }

@@ -808,10 +808,7 @@ fn python_auth(ir: &gna_ir::Ir) -> Vec<AuthView> {
             scheme: py_doc(&h.scheme),
             kind: h.kind,
             param: h.param.as_deref().map(py_str),
-            doc: h
-                .description
-                .as_deref()
-                .map(|d| py_doc(&d.replace('\n', " "))),
+            doc: h.description.as_deref().map(py_doc),
         })
         .collect()
 }

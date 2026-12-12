@@ -30,7 +30,7 @@ def {{ a.name }}(config: Config, {% if a.kind == "basic" %}user: str, password: 
     """Auth helper of scheme `{{ a.scheme }}`: a fixed credential on a config.
 {% if a.doc %}
 
-    {{ a.doc }}
+    {{ a.doc | indent(4) }}
 {% endif %}
 
     For a value that changes per handshake, such as a single-use ticket, use
@@ -61,7 +61,7 @@ class {{ c.name }}:
     """The client of channel `{{ c.channel }}`{% if c.address %} (`{{ c.address }}`){% endif %}.
 {% if c.doc %}
 
-    {{ c.doc }}
+    {{ c.doc | indent(4) }}
 {% endif %}
     """
 
@@ -82,8 +82,7 @@ class {{ c.name }}:
 
     @classmethod
     async def connect_with(cls, config: Config) -> {{ c.name }}:
-        """Connect with a full config. `config.url` is the channel URL.{% if c.stop_codes %}
-        The close codes {{ c.stop_codes | join(", ") }} end the client.{% endif %}"""
+        """Connect with a full config. `config.url` is the channel URL.{% if c.stop_codes %} The close codes {{ c.stop_codes | join(", ") }} end the client.{% endif %}"""
 {% if c.stop_codes %}
         config = replace(config, stop_on_close=config.stop_on_close | {{ "{" }}{{ c.stop_codes | join(", ") }}{{ "}" }})
 {% endif %}

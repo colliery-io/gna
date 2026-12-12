@@ -23,8 +23,13 @@ pub mod auth {
     use gna_runtime::Config;
 {% for a in auth %}
 
-    /// Scheme `{{ a.scheme }}`.{% for line in a.doc %} {{ line }}{% endfor %}
-
+    /// Scheme `{{ a.scheme }}`.
+{% if a.doc %}
+    ///
+{% for line in a.doc %}
+    ///{{ (" " ~ line) if line else "" }}
+{% endfor %}
+{% endif %}
 {% if a.kind == "basic" %}
     pub fn {{ a.name }}(config: Config, user: &str, password: &str) -> Config {
         config.basic(user, password)
@@ -46,10 +51,12 @@ pub mod auth {
 {% for c in clients %}
 
 /// The client of channel `{{ c.channel }}`{% if c.address %} (`{{ c.address }}`){% endif %}.
-{% for line in c.doc %}
+{% if c.doc %}
 ///
-/// {{ line }}
+{% for line in c.doc %}
+///{{ (" " ~ line) if line else "" }}
 {% endfor %}
+{% endif %}
 pub struct {{ c.name }} {
     inner: gna_runtime::Client<{{ c.inbound }}, {{ c.outbound }}>,
 }

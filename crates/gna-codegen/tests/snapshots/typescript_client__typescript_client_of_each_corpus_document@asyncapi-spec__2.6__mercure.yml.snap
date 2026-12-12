@@ -49,8 +49,11 @@ import {
 /** Options of `connect`: a `Config` with no `url`. */
 export type ConnectOptions = Omit<Config, "url">;
 
-/** The client of channel `https___example.com_books__id_` (`https://example.com/books/{id}`). *
- * Every time a resource of type `http://schema.org/Book` is created or modified, a JSON-LD representation of the new version of this resource must be pushed in this Mercure topic. */
+/**
+ * The client of channel `https___example.com_books__id_` (`https://example.com/books/{id}`).
+ *
+ * Every time a resource of type `http://schema.org/Book` is created or modified, a JSON-LD representation of the new version of this resource must be pushed in this Mercure topic.
+ */
 export class HttpsExampleComBooksIdClient {
   private constructor(private readonly client: Client) {}
 

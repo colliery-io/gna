@@ -66,8 +66,11 @@ export const servers = {
   development: "ws://localhost:8000",
 } as const;
 
-/** The client of channel `chat` (`/ws/chat/{room}`). *
- * None */
+/**
+ * The client of channel `chat` (`/ws/chat/{room}`).
+ *
+ * None
+ */
 export class ChatClient {
   private constructor(private readonly client: Client) {}
 
@@ -145,8 +148,11 @@ export class ChatClient {
   }
 }
 
-/** The client of channel `room_topic` (`/ws/topics/room/{room_name}`). *
- * None */
+/**
+ * The client of channel `room_topic` (`/ws/topics/room/{room_name}`).
+ *
+ * None
+ */
 export class RoomTopicClient {
   private constructor(private readonly client: Client) {}
 
@@ -219,8 +225,11 @@ export class RoomTopicClient {
   }
 }
 
-/** The client of channel `topic_hub` (`/ws/topics`). *
- * None */
+/**
+ * The client of channel `topic_hub` (`/ws/topics`).
+ *
+ * None
+ */
 export class TopicHubClient {
   private constructor(private readonly client: Client) {}
 
@@ -277,8 +286,11 @@ export class TopicHubClient {
   }
 }
 
-/** The client of channel `topic_hub_room_topic` (`/ws/topics`). *
- * None */
+/**
+ * The client of channel `topic_hub_room_topic` (`/ws/topics`).
+ *
+ * None
+ */
 export class TopicHubRoomTopicClient {
   private constructor(private readonly client: Client) {}
 

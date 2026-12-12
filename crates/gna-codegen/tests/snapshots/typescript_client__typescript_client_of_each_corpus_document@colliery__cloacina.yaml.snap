@@ -71,21 +71,32 @@ export const servers = {
 } as const;
 
 /**
- * Auth helper of scheme `bearerKey`: a fixed credential on the options. * An API key in the `Authorization: Bearer <key>` header of the upgrade request. * For a value that changes per handshake, use the `auth` hook of the options.
+ * Auth helper of scheme `bearerKey`: a fixed credential on the options.
+ *
+ * An API key in the `Authorization: Bearer <key>` header of the upgrade request.
+ *
+ * For a value that changes per handshake, use the `auth` hook of the options.
  */
 export function authBearerKey(options: ConnectOptions, value: string): ConnectOptions {
   return { ...options, headers: { ...options.headers, Authorization: `Bearer ${value}` } };
 }
 
 /**
- * Auth helper of scheme `wsTicket`: a fixed credential on the options. * A single-use ticket with a short TTL from `POST /v1/auth/ws-ticket`, for a client that cannot set the `Authorization` header (`WsAuthQuery.token`). * For a value that changes per handshake, use the `auth` hook of the options.
+ * Auth helper of scheme `wsTicket`: a fixed credential on the options.
+ *
+ * A single-use ticket with a short TTL from `POST /v1/auth/ws-ticket`, for a client that cannot set the `Authorization` header (`WsAuthQuery.token`).
+ *
+ * For a value that changes per handshake, use the `auth` hook of the options.
  */
 export function authWsTicket(options: ConnectOptions, value: string): ConnectOptions {
   return { ...options, query: { ...options.query, ["token"]: value } };
 }
 
-/** The client of channel `accumulator` (`/ws/accumulator/{name}`). *
- * External producers push events into the accumulators of this name. Each event is a binary frame that holds the JSON of the accumulator's event type; text frames are ignored. The server sends no data frames: when the accumulator cannot be reached it closes the socket with code 4404. When another replica runs the reactor of the accumulator, the handshake answers 307 with the URL of that replica. */
+/**
+ * The client of channel `accumulator` (`/ws/accumulator/{name}`).
+ *
+ * External producers push events into the accumulators of this name. Each event is a binary frame that holds the JSON of the accumulator's event type; text frames are ignored. The server sends no data frames: when the accumulator cannot be reached it closes the socket with code 4404. When another replica runs the reactor of the accumulator, the handshake answers 307 with the URL of that replica.
+ */
 export class AccumulatorClient {
   private constructor(private readonly client: Client) {}
 
@@ -143,8 +154,11 @@ export class AccumulatorClient {
   }
 }
 
-/** The client of channel `delivery` (`/ws/delivery/{recipient}`). *
- * The substrate delivery socket. JSON text frames in both directions, tag `type`. The server sends `welcome` first, then a `push` for each delivery-outbox row of the recipient; the client acks each push. Delivery is at least once: recipients are idempotent on the row `id`. The fleet agent opens it as `agent:<agent_id>` and also sends reactor checkpoints, status and metrics. An invalid client frame closes the socket with 4400; a `hello` with another protocol version closes it with 4426. Binary frames are ignored. */
+/**
+ * The client of channel `delivery` (`/ws/delivery/{recipient}`).
+ *
+ * The substrate delivery socket. JSON text frames in both directions, tag `type`. The server sends `welcome` first, then a `push` for each delivery-outbox row of the recipient; the client acks each push. Delivery is at least once: recipients are idempotent on the row `id`. The fleet agent opens it as `agent:<agent_id>` and also sends reactor checkpoints, status and metrics. An invalid client frame closes the socket with 4400; a `hello` with another protocol version closes it with 4426. Binary frames are ignored.
+ */
 export class DeliveryClient {
   private constructor(private readonly client: Client) {}
 
@@ -233,8 +247,11 @@ export class DeliveryClient {
   }
 }
 
-/** The client of channel `reactor` (`/ws/reactor/{name}`). *
- * Operators send commands to a reactor as JSON text frames (`ReactorCommand`, tag `command`). The server answers each frame with one JSON text frame (`ReactorResponse`, tag `type`). A frame that is not a valid command is answered with `error`. */
+/**
+ * The client of channel `reactor` (`/ws/reactor/{name}`).
+ *
+ * Operators send commands to a reactor as JSON text frames (`ReactorCommand`, tag `command`). The server answers each frame with one JSON text frame (`ReactorResponse`, tag `type`). A frame that is not a valid command is answered with `error`.
+ */
 export class ReactorClient {
   private constructor(private readonly client: Client) {}
 

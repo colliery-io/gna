@@ -25,8 +25,14 @@ export const servers = {
 {% for a in auth %}
 
 /**
- * Auth helper of scheme `{{ a.scheme }}`: a fixed credential on the options.{% for line in a.doc %}
- * {{ line }}{% endfor %}
+ * Auth helper of scheme `{{ a.scheme }}`: a fixed credential on the options.
+{% if a.doc %}
+ *
+{% for line in a.doc %}
+ *{{ (" " ~ line) if line else "" }}
+{% endfor %}
+{% endif %}
+ *
  * For a value that changes per handshake, use the `auth` hook of the options.
  */
 export function {{ a.name }}(options: ConnectOptions, {% if a.kind == "basic" %}user: string, password: string{% else %}value: string{% endif %}): ConnectOptions {
@@ -44,9 +50,17 @@ export function {{ a.name }}(options: ConnectOptions, {% if a.kind == "basic" %}
 {% endfor %}
 {% for c in clients %}
 
-/** The client of channel `{{ c.channel }}`{% if c.address %} (`{{ c.address }}`){% endif %}.{% for line in c.doc %}
+{% if c.doc %}
+/**
+ * The client of channel `{{ c.channel }}`{% if c.address %} (`{{ c.address }}`){% endif %}.
  *
- * {{ line }}{% endfor %} */
+{% for line in c.doc %}
+ *{{ (" " ~ line) if line else "" }}
+{% endfor %}
+ */
+{% else %}
+/** The client of channel `{{ c.channel }}`{% if c.address %} (`{{ c.address }}`){% endif %}. */
+{% endif %}
 export class {{ c.name }} {
   private constructor(private readonly client: Client) {}
 

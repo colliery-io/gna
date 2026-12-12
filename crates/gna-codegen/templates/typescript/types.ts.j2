@@ -26,7 +26,7 @@ export function encodeBase64(bytes: Uint8Array): string {
 {% if item.doc %}
 /**
 {% for line in item.doc %}
- * {{ line }}
+ *{{ (" " ~ line) if line else "" }}
 {% endfor %}
  */
 {% endif %}
@@ -36,7 +36,7 @@ export interface {{ item.name }} {
 {% if f.doc %}
   /**
 {% for line in f.doc %}
-   * {{ line }}
+   *{{ (" " ~ line) if line else "" }}
 {% endfor %}
    */
 {% endif %}

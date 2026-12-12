@@ -93,7 +93,7 @@ class AccumulatorClient:
 
     @classmethod
     async def connect_with(cls, config: Config) -> AccumulatorClient:
-        """Connect with a full config. `config.url` is the channel URL.        The close codes 4404 end the client."""
+        """Connect with a full config. `config.url` is the channel URL. The close codes 4404 end the client."""
         config = replace(config, stop_on_close=config.stop_on_close | {4404})
         return cls(await Client.connect(config))
 
@@ -162,7 +162,7 @@ class DeliveryClient:
 
     @classmethod
     async def connect_with(cls, config: Config) -> DeliveryClient:
-        """Connect with a full config. `config.url` is the channel URL.        The close codes 4400, 4426 end the client."""
+        """Connect with a full config. `config.url` is the channel URL. The close codes 4400, 4426 end the client."""
         config = replace(config, stop_on_close=config.stop_on_close | {4400, 4426})
         return cls(await Client.connect(config))
 

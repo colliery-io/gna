@@ -36,12 +36,16 @@ pub mod servers {
 pub mod auth {
     use gna_runtime::Config;
 
-    /// Scheme `bearerKey`. An API key in the `Authorization: Bearer <key>` header of the upgrade request.
+    /// Scheme `bearerKey`.
+    ///
+    /// An API key in the `Authorization: Bearer <key>` header of the upgrade request.
     pub fn bearer_key(config: Config, value: &str) -> Config {
         config.bearer(value)
     }
 
-    /// Scheme `wsTicket`. A single-use ticket with a short TTL from `POST /v1/auth/ws-ticket`, for a client that cannot set the `Authorization` header (`WsAuthQuery.token`).
+    /// Scheme `wsTicket`.
+    ///
+    /// A single-use ticket with a short TTL from `POST /v1/auth/ws-ticket`, for a client that cannot set the `Authorization` header (`WsAuthQuery.token`).
     pub fn ws_ticket(config: Config, value: &str) -> Config {
         config.query("token", value)
     }

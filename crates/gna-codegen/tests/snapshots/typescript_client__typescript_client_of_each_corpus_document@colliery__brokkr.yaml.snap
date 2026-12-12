@@ -64,14 +64,21 @@ export const servers = {
 } as const;
 
 /**
- * Auth helper of scheme `pak`: a fixed credential on the options. * Prefixed API key (PAK) in the Authorization header, as "Bearer <PAK>" or the raw PAK (crates/brokkr-broker/src/api/v1/middleware.rs). * For a value that changes per handshake, use the `auth` hook of the options.
+ * Auth helper of scheme `pak`: a fixed credential on the options.
+ *
+ * Prefixed API key (PAK) in the Authorization header, as "Bearer <PAK>" or the raw PAK (crates/brokkr-broker/src/api/v1/middleware.rs).
+ *
+ * For a value that changes per handshake, use the `auth` hook of the options.
  */
 export function authPak(options: ConnectOptions, value: string): ConnectOptions {
   return { ...options, headers: { ...options.headers, ["Authorization"]: value } };
 }
 
-/** The client of channel `agent` (`/internal/ws/agent`). *
- * Internal two-way channel between the broker and one agent. The PAK must be an agent's (an admin or generator PAK gets 403). The upgrade answer carries the header x-brokkr-wire-capabilities (comma-separated; this broker sends "work-order-telemetry"): an agent sends K8sEvent and PodLogLine with a work_order_id and no stack_id only when the broker names that capability. The broker drops a control-plane variant that it receives on this channel, and a telemetry frame whose agent_id is not the connection's agent. */
+/**
+ * The client of channel `agent` (`/internal/ws/agent`).
+ *
+ * Internal two-way channel between the broker and one agent. The PAK must be an agent's (an admin or generator PAK gets 403). The upgrade answer carries the header x-brokkr-wire-capabilities (comma-separated; this broker sends "work-order-telemetry"): an agent sends K8sEvent and PodLogLine with a work_order_id and no stack_id only when the broker names that capability. The broker drops a control-plane variant that it receives on this channel, and a telemetry frame whose agent_id is not the connection's agent.
+ */
 export class AgentClient {
   private constructor(private readonly client: Client) {}
 
@@ -164,8 +171,11 @@ export class AgentClient {
   }
 }
 
-/** The client of channel `fleetLive` (`/api/v1/fleet/live`). *
- * Read-only push of per-agent fleet records. Admin PAK only. Same subprotocol auth as stackLive. A lagging subscriber's missed frames are dropped with no marker. The broker ignores every frame the client sends. */
+/**
+ * The client of channel `fleetLive` (`/api/v1/fleet/live`).
+ *
+ * Read-only push of per-agent fleet records. Admin PAK only. Same subprotocol auth as stackLive. A lagging subscriber's missed frames are dropped with no marker. The broker ignores every frame the client sends.
+ */
 export class FleetLiveClient {
   private constructor(private readonly client: Client) {}
 
@@ -216,8 +226,11 @@ export class FleetLiveClient {
   }
 }
 
-/** The client of channel `stackLive` (`/api/v1/stacks/{id}/live`). *
- * Read-only, short-lived tail of the kube events and pod log lines of one stack. Allowed for an admin PAK or the PAK of the generator that owns the stack. A browser may pass the PAK as the subprotocol "brokkr.pak.<PAK>" in Sec-WebSocket-Protocol in place of the Authorization header; the broker echoes the subprotocol "brokkr.v1" when offered. The broker ignores every frame the client sends. When the subscriber lags, the broker sends a synthetic LogGap with a nil agent_id and reason buffer_full. Telemetry of a work order is not streamed here. */
+/**
+ * The client of channel `stackLive` (`/api/v1/stacks/{id}/live`).
+ *
+ * Read-only, short-lived tail of the kube events and pod log lines of one stack. Allowed for an admin PAK or the PAK of the generator that owns the stack. A browser may pass the PAK as the subprotocol "brokkr.pak.<PAK>" in Sec-WebSocket-Protocol in place of the Authorization header; the broker echoes the subprotocol "brokkr.v1" when offered. The broker ignores every frame the client sends. When the subscriber lags, the broker sends a synthetic LogGap with a nil agent_id and reason buffer_full. Telemetry of a work order is not streamed here.
+ */
 export class StackLiveClient {
   private constructor(private readonly client: Client) {}
 

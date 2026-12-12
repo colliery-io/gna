@@ -46,7 +46,7 @@ Base64Bytes = Annotated[bytes, BeforeValidator(_bytes_from_base64), PlainSeriali
 
 class {{ c.name }}(BaseModel):
 {% if c.doc %}
-    """{{ c.doc }}"""
+    """{{ c.doc | indent(4) }}"""
 
 {% endif %}
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True{% if c.extra_allow %}, extra="allow"{% endif %})
@@ -55,7 +55,7 @@ class {{ c.name }}(BaseModel):
     {{ f.name }}: {{ f.annotation }}{% if f.default %} = {{ f.default }}{% endif %}
 
 {% if f.doc %}
-    """{{ f.doc }}"""
+    """{{ f.doc | indent(4) }}"""
 {% endif %}
 {% endfor %}
 {% endfor %}
