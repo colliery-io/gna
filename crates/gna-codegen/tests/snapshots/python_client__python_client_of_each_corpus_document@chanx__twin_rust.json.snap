@@ -116,12 +116,16 @@ class ChatClient:
         await self.send(ChatOutboundReportMessage(payload=payload))
 
     async def recv(self) -> ChatInbound:
-        """The next message. Raises `ClosedError` when the client stopped."""
-        value = await self._client.recv()
-        try:
-            return _chat_inbound.validate_python(value)
-        except ValidationError as e:
-            raise DecodeError(str(e)) from e
+        """The next message. Raises `ClosedError` when the client stopped, or
+        `DecodeError` when a message does not decode and
+        `Config.skip_undecodable` is off."""
+        while True:
+            value = await self._client.recv()
+            try:
+                return _chat_inbound.validate_python(value)
+            except ValidationError as e:
+                if not self._client.skip_undecodable():
+                    raise DecodeError(str(e)) from e
 
     def __aiter__(self) -> ChatClient:
         return self
@@ -205,12 +209,16 @@ class RoomTopicClient:
         await self.send(RoomTopicOutboundPostMessage(payload=payload))
 
     async def recv(self) -> RoomTopicInbound:
-        """The next message. Raises `ClosedError` when the client stopped."""
-        value = await self._client.recv()
-        try:
-            return _room_topic_inbound.validate_python(value)
-        except ValidationError as e:
-            raise DecodeError(str(e)) from e
+        """The next message. Raises `ClosedError` when the client stopped, or
+        `DecodeError` when a message does not decode and
+        `Config.skip_undecodable` is off."""
+        while True:
+            value = await self._client.recv()
+            try:
+                return _room_topic_inbound.validate_python(value)
+            except ValidationError as e:
+                if not self._client.skip_undecodable():
+                    raise DecodeError(str(e)) from e
 
     def __aiter__(self) -> RoomTopicClient:
         return self
@@ -359,12 +367,16 @@ class TopicHubRoomTopicClient:
         await self.send(TopicHubRoomTopicOutboundPostMessage(payload=payload))
 
     async def recv(self) -> TopicHubRoomTopicInbound:
-        """The next message. Raises `ClosedError` when the client stopped."""
-        value = await self._client.recv()
-        try:
-            return _topic_hub_room_topic_inbound.validate_python(value)
-        except ValidationError as e:
-            raise DecodeError(str(e)) from e
+        """The next message. Raises `ClosedError` when the client stopped, or
+        `DecodeError` when a message does not decode and
+        `Config.skip_undecodable` is off."""
+        while True:
+            value = await self._client.recv()
+            try:
+                return _topic_hub_room_topic_inbound.validate_python(value)
+            except ValidationError as e:
+                if not self._client.skip_undecodable():
+                    raise DecodeError(str(e)) from e
 
     def __aiter__(self) -> TopicHubRoomTopicClient:
         return self

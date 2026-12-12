@@ -76,6 +76,8 @@ pub enum Step {
     Send(Value),
     /// Send this JSON value in a binary frame.
     SendBinary(Value),
+    /// Send this text as it is, for a message that is not JSON.
+    SendText(String),
     /// Send one sample of each message that the client receives here.
     SendSamples,
     /// Send back the message that the reply matched.
@@ -468,6 +470,9 @@ impl Out<'_> {
         for step in steps {
             match step {
                 Step::Send(value) => self.send(sink, value).await,
+                Step::SendText(text) => {
+                    let _ = sink.send(Message::text(text.clone())).await;
+                }
                 Step::SendBinary(value) => {
                     let _ = sink
                         .send(Message::binary(value.to_string().into_bytes()))

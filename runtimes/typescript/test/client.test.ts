@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import {
-  AuthStopError, BufferFullError, Client, ClosedByServerError, ClosedError, ConnectError, GaveUpError, backoffDelay, basic, bearer, type Backoff, type State,
+  AuthStopError, BufferFullError, DecodeError, Client, ClosedByServerError, ClosedError, ConnectError, GaveUpError, backoffDelay, basic, bearer, type Backoff, type State,
 } from "../src/index.js";
 import { Mock, connections, received } from "./mock.js";
 
@@ -398,6 +398,28 @@ test("a full receiver reconnects when asked and drops nothing", async () => {
     assert.deepEqual(names, Array.from({ length: 101 }, (_, i) => `m${i}`));
     assert.ok(await mock.waitFor((e) => connections(e) === 2));
     assert.equal(client.dropped.inbound, 0);
+  } finally {
+    mock.stop();
+  }
+});
+
+test("a message that is not JSON reaches recv by default", async () => {
+  const mock = await Mock.start({ connections: [{ on_connect: [{ send_text: "not json" }, { send: join("ok") }] }] });
+  try {
+    const client = await open({ url: mock.channelUrl() });
+    await assert.rejects(within(client.recv()), (e: unknown) => e instanceof DecodeError);
+    assert.equal(client.dropped.undecodable, 0);
+  } finally {
+    mock.stop();
+  }
+});
+
+test("skipUndecodable skips and counts", async () => {
+  const mock = await Mock.start({ connections: [{ on_connect: [{ send_text: "not json" }, { send: join("ok") }] }] });
+  try {
+    const client = await open({ url: mock.channelUrl(), skipUndecodable: true });
+    assert.equal(((await within(client.recv())) as any).username, "ok");
+    assert.equal(client.dropped.undecodable, 1);
   } finally {
     mock.stop();
   }

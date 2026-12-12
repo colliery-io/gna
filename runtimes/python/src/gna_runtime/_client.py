@@ -200,6 +200,9 @@ class Config:
     """Close and reconnect when `inbound_capacity` messages wait unread, so the
     server sends again what was not acked and nothing unread is dropped. The
     reconnect waits until there is room again."""
+    skip_undecodable: bool = False
+    """Skip a message that does not decode, and count it in
+    `Dropped.undecodable`. Off by default: `recv` raises `DecodeError`."""
 
     def bearer(self, token: str) -> Config:
         """A copy with `Authorization: Bearer <token>` on each handshake."""
@@ -217,6 +220,8 @@ class Dropped:
 
     outbound: int
     inbound: int
+    undecodable: int = 0
+    """Messages that did not decode, with `skip_undecodable`."""
 
 
 class State(enum.Enum):
@@ -247,6 +252,7 @@ class Client:
         self._inbound: asyncio.Queue[object] = asyncio.Queue()
         self._dropped_outbound = 0
         self._dropped_inbound = 0
+        self._undecodable = 0
         self._wake = asyncio.Event()
         self._shutdown = asyncio.Event()
         self._connected = False
@@ -314,8 +320,21 @@ class Client:
     @property
     def dropped(self) -> Dropped:
         """Messages dropped: outbound with `replay` off, inbound with
-        `drop_inbound_when_full`."""
-        return Dropped(outbound=self._dropped_outbound, inbound=self._dropped_inbound)
+        `drop_inbound_when_full`, undecodable with `skip_undecodable`."""
+        return Dropped(
+            outbound=self._dropped_outbound,
+            inbound=self._dropped_inbound,
+            undecodable=self._undecodable,
+        )
+
+    def skip_undecodable(self) -> bool:
+        """For a typed client: a message did not decode. With
+        `Config.skip_undecodable`, count it and give True (skip it); else
+        give False (raise the error)."""
+        if not self._config.skip_undecodable:
+            return False
+        self._undecodable += 1
+        return True
 
     async def recv(self) -> Any:
         """The next JSON value. Raises `ClosedError` when the client stopped,
@@ -531,6 +550,8 @@ class Client:
                 try:
                     item: object = json.loads(data)
                 except ValueError as e:
+                    if self.skip_undecodable():
+                        continue
                     item = DecodeError(str(e))
                 full = self._inbound.qsize() >= self._config.inbound_capacity
                 if full and self._config.reconnect_when_inbound_full:

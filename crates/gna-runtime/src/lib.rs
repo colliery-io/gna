@@ -87,6 +87,10 @@ pub struct Config {
     pub reconnect_when_inbound_full: bool,
     /// The most messages that wait unread. 256 by default.
     pub inbound_capacity: usize,
+    /// Skip a message that does not decode, and count it in
+    /// [`Dropped::undecodable`]. Off by default: `recv` gives
+    /// [`Error::Decode`].
+    pub skip_undecodable: bool,
 }
 
 /// A close frame from the server.
@@ -239,7 +243,14 @@ impl Config {
             drop_inbound_when_full: false,
             reconnect_when_inbound_full: false,
             inbound_capacity: 256,
+            skip_undecodable: false,
         }
+    }
+
+    /// Skip and count messages that do not decode.
+    pub fn skip_undecodable(mut self, skip: bool) -> Self {
+        self.skip_undecodable = skip;
+        self
     }
 
     /// Close and reconnect when the receiver is full.
@@ -489,6 +500,7 @@ struct Shared {
     open_limit: Option<usize>,
     dropped_outbound: std::sync::atomic::AtomicU64,
     dropped_inbound: std::sync::atomic::AtomicU64,
+    undecodable: std::sync::atomic::AtomicU64,
     connected: AtomicBool,
     closed: AtomicBool,
     wake: Notify,
@@ -518,6 +530,8 @@ impl Outgoing {
 pub struct Dropped {
     pub outbound: u64,
     pub inbound: u64,
+    /// Messages that did not decode, with `skip_undecodable`.
+    pub undecodable: u64,
 }
 
 impl Shared {
@@ -525,6 +539,7 @@ impl Shared {
         Dropped {
             outbound: self.dropped_outbound.load(Ordering::SeqCst),
             inbound: self.dropped_inbound.load(Ordering::SeqCst),
+            undecodable: self.undecodable.load(Ordering::SeqCst),
         }
     }
 
@@ -553,6 +568,7 @@ where
             open_limit: config.open_queue_limit,
             dropped_outbound: Default::default(),
             dropped_inbound: Default::default(),
+            undecodable: Default::default(),
             connected: AtomicBool::new(false),
             closed: AtomicBool::new(false),
             wake: Notify::new(),
@@ -706,7 +722,7 @@ impl<Out: Serialize> Sender<Out> {
     }
 
     /// Messages dropped: outbound with `replay` off, inbound with
-    /// `drop_inbound_when_full`.
+    /// `drop_inbound_when_full`, undecodable with `skip_undecodable`.
     pub fn dropped(&self) -> Dropped {
         self.shared.dropped()
     }
@@ -1309,6 +1325,10 @@ async fn deliver<In>(
     shared: &Shared,
     sink: &mut WsSink,
 ) -> Option<Result<In, Error>> {
+    if config.skip_undecodable && item.is_err() {
+        shared.undecodable.fetch_add(1, Ordering::SeqCst);
+        return None;
+    }
     if !config.drop_inbound_when_full && !config.reconnect_when_inbound_full {
         let _ = inbound.send(item).await;
         return None;

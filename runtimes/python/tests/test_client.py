@@ -19,6 +19,7 @@ from gna_runtime import (
     Client,
     ClosedError,
     Config,
+    DecodeError,
     GaveUpError,
     Heartbeat,
     RefusedError,
@@ -501,5 +502,32 @@ def test_a_full_receiver_reconnects_when_asked_and_drops_nothing() -> None:
                 assert names == [f"m{i}" for i in range(101)]
                 assert await asyncio.to_thread(mock.wait_for, lambda e: connections(e) == 2)
                 assert client.dropped.inbound == 0
+
+        asyncio.run(main())
+
+
+def test_a_message_that_is_not_json_reaches_recv_by_default() -> None:
+    script = {"connections": [{"on_connect": [{"send_text": "not json"}, {"send": join("ok")}]}]}
+    with Mock(script) as mock:
+
+        async def main() -> None:
+            async with await Client.connect(Config(mock.channel_url())) as client:
+                with pytest.raises(DecodeError):
+                    await asyncio.wait_for(client.recv(), WAIT)
+                assert client.dropped.undecodable == 0
+
+        asyncio.run(main())
+
+
+def test_skip_undecodable_skips_and_counts() -> None:
+    script = {"connections": [{"on_connect": [{"send_text": "not json"}, {"send": join("ok")}]}]}
+    with Mock(script) as mock:
+
+        async def main() -> None:
+            config = Config(mock.channel_url(), skip_undecodable=True)
+            async with await Client.connect(config) as client:
+                got = await asyncio.wait_for(client.recv(), WAIT)
+                assert got["username"] == "ok"
+                assert client.dropped.undecodable == 1
 
         asyncio.run(main())

@@ -129,12 +129,16 @@ class {{ c.name }}:
 {% if c.inbound %}
 
     async def recv(self) -> {{ c.inbound }}:
-        """The next message. Raises `ClosedError` when the client stopped."""
-        value = await self._client.recv()
-        try:
-            return _{{ c.snake }}_inbound.validate_python(value)
-        except ValidationError as e:
-            raise DecodeError(str(e)) from e
+        """The next message. Raises `ClosedError` when the client stopped, or
+        `DecodeError` when a message does not decode and
+        `Config.skip_undecodable` is off."""
+        while True:
+            value = await self._client.recv()
+            try:
+                return _{{ c.snake }}_inbound.validate_python(value)
+            except ValidationError as e:
+                if not self._client.skip_undecodable():
+                    raise DecodeError(str(e)) from e
 
     def __aiter__(self) -> {{ c.name }}:
         return self

@@ -141,12 +141,16 @@ class AgentClient:
         await self.send(AgentOutboundLogGap(body=payload))
 
     async def recv(self) -> AgentInbound:
-        """The next message. Raises `ClosedError` when the client stopped."""
-        value = await self._client.recv()
-        try:
-            return _agent_inbound.validate_python(value)
-        except ValidationError as e:
-            raise DecodeError(str(e)) from e
+        """The next message. Raises `ClosedError` when the client stopped, or
+        `DecodeError` when a message does not decode and
+        `Config.skip_undecodable` is off."""
+        while True:
+            value = await self._client.recv()
+            try:
+                return _agent_inbound.validate_python(value)
+            except ValidationError as e:
+                if not self._client.skip_undecodable():
+                    raise DecodeError(str(e)) from e
 
     def __aiter__(self) -> AgentClient:
         return self
@@ -213,12 +217,16 @@ class FleetLiveClient:
         return self._client.handshake
 
     async def recv(self) -> FleetLiveInbound:
-        """The next message. Raises `ClosedError` when the client stopped."""
-        value = await self._client.recv()
-        try:
-            return _fleet_live_inbound.validate_python(value)
-        except ValidationError as e:
-            raise DecodeError(str(e)) from e
+        """The next message. Raises `ClosedError` when the client stopped, or
+        `DecodeError` when a message does not decode and
+        `Config.skip_undecodable` is off."""
+        while True:
+            value = await self._client.recv()
+            try:
+                return _fleet_live_inbound.validate_python(value)
+            except ValidationError as e:
+                if not self._client.skip_undecodable():
+                    raise DecodeError(str(e)) from e
 
     def __aiter__(self) -> FleetLiveClient:
         return self
@@ -285,12 +293,16 @@ class StackLiveClient:
         return self._client.handshake
 
     async def recv(self) -> StackLiveInbound:
-        """The next message. Raises `ClosedError` when the client stopped."""
-        value = await self._client.recv()
-        try:
-            return _stack_live_inbound.validate_python(value)
-        except ValidationError as e:
-            raise DecodeError(str(e)) from e
+        """The next message. Raises `ClosedError` when the client stopped, or
+        `DecodeError` when a message does not decode and
+        `Config.skip_undecodable` is off."""
+        while True:
+            value = await self._client.recv()
+            try:
+                return _stack_live_inbound.validate_python(value)
+            except ValidationError as e:
+                if not self._client.skip_undecodable():
+                    raise DecodeError(str(e)) from e
 
     def __aiter__(self) -> StackLiveClient:
         return self

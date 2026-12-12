@@ -117,7 +117,28 @@ fn python_packages_pass_ty_and_import() {
          dumped = cp.model_dump(mode='json')\n\
          assert 'firings' not in dumped, dumped\n\
          push = DeliveryPush(id=1, kind='k', payload_b64=b'x', protocol_version=1, recipient='r', tenant_id=None)\n\
-         assert push.model_dump(mode='json')['tenant_id'] is None\n",
+         assert push.model_dump(mode='json')['tenant_id'] is None\n\
+         import asyncio\n\
+         from gna_runtime import DecodeError\n\
+         from d_gna_mixed_frames_yaml.client import FeedClient\n\
+         class Fake:\n\
+         \x20   def __init__(self, skip):\n\
+         \x20       self.values = [{'kind': 'note'}, {'kind': 'note', 'text': 'hi'}]\n\
+         \x20       self.skip = skip\n\
+         \x20       self.skipped = 0\n\
+         \x20   async def recv(self):\n\
+         \x20       return self.values.pop(0)\n\
+         \x20   def skip_undecodable(self):\n\
+         \x20       self.skipped += self.skip\n\
+         \x20       return self.skip\n\
+         fake = Fake(True)\n\
+         got = asyncio.run(FeedClient(fake).recv())\n\
+         assert got.text == 'hi' and fake.skipped == 1, got\n\
+         try:\n\
+         \x20   asyncio.run(FeedClient(Fake(False)).recv())\n\
+         \x20   raise SystemExit('no DecodeError')\n\
+         except DecodeError:\n\
+         \x20   pass\n",
     );
     run(Command::new(venv.join("bin/python"))
         .args(["-W", "error", "-c", &imports])

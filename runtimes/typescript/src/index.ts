@@ -93,12 +93,20 @@ export interface Config {
    */
   reconnectWhenInboundFull?: boolean;
   inboundCapacity?: number;
+  /**
+   * Skip a message that is not JSON, and count it in `Dropped.undecodable`.
+   * Off by default: `recv` rejects with `DecodeError`. The generated
+   * decoders check only the tag, so they do not fail.
+   */
+  skipUndecodable?: boolean;
 }
 
 /** Counts of dropped messages. */
 export interface Dropped {
   outbound: number;
   inbound: number;
+  /** Messages that were not JSON, with `skipUndecodable`. */
+  undecodable: number;
 }
 
 /** A close frame from the server. */
@@ -186,6 +194,7 @@ export class Client {
   private _lastClose: Close | null = null;
   private droppedOutbound = 0;
   private droppedInbound = 0;
+  private undecodable = 0;
   /** The `connect` call that waits for the first connection. */
   private first: { resolve: () => void; reject: (e: GnaError) => void } | null = null;
 
@@ -264,9 +273,12 @@ export class Client {
     return true;
   }
 
-  /** Messages dropped: outbound with `replay` off, inbound with `dropInboundWhenFull`. */
+  /**
+   * Messages dropped: outbound with `replay` off, inbound with
+   * `dropInboundWhenFull`, undecodable with `skipUndecodable`.
+   */
   get dropped(): Dropped {
-    return { outbound: this.droppedOutbound, inbound: this.droppedInbound };
+    return { outbound: this.droppedOutbound, inbound: this.droppedInbound, undecodable: this.undecodable };
   }
 
   /** The next JSON value. Rejects with `ClosedError` when the client stopped. */
@@ -424,11 +436,18 @@ export class Client {
         const data =
           typeof event.data === "string" ? event.data : new TextDecoder().decode(event.data as ArrayBuffer);
         const full = this.inbox.length >= (this.config.inboundCapacity ?? 256);
+        let value: unknown;
         try {
-          this.push({ value: JSON.parse(data) }, full && this.config.reconnectWhenInboundFull === true);
+          value = JSON.parse(data);
         } catch (e) {
+          if (this.config.skipUndecodable) {
+            this.undecodable += 1;
+            return;
+          }
           this.push({ error: new DecodeError(String(e)) });
+          return;
         }
+        this.push({ value }, full && this.config.reconnectWhenInboundFull === true);
         if (full && this.config.reconnectWhenInboundFull) {
           // Keep this message, leave the socket, reconnect when there is room.
           this.generation += 1;

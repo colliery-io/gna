@@ -923,3 +923,42 @@ async fn a_stop_auth_error_fails_connect_even_with_retries() {
     let err = Client::<Value, Value>::connect(config).await.err().unwrap();
     assert_eq!(err, Error::AuthStopped("the key is revoked".into()));
 }
+
+#[derive(Debug, serde::Deserialize)]
+struct Joined {
+    username: String,
+}
+
+fn bad_then_good() -> Script {
+    Script {
+        connections: vec![ConnectionScript {
+            on_connect: vec![
+                Step::Send(serde_json::json!({ "x": 1 })),
+                Step::Send(join("ok")),
+            ],
+            ..Default::default()
+        }],
+    }
+}
+
+#[tokio::test]
+async fn a_message_that_does_not_decode_reaches_recv_by_default() {
+    let mock = Mock::start(chat_ir(), bad_then_good()).await.unwrap();
+    let config = Config::new(mock.channel_url("chat").unwrap()).backoff(fast());
+    let mut client: Client<Joined, Value> = Client::connect(config).await.unwrap();
+    let first = tokio::time::timeout(WAIT, client.recv()).await.unwrap();
+    assert!(matches!(first, Some(Err(Error::Decode(_)))), "{first:?}");
+    assert_eq!(client.dropped().undecodable, 0);
+}
+
+#[tokio::test]
+async fn skip_undecodable_skips_and_counts() {
+    let mock = Mock::start(chat_ir(), bad_then_good()).await.unwrap();
+    let config = Config::new(mock.channel_url("chat").unwrap())
+        .backoff(fast())
+        .skip_undecodable(true);
+    let mut client: Client<Joined, Value> = Client::connect(config).await.unwrap();
+    let first = tokio::time::timeout(WAIT, client.recv()).await.unwrap();
+    assert_eq!(first.unwrap().unwrap().username, "ok");
+    assert_eq!(client.dropped().undecodable, 1);
+}
