@@ -45,6 +45,7 @@ const ROUND_TRIP: &str = r#"
 import {
   decodeChatInbound, encodeChatOutbound, unknownMessage, type ChatInbound, type UserJoin,
 } from "./d_asyncapi_rust_chat_api_json.js";
+import { decodeBase64, encodeBase64, type DeliveryPush } from "./d_colliery_cloacina_yaml.js";
 
 function check(ok: boolean, what: string): void {
   if (!ok) throw new Error(what);
@@ -67,6 +68,13 @@ if (unknown.type === unknownMessage) check(unknown.raw === raw, "unknown keeps t
 const join: UserJoin = { type: "user.join", username: "robin", room: "lobby" };
 check(JSON.stringify(encodeChatOutbound(join)) === JSON.stringify(join), "encode");
 check(encodeChatOutbound({ type: unknownMessage, raw }) === raw, "encode unknown");
+// GNA-T-0034: a cloacina push payload decodes to its bytes and back.
+const push: DeliveryPush = {
+  type: "push", id: 1, kind: "k", payload_b64: "AAEC/w==", protocol_version: 1, recipient: "r", tenant_id: null,
+};
+const bytes = decodeBase64(push.payload_b64);
+check(bytes.length === 4 && bytes[0] === 0 && bytes[2] === 2 && bytes[3] === 255, "decodeBase64");
+check(encodeBase64(bytes) === push.payload_b64, "encodeBase64");
 console.log("round trip ok");
 "#;
 

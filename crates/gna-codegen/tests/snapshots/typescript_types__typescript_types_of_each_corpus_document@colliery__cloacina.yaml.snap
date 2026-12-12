@@ -11,6 +11,21 @@ input_file: corpus/colliery/cloacina.yaml
 /** The tag of a message that this SDK does not know. */
 export const unknownMessage: unique symbol = Symbol("gna.unknownMessage");
 
+/** The bytes of a base64 field. */
+export function decodeBase64(text: string): Uint8Array {
+  const raw = atob(text);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+}
+
+/** The base64 text of bytes, for a base64 field. */
+export function encodeBase64(bytes: Uint8Array): string {
+  let raw = "";
+  for (const b of bytes) raw += String.fromCharCode(b);
+  return btoa(raw);
+}
+
 /**
  * Any JSON value: the event type of the accumulator. The server forwards the bytes of the binary frame as they are.
  */
@@ -47,6 +62,7 @@ export interface DeliveryPush {
   kind: string;
   /**
    * Base64 of the raw bytes of `delivery_outbox.payload`.
+   * Base64 text: `decodeBase64` gives the bytes, `encodeBase64` makes it.
    */
   payload_b64: string;
   protocol_version: ProtocolVersion;
@@ -65,6 +81,7 @@ export interface DeliveryReactorCheckpoint {
   reactor_name: string;
   /**
    * Base64 of the state of the reactor and its accumulators.
+   * Base64 text: `decodeBase64` gives the bytes, `encodeBase64` makes it.
    */
   state: string;
   type: "reactor_checkpoint";

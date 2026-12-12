@@ -4,6 +4,23 @@
 
 /** The tag of a message that this SDK does not know. */
 export const unknownMessage: unique symbol = Symbol("gna.unknownMessage");
+{% if base64 %}
+
+/** The bytes of a base64 field. */
+export function decodeBase64(text: string): Uint8Array {
+  const raw = atob(text);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+}
+
+/** The base64 text of bytes, for a base64 field. */
+export function encodeBase64(bytes: Uint8Array): string {
+  let raw = "";
+  for (const b of bytes) raw += String.fromCharCode(b);
+  return btoa(raw);
+}
+{% endif %}
 {% for item in items %}
 
 {% if item.doc %}
