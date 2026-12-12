@@ -1,0 +1,534 @@
+//! A mock WebSocket server, driven by the IR of an AsyncAPI document.
+//!
+//! The mock serves each channel address of the document. It accepts a
+//! client message whose tag is in the channel's outbound union, and rejects
+//! any other message: it records it and closes with 1008. A [`Script`] says
+//! what the mock sends, and how it misbehaves for the runtime tests: it can
+//! refuse the handshake, drop the connection, close it with a code, or stall
+//! (stop reading, so it answers no ping).
+//!
+//! The mock records each event. The library gives them with
+//! [`Mock::events`]; the `gna-mock` binary prints one JSON line per event.
+
+use std::collections::BTreeMap;
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use futures_util::{SinkExt, StreamExt};
+use gna_ir::{Ir, Union};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::Notify;
+use tokio::task::JoinHandle;
+use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
+use tokio_tungstenite::tungstenite::http::StatusCode;
+use tokio_tungstenite::tungstenite::protocol::CloseFrame;
+use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
+
+pub mod sample;
+
+/// What the mock does on each connection. Connection `n` uses
+/// `connections[n]`; the last one repeats. With none, the mock only accepts
+/// and records.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Script {
+    #[serde(default)]
+    pub connections: Vec<ConnectionScript>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ConnectionScript {
+    /// Steps to run when the client connects.
+    #[serde(default)]
+    pub on_connect: Vec<Step>,
+    /// Steps to run when a message comes, by its tag value.
+    #[serde(default)]
+    pub replies: Vec<Reply>,
+    /// Refuse the handshake with this HTTP status.
+    #[serde(default)]
+    pub refuse_handshake: Option<u16>,
+    /// After this time, stop reading: no message and no ping is answered.
+    #[serde(default)]
+    pub stall_after_ms: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Reply {
+    /// The tag value to match. With none, any accepted message matches.
+    #[serde(default)]
+    pub tag: Option<Value>,
+    pub steps: Vec<Step>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Step {
+    /// Send this JSON value.
+    Send(Value),
+    /// Send one sample of each message that the client receives here.
+    SendSamples,
+    /// Send back the message that the reply matched.
+    Echo,
+    SleepMs(u64),
+    /// Close with this code.
+    Close(u16),
+    /// Drop the TCP connection with no close frame.
+    Drop,
+}
+
+/// What happened, in order.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "event", rename_all = "snake_case")]
+pub enum Event {
+    Connected {
+        connection: usize,
+        path: String,
+        query: Option<String>,
+        headers: BTreeMap<String, String>,
+    },
+    Refused {
+        connection: usize,
+        status: u16,
+    },
+    Received {
+        connection: usize,
+        message: Value,
+    },
+    Rejected {
+        connection: usize,
+        text: String,
+        reason: String,
+    },
+    Sent {
+        connection: usize,
+        message: Value,
+    },
+    Disconnected {
+        connection: usize,
+    },
+}
+
+type Listener = Arc<dyn Fn(&Event) + Send + Sync>;
+
+/// A running mock. It stops when dropped.
+pub struct Mock {
+    addr: SocketAddr,
+    ir: Arc<Ir>,
+    state: Arc<State>,
+    task: JoinHandle<()>,
+}
+
+struct State {
+    events: Mutex<Vec<Event>>,
+    changed: Notify,
+    listener: Option<Listener>,
+}
+
+impl State {
+    fn record(&self, event: Event) {
+        if let Some(listener) = &self.listener {
+            listener(&event);
+        }
+        self.events.lock().unwrap().push(event);
+        self.changed.notify_waiters();
+    }
+}
+
+impl Mock {
+    /// Start the mock on a free port of 127.0.0.1.
+    pub async fn start(ir: Ir, script: Script) -> std::io::Result<Self> {
+        Self::start_with(ir, script, None).await
+    }
+
+    /// Start the mock and call `listener` on each event.
+    pub async fn start_with(
+        ir: Ir,
+        script: Script,
+        listener: Option<Listener>,
+    ) -> std::io::Result<Self> {
+        let listener_socket = TcpListener::bind("127.0.0.1:0").await?;
+        let addr = listener_socket.local_addr()?;
+        let ir = Arc::new(ir);
+        let state = Arc::new(State {
+            events: Mutex::new(Vec::new()),
+            changed: Notify::new(),
+            listener,
+        });
+        let script = Arc::new(script);
+        let task = {
+            let (ir, state) = (ir.clone(), state.clone());
+            tokio::spawn(async move {
+                let mut n = 0;
+                while let Ok((stream, _)) = listener_socket.accept().await {
+                    let conn_script = script
+                        .connections
+                        .get(n)
+                        .or(script.connections.last())
+                        .cloned()
+                        .unwrap_or_default();
+                    tokio::spawn(serve(stream, n, ir.clone(), conn_script, state.clone()));
+                    n += 1;
+                }
+            })
+        };
+        Ok(Self {
+            addr,
+            ir,
+            state,
+            task,
+        })
+    }
+
+    /// `ws://127.0.0.1:<port>`.
+    pub fn url(&self) -> String {
+        format!("ws://{}", self.addr)
+    }
+
+    /// The URL of a channel, with each `{parameter}` filled with `p`.
+    pub fn channel_url(&self, channel: &str) -> Option<String> {
+        let channel = self.ir.channels.iter().find(|c| c.name == channel)?;
+        Some(format!(
+            "{}/{}",
+            self.url(),
+            fill(channel.address.as_deref())
+        ))
+    }
+
+    pub fn events(&self) -> Vec<Event> {
+        self.state.events.lock().unwrap().clone()
+    }
+
+    /// Wait until `done` holds for the events, or the time runs out.
+    pub async fn wait_for(&self, timeout: Duration, done: impl Fn(&[Event]) -> bool) -> bool {
+        let deadline = tokio::time::Instant::now() + timeout;
+        loop {
+            let notified = self.state.changed.notified();
+            if done(&self.events()) {
+                return true;
+            }
+            if tokio::time::timeout_at(deadline, notified).await.is_err() {
+                return done(&self.events());
+            }
+        }
+    }
+}
+
+impl Drop for Mock {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+/// The path of an address, with each `{parameter}` filled with `p`.
+fn fill(address: Option<&str>) -> String {
+    let address = address.unwrap_or("").trim_start_matches('/');
+    let mut out = String::new();
+    let mut in_param = false;
+    for c in address.chars() {
+        match c {
+            '{' => in_param = true,
+            '}' if in_param => {
+                in_param = false;
+                out.push('p');
+            }
+            _ if !in_param => out.push(c),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// True when `path` fits `address`: each `{parameter}` is one segment.
+fn matches(address: Option<&str>, path: &str) -> bool {
+    let address = address.unwrap_or("").trim_matches('/');
+    let path = path.trim_matches('/');
+    let a: Vec<&str> = address.split('/').collect();
+    let p: Vec<&str> = path.split('/').collect();
+    a.len() == p.len()
+        && a.iter().zip(&p).all(|(a, p)| {
+            a == p
+                || (a.starts_with('{') && a.ends_with('}') && !p.is_empty())
+                || (a.contains('{') && !p.is_empty() && segment_matches(a, p))
+        })
+}
+
+/// A segment with text around a parameter, like `v{version}`.
+fn segment_matches(pattern: &str, segment: &str) -> bool {
+    let (prefix, rest) = pattern.split_once('{').unwrap_or((pattern, ""));
+    let suffix = rest.split_once('}').map(|(_, s)| s).unwrap_or("");
+    segment.len() > prefix.len() + suffix.len()
+        && segment.starts_with(prefix)
+        && segment.ends_with(suffix)
+}
+
+/// The path, query and headers of a handshake.
+type Handshake = (String, Option<String>, BTreeMap<String, String>);
+
+async fn serve(
+    stream: TcpStream,
+    connection: usize,
+    ir: Arc<Ir>,
+    script: ConnectionScript,
+    state: Arc<State>,
+) {
+    let seen: Arc<Mutex<Option<Handshake>>> = Arc::new(Mutex::new(None));
+    let refuse = script.refuse_handshake;
+    let callback = {
+        let seen = seen.clone();
+        move |req: &Request, resp: Response| -> Result<Response, ErrorResponse> {
+            let headers = req
+                .headers()
+                .iter()
+                .map(|(k, v)| (k.as_str().to_owned(), v.to_str().unwrap_or("").to_owned()))
+                .collect();
+            *seen.lock().unwrap() = Some((
+                req.uri().path().to_owned(),
+                req.uri().query().map(str::to_owned),
+                headers,
+            ));
+            match refuse {
+                Some(status) => {
+                    let mut response = ErrorResponse::new(Some("refused by the mock".into()));
+                    *response.status_mut() =
+                        StatusCode::from_u16(status).unwrap_or(StatusCode::UNAUTHORIZED);
+                    Err(response)
+                }
+                None => Ok(resp),
+            }
+        }
+    };
+    let accepted = tokio_tungstenite::accept_hdr_async(stream, callback).await;
+    let (path, query, headers) = seen.lock().unwrap().take().unwrap_or_default();
+    let ws = match accepted {
+        Ok(ws) => ws,
+        Err(_) => {
+            if let Some(status) = refuse {
+                state.record(Event::Refused { connection, status });
+            }
+            return;
+        }
+    };
+    state.record(Event::Connected {
+        connection,
+        path: path.clone(),
+        query,
+        headers,
+    });
+
+    let channels: Vec<&gna_ir::Channel> = ir
+        .channels
+        .iter()
+        .filter(|c| matches(c.address.as_deref(), &path))
+        .collect();
+    let outbound: Vec<&Union> = channels
+        .iter()
+        .filter_map(|c| c.outbound.as_ref())
+        .collect();
+    let samples: Vec<Value> = channels
+        .iter()
+        .flat_map(|c| inbound_samples(c, &ir))
+        .collect();
+
+    let (mut sink, mut stream) = ws.split();
+    let mut out = Out {
+        connection,
+        state: &state,
+        samples: &samples,
+    };
+    if !out.run(&mut sink, &script.on_connect, None).await {
+        state.record(Event::Disconnected { connection });
+        return;
+    }
+
+    let stall = async {
+        match script.stall_after_ms {
+            Some(ms) => tokio::time::sleep(Duration::from_millis(ms)).await,
+            None => std::future::pending().await,
+        }
+    };
+    tokio::pin!(stall);
+    loop {
+        let next = tokio::select! {
+            next = stream.next() => next,
+            () = &mut stall => {
+                // Stop reading: no ping is answered. Hold the socket a while.
+                tokio::time::sleep(Duration::from_secs(60)).await;
+                break;
+            }
+        };
+        let text = match next {
+            Some(Ok(Message::Text(text))) => text.to_string(),
+            Some(Ok(Message::Binary(bytes))) => String::from_utf8_lossy(&bytes).into_owned(),
+            Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
+            Some(Ok(_)) => continue,
+        };
+        let message: Value = match serde_json::from_str(&text) {
+            Ok(v) => v,
+            Err(e) => {
+                reject(
+                    &state,
+                    connection,
+                    &mut sink,
+                    text,
+                    format!("not JSON: {e}"),
+                )
+                .await;
+                break;
+            }
+        };
+        let tag = match accept(&outbound, &message) {
+            Ok(tag) => tag,
+            Err(reason) => {
+                reject(&state, connection, &mut sink, text, reason).await;
+                break;
+            }
+        };
+        state.record(Event::Received {
+            connection,
+            message: message.clone(),
+        });
+        let reply = script
+            .replies
+            .iter()
+            .find(|r| r.tag.is_none() || r.tag == tag);
+        if let Some(reply) = reply
+            && !out.run(&mut sink, &reply.steps, Some(&message)).await
+        {
+            break;
+        }
+    }
+    state.record(Event::Disconnected { connection });
+}
+
+type Sink = futures_util::stream::SplitSink<tokio_tungstenite::WebSocketStream<TcpStream>, Message>;
+
+struct Out<'a> {
+    connection: usize,
+    state: &'a State,
+    samples: &'a [Value],
+}
+
+impl Out<'_> {
+    /// Run steps. False when the connection ended.
+    async fn run(&mut self, sink: &mut Sink, steps: &[Step], echo: Option<&Value>) -> bool {
+        for step in steps {
+            match step {
+                Step::Send(value) => self.send(sink, value).await,
+                Step::SendSamples => {
+                    for value in self.samples {
+                        self.send(sink, value).await;
+                    }
+                }
+                Step::Echo => {
+                    if let Some(value) = echo {
+                        self.send(sink, value).await;
+                    }
+                }
+                Step::SleepMs(ms) => tokio::time::sleep(Duration::from_millis(*ms)).await,
+                Step::Close(code) => {
+                    let frame = CloseFrame {
+                        code: CloseCode::from(*code),
+                        reason: "closed by the mock".into(),
+                    };
+                    let _ = sink.send(Message::Close(Some(frame))).await;
+                    return false;
+                }
+                Step::Drop => return false,
+            }
+        }
+        true
+    }
+
+    async fn send(&mut self, sink: &mut Sink, value: &Value) {
+        let _ = sink.send(Message::text(value.to_string())).await;
+        self.state.record(Event::Sent {
+            connection: self.connection,
+            message: value.clone(),
+        });
+    }
+}
+
+async fn reject(state: &State, connection: usize, sink: &mut Sink, text: String, reason: String) {
+    state.record(Event::Rejected {
+        connection,
+        text,
+        reason: reason.clone(),
+    });
+    let frame = CloseFrame {
+        code: CloseCode::Policy,
+        reason: reason.chars().take(100).collect::<String>().into(),
+    };
+    let _ = sink.send(Message::Close(Some(frame))).await;
+}
+
+/// Check a client message against the outbound unions of its route. Gives
+/// the tag value it matched.
+fn accept(unions: &[&Union], message: &Value) -> Result<Option<Value>, String> {
+    if unions.is_empty() {
+        return Err("the client sends no message on this channel".into());
+    }
+    for union in unions {
+        match &union.tag {
+            Some(tag) => {
+                let value = message.get(tag);
+                if union
+                    .members
+                    .iter()
+                    .any(|m| m.tag_value.as_ref() == value && value.is_some())
+                {
+                    return Ok(value.cloned());
+                }
+            }
+            None => {
+                if message.is_object() || union.members.len() == 1 {
+                    return Ok(None);
+                }
+            }
+        }
+    }
+    Err("the document defines no such message".into())
+}
+
+/// One sample of each message that the client receives on a channel.
+pub fn inbound_samples(channel: &gna_ir::Channel, ir: &Ir) -> Vec<Value> {
+    let Some(union) = &channel.inbound else {
+        return Vec::new();
+    };
+    union
+        .members
+        .iter()
+        .filter_map(|member| {
+            let message = channel.messages.iter().find(|m| m.key == member.message)?;
+            let mut value = message
+                .payload
+                .as_ref()
+                .map(|p| sample::sample(p, ir))
+                .unwrap_or(Value::Null);
+            if let (Some(tag), Some(tag_value)) = (&union.tag, &member.tag_value) {
+                if !value.is_object() {
+                    value = Value::Object(Default::default());
+                }
+                value[tag] = tag_value.clone();
+            }
+            Some(value)
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn addresses_match_paths() {
+        assert!(matches(Some("/ws/chat/{room}"), "/ws/chat/lobby"));
+        assert!(!matches(Some("/ws/chat/{room}"), "/ws/chat"));
+        assert!(matches(Some("test"), "/test"));
+        assert!(matches(None, "/"));
+        assert!(matches(Some("/v{version}/feed"), "/v2/feed"));
+        assert_eq!(fill(Some("/ws/chat/{room}")), "ws/chat/p");
+    }
+}

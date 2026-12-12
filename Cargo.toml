@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/gna", "crates/gna-asyncapi", "crates/gna-ir", "crates/gna-codegen"]
+members = ["crates/gna", "crates/gna-asyncapi", "crates/gna-ir", "crates/gna-codegen", "crates/gna-mock"]
 resolver = "2"
 
 [workspace.package]
