@@ -168,6 +168,8 @@ fn a_relative_runtime_path_becomes_absolute() {
         .join("../..")
         .canonicalize()
         .unwrap();
+    // Python and TypeScript carry the runtime now; GNA-T-0049 removes the flag.
+    #[allow(clippy::single_element_loop)]
     for (lang, runtime, manifest) in [("rust", "crates/gna-runtime", "Cargo.toml")] {
         let out = std::env::temp_dir().join(format!(
             "gna-cli-runtime-path-{lang}-{}",
