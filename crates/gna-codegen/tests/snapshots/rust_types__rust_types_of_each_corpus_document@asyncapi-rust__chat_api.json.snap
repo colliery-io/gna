@@ -123,10 +123,10 @@ pub struct Typing {
 /// The messages that the client sends on channel `chat`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ChatOutbound {
-    UserJoin(UserJoin2),
-    UserLeave(UserLeave2),
-    Chat(Chat2),
-    Typing(Typing2),
+    UserJoin(UserJoin),
+    UserLeave(UserLeave),
+    Chat(Chat),
+    Typing(Typing),
     /// A message that this SDK does not know, as JSON.
     Unknown(serde_json::Value),
 }
@@ -190,44 +190,4 @@ impl<'de> serde::Deserialize<'de> for ChatOutbound {
         }
         Ok(Self::Unknown(value))
     }
-}
-
-/// User joins a chat room
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct UserJoin2 {
-    /// Room to join
-    pub room: String,
-    /// Username of the joining user
-    pub username: String,
-}
-
-/// User leaves a chat room
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct UserLeave2 {
-    /// Room being left
-    pub room: String,
-    /// Username of the leaving user
-    pub username: String,
-}
-
-/// Send a chat message
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Chat2 {
-    /// Target room
-    pub room: String,
-    /// Message text
-    pub text: String,
-    /// Unix timestamp
-    pub timestamp: i64,
-    /// Username of sender
-    pub username: String,
-}
-
-/// User is typing indicator
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Typing2 {
-    /// Room where user is typing
-    pub room: String,
-    /// Username of typing user
-    pub username: String,
 }

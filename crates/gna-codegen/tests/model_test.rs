@@ -91,3 +91,19 @@ fn the_channel_union_marks_the_tag_field_of_each_member() {
     assert_eq!(m.channels[0].inbound.as_deref(), Some("ChatInbound"));
     assert_eq!(m.channels[0].outbound, None);
 }
+
+#[test]
+fn a_message_in_both_directions_has_one_type() {
+    let text = DOC.replace(
+        "operations:\n  sendHello:",
+        "operations:\n  receiveHello:\n    action: receive\n    channel: { $ref: \"#/channels/chat\" }\n  sendHello:",
+    );
+    let m = model(&text);
+    let names: Vec<&str> = m.types.iter().map(|d| d.name.as_str()).collect();
+    assert!(!names.contains(&"Hello2"), "{names:?}");
+    let TypeBody::Tagged { variants, .. } = def(&m, "ChatOutbound") else {
+        panic!()
+    };
+    let hello = variants.iter().find(|v| v.name == "Hello").unwrap();
+    assert_eq!(hello.ty, Some(TypeRef::Named("Hello".into())));
+}

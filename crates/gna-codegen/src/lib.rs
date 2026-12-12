@@ -2,4 +2,5 @@
 //! writes code for one language.
 
 pub mod model;
+pub mod python;
 pub mod rust;

@@ -59,7 +59,7 @@ pub struct Book {
 /// The messages that the client sends on channel `books`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum BooksOutbound {
-    Book(Book2),
+    Book(Book),
     /// A message that this SDK does not know, as JSON.
     Unknown(serde_json::Value),
 }
@@ -86,20 +86,4 @@ impl<'de> serde::Deserialize<'de> for BooksOutbound {
         }
         Ok(Self::Unknown(value))
     }
-}
-
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Book2 {
-    #[serde(rename = "@id")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub id: Option<String>,
-    #[serde(rename = "@type")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub r#type: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub r#abstract: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub isbn: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
 }

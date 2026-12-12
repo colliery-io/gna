@@ -466,6 +466,8 @@ impl Builder<'_> {
 
     fn channels(&mut self) -> Result<Vec<ChannelModel>, Error> {
         let mut out = Vec::new();
+        // One type per message, for both directions of its channel.
+        let mut payloads: BTreeMap<(String, String), Option<TypeRef>> = BTreeMap::new();
         for channel in &self.ir.channels {
             let type_name = channel.name.to_upper_camel_case();
             let mut unions = [None, None];
@@ -499,9 +501,17 @@ impl Builder<'_> {
                         .find(|m| m.key == member.message)
                         .ok_or_else(|| Error(format!("no message `{}`", member.message)))?;
                     let hint = message.name.as_deref().unwrap_or(&message.key);
-                    let ty = match &message.payload {
-                        Some(p) => Some(self.type_ref(p, hint)?),
-                        None => None,
+                    let key = (channel.name.clone(), message.key.clone());
+                    let ty = match payloads.get(&key) {
+                        Some(ty) => ty.clone(),
+                        None => {
+                            let ty = match &message.payload {
+                                Some(p) => Some(self.type_ref(p, hint)?),
+                                None => None,
+                            };
+                            payloads.insert(key, ty.clone());
+                            ty
+                        }
                     };
                     let mut vname = member.message.to_upper_camel_case();
                     if vname.is_empty() || !vname.starts_with(|c: char| c.is_ascii_alphabetic()) {
