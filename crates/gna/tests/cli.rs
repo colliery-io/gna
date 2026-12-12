@@ -40,7 +40,8 @@ fn ir_prints_the_ir_as_json() {
         String::from_utf8_lossy(&out.stderr)
     );
     let ir: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(ir["ir_version"], 1);
+    assert_eq!(ir["ir_version"], gna_ir::IR_VERSION);
+    assert_eq!(ir["document_describes"], "server");
     assert_eq!(ir["source_version"], "3.1.0");
 }
 
@@ -61,4 +62,21 @@ fn ir_fails_on_an_invalid_document() {
     assert!(!out.status.success());
     let stderr = String::from_utf8(out.stderr).unwrap();
     assert!(stderr.contains("reply.address"), "{stderr}");
+}
+
+#[test]
+fn ir_takes_the_document_side() {
+    let out = gna(&[
+        "ir",
+        &corpus("asyncapi-spec/3.1/streetlights-mqtt-asyncapi.yml"),
+        "--document-describes",
+        "client",
+    ]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let ir: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(ir["document_describes"], "client");
 }

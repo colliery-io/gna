@@ -23,12 +23,35 @@ enum Command {
         /// The folder to write the package to.
         #[arg(long, short)]
         out: PathBuf,
+        /// Which application the document describes.
+        #[arg(long, value_enum, default_value_t = Describes::Server)]
+        document_describes: Describes,
     },
     /// Print the intermediate representation of an AsyncAPI document as JSON.
     Ir {
         /// The AsyncAPI document.
         document: PathBuf,
+        /// Which application the document describes.
+        #[arg(long, value_enum, default_value_t = Describes::Server)]
+        document_describes: Describes,
     },
+}
+
+/// Which application the document describes (GNA-A-0002). With `server`,
+/// the document's `send` is what the client receives.
+#[derive(Clone, Copy, ValueEnum)]
+enum Describes {
+    Server,
+    Client,
+}
+
+impl From<Describes> for gna_ir::Side {
+    fn from(d: Describes) -> Self {
+        match d {
+            Describes::Server => Self::Server,
+            Describes::Client => Self::Client,
+        }
+    }
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -41,12 +64,15 @@ enum Lang {
 fn main() -> ExitCode {
     match Cli::parse().command {
         Command::Generate { .. } => not_implemented("generate"),
-        Command::Ir { document } => ir(&document),
+        Command::Ir {
+            document,
+            document_describes,
+        } => ir(&document, document_describes.into()),
     }
 }
 
 /// `gna ir`: print the IR as JSON. Warnings and notes go to stderr.
-fn ir(document: &Path) -> ExitCode {
+fn ir(document: &Path, document_describes: gna_ir::Side) -> ExitCode {
     let loaded = match gna_asyncapi::load::load_path(document) {
         Ok(loaded) => loaded,
         Err(e) => return fail(document, &e),
@@ -54,7 +80,8 @@ fn ir(document: &Path) -> ExitCode {
     for line in loaded.warnings.iter().chain(&loaded.notes) {
         eprintln!("warning: {line}");
     }
-    let ir = match gna_ir::normalize(&loaded) {
+    let options = gna_ir::Options { document_describes };
+    let ir = match gna_ir::normalize(&loaded, options) {
         Ok(ir) => ir,
         Err(e) => return fail(document, &e),
     };

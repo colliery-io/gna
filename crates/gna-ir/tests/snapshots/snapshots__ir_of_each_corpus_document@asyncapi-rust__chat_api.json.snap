@@ -1,12 +1,13 @@
 ---
 source: crates/gna-ir/tests/snapshots.rs
-assertion_line: 57
+assertion_line: 58
 expression: ir
 input_file: corpus/asyncapi-rust/chat_api.json
 ---
 {
-  "ir_version": 1,
+  "ir_version": 2,
   "source_version": "3.0.0",
+  "document_describes": "server",
   "info": {
     "title": "Chat WebSocket API",
     "version": "1.0.0",
@@ -194,7 +195,51 @@ input_file: corpus/asyncapi-rust/chat_api.json
             "description": "User leaves a chat room"
           }
         }
-      ]
+      ],
+      "inbound": {
+        "tag": "type",
+        "members": [
+          {
+            "message": "UserJoin",
+            "tag_value": "user.join"
+          },
+          {
+            "message": "UserLeave",
+            "tag_value": "user.leave"
+          },
+          {
+            "message": "Chat",
+            "tag_value": "chat.message"
+          },
+          {
+            "message": "Typing",
+            "tag_value": "user.typing"
+          }
+        ],
+        "unknown_name": "Unknown"
+      },
+      "outbound": {
+        "tag": "type",
+        "members": [
+          {
+            "message": "UserJoin",
+            "tag_value": "user.join"
+          },
+          {
+            "message": "UserLeave",
+            "tag_value": "user.leave"
+          },
+          {
+            "message": "Chat",
+            "tag_value": "chat.message"
+          },
+          {
+            "message": "Typing",
+            "tag_value": "user.typing"
+          }
+        ],
+        "unknown_name": "Unknown"
+      }
     }
   ],
   "operations": [

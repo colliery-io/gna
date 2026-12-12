@@ -1,12 +1,13 @@
 ---
 source: crates/gna-ir/tests/snapshots.rs
-assertion_line: 57
+assertion_line: 58
 expression: ir
 input_file: corpus/asyncapi-spec/3.0/application-headers-asyncapi.yml
 ---
 {
-  "ir_version": 1,
+  "ir_version": 2,
   "source_version": "3.0.0",
+  "document_describes": "server",
   "info": {
     "title": "Application Headers example",
     "version": "1.0.0",
@@ -72,7 +73,15 @@ input_file: corpus/asyncapi-spec/3.0/application-headers-asyncapi.yml
             ]
           }
         }
-      ]
+      ],
+      "outbound": {
+        "members": [
+          {
+            "message": "lightMeasured"
+          }
+        ],
+        "unknown_name": "Unknown"
+      }
     }
   ],
   "operations": [

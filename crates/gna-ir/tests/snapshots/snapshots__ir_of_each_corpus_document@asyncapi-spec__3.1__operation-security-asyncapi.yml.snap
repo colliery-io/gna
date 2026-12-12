@@ -1,12 +1,13 @@
 ---
 source: crates/gna-ir/tests/snapshots.rs
-assertion_line: 57
+assertion_line: 58
 expression: ir
 input_file: corpus/asyncapi-spec/3.1/operation-security-asyncapi.yml
 ---
 {
-  "ir_version": 1,
+  "ir_version": 2,
   "source_version": "3.1.0",
+  "document_describes": "server",
   "info": {
     "title": "Notifications",
     "version": "1.0.0",
@@ -65,7 +66,15 @@ input_file: corpus/asyncapi-spec/3.1/operation-security-asyncapi.yml
             ]
           }
         }
-      ]
+      ],
+      "inbound": {
+        "members": [
+          {
+            "message": "message"
+          }
+        ],
+        "unknown_name": "Unknown"
+      }
     }
   ],
   "operations": [

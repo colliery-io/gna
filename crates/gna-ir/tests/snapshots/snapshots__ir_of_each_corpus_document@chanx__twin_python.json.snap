@@ -1,12 +1,13 @@
 ---
 source: crates/gna-ir/tests/snapshots.rs
-assertion_line: 57
+assertion_line: 58
 expression: ir
 input_file: corpus/chanx/twin_python.json
 ---
 {
-  "ir_version": 1,
+  "ir_version": 2,
   "source_version": "3.0.0",
+  "document_describes": "server",
   "info": {
     "title": "Twin",
     "version": "1.0.0"
@@ -72,6 +73,32 @@ input_file: corpus/chanx/twin_python.json
           }
         }
       ],
+      "inbound": {
+        "members": [
+          {
+            "message": "announcement_message"
+          }
+        ],
+        "unknown_name": "Unknown"
+      },
+      "outbound": {
+        "tag": "action",
+        "members": [
+          {
+            "message": "chat_message",
+            "tag_value": "chat"
+          },
+          {
+            "message": "ping_message",
+            "tag_value": "ping"
+          },
+          {
+            "message": "report_message",
+            "tag_value": "report"
+          }
+        ],
+        "unknown_name": "Unknown"
+      },
       "description": "None"
     },
     {
@@ -113,6 +140,28 @@ input_file: corpus/chanx/twin_python.json
           }
         }
       ],
+      "inbound": {
+        "members": [
+          {
+            "message": "room_event"
+          }
+        ],
+        "unknown_name": "Unknown"
+      },
+      "outbound": {
+        "tag": "action",
+        "members": [
+          {
+            "message": "echo_message",
+            "tag_value": "echo"
+          },
+          {
+            "message": "post_message",
+            "tag_value": "post"
+          }
+        ],
+        "unknown_name": "Unknown"
+      },
       "description": "None"
     },
     {
@@ -134,6 +183,14 @@ input_file: corpus/chanx/twin_python.json
           }
         }
       ],
+      "outbound": {
+        "members": [
+          {
+            "message": "ping_message"
+          }
+        ],
+        "unknown_name": "Unknown"
+      },
       "description": "None"
     },
     {
@@ -169,6 +226,28 @@ input_file: corpus/chanx/twin_python.json
           }
         }
       ],
+      "inbound": {
+        "members": [
+          {
+            "message": "room_event"
+          }
+        ],
+        "unknown_name": "Unknown"
+      },
+      "outbound": {
+        "tag": "action",
+        "members": [
+          {
+            "message": "echo_message",
+            "tag_value": "echo"
+          },
+          {
+            "message": "post_message",
+            "tag_value": "post"
+          }
+        ],
+        "unknown_name": "Unknown"
+      },
       "description": "None"
     }
   ],

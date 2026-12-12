@@ -1,12 +1,13 @@
 ---
 source: crates/gna-ir/tests/snapshots.rs
-assertion_line: 57
+assertion_line: 58
 expression: ir
 input_file: corpus/chanx/twin_rust.json
 ---
 {
-  "ir_version": 1,
+  "ir_version": 2,
   "source_version": "3.0.0",
+  "document_describes": "server",
   "info": {
     "title": "Twin",
     "version": "1.0.0"
@@ -78,7 +79,39 @@ input_file: corpus/chanx/twin_rust.json
             "name": "ReportedMessage"
           }
         }
-      ]
+      ],
+      "inbound": {
+        "tag": "action",
+        "members": [
+          {
+            "message": "chat_notification",
+            "tag_value": "chat_notification"
+          },
+          {
+            "message": "announcement_message",
+            "tag_value": "announcement"
+          }
+        ],
+        "unknown_name": "Unknown"
+      },
+      "outbound": {
+        "tag": "action",
+        "members": [
+          {
+            "message": "chat_message",
+            "tag_value": "chat"
+          },
+          {
+            "message": "ping_message",
+            "tag_value": "ping"
+          },
+          {
+            "message": "report_message",
+            "tag_value": "report"
+          }
+        ],
+        "unknown_name": "Unknown"
+      }
     },
     {
       "name": "room_topic",
@@ -125,7 +158,35 @@ input_file: corpus/chanx/twin_rust.json
             "name": "RosterMessage"
           }
         }
-      ]
+      ],
+      "inbound": {
+        "tag": "action",
+        "members": [
+          {
+            "message": "roster_message",
+            "tag_value": "roster"
+          },
+          {
+            "message": "room_event",
+            "tag_value": "room_event"
+          }
+        ],
+        "unknown_name": "Unknown"
+      },
+      "outbound": {
+        "tag": "action",
+        "members": [
+          {
+            "message": "echo_message",
+            "tag_value": "echo"
+          },
+          {
+            "message": "post_message",
+            "tag_value": "post"
+          }
+        ],
+        "unknown_name": "Unknown"
+      }
     },
     {
       "name": "topic_hub",
@@ -145,7 +206,15 @@ input_file: corpus/chanx/twin_rust.json
             "name": "PongMessage"
           }
         }
-      ]
+      ],
+      "outbound": {
+        "members": [
+          {
+            "message": "ping_message"
+          }
+        ],
+        "unknown_name": "Unknown"
+      }
     },
     {
       "name": "topic_hub_room_topic",
@@ -186,7 +255,35 @@ input_file: corpus/chanx/twin_rust.json
             "name": "RosterMessage"
           }
         }
-      ]
+      ],
+      "inbound": {
+        "tag": "action",
+        "members": [
+          {
+            "message": "room_event",
+            "tag_value": "room_event"
+          },
+          {
+            "message": "roster_message",
+            "tag_value": "roster"
+          }
+        ],
+        "unknown_name": "Unknown"
+      },
+      "outbound": {
+        "tag": "action",
+        "members": [
+          {
+            "message": "echo_message",
+            "tag_value": "echo"
+          },
+          {
+            "message": "post_message",
+            "tag_value": "post"
+          }
+        ],
+        "unknown_name": "Unknown"
+      }
     }
   ],
   "operations": [

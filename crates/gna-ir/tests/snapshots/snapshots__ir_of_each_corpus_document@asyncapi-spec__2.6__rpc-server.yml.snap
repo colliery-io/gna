@@ -1,12 +1,13 @@
 ---
 source: crates/gna-ir/tests/snapshots.rs
-assertion_line: 57
+assertion_line: 58
 expression: ir
 input_file: corpus/asyncapi-spec/2.6/rpc-server.yml
 ---
 {
-  "ir_version": 1,
+  "ir_version": 2,
   "source_version": "2.6.0",
+  "document_describes": "server",
   "info": {
     "title": "RPC Server Example",
     "version": "1.0.0",
@@ -44,7 +45,15 @@ input_file: corpus/asyncapi-spec/2.6/rpc-server.yml
             ]
           }
         }
-      ]
+      ],
+      "inbound": {
+        "members": [
+          {
+            "message": "message"
+          }
+        ],
+        "unknown_name": "Unknown"
+      }
     },
     {
       "name": "rpc_queue",
@@ -68,7 +77,15 @@ input_file: corpus/asyncapi-spec/2.6/rpc-server.yml
             ]
           }
         }
-      ]
+      ],
+      "outbound": {
+        "members": [
+          {
+            "message": "message"
+          }
+        ],
+        "unknown_name": "Unknown"
+      }
     }
   ],
   "operations": [

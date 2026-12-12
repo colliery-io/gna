@@ -1,12 +1,13 @@
 ---
 source: crates/gna-ir/tests/snapshots.rs
-assertion_line: 57
+assertion_line: 58
 expression: ir
 input_file: corpus/asyncapi-spec/3.1/streetlights-operation-security-asyncapi.yml
 ---
 {
-  "ir_version": 1,
+  "ir_version": 2,
   "source_version": "3.1.0",
+  "document_describes": "server",
   "info": {
     "title": "Streetlights Kafka API",
     "version": "1.0.0",
@@ -47,7 +48,15 @@ input_file: corpus/asyncapi-spec/3.1/streetlights-operation-security-asyncapi.ym
             "name": "turnOnOffPayload"
           }
         }
-      ]
+      ],
+      "inbound": {
+        "members": [
+          {
+            "message": "turnOff"
+          }
+        ],
+        "unknown_name": "Unknown"
+      }
     },
     {
       "name": "lightTurnOn",
@@ -69,7 +78,15 @@ input_file: corpus/asyncapi-spec/3.1/streetlights-operation-security-asyncapi.ym
             "name": "turnOnOffPayload"
           }
         }
-      ]
+      ],
+      "inbound": {
+        "members": [
+          {
+            "message": "turnOn"
+          }
+        ],
+        "unknown_name": "Unknown"
+      }
     },
     {
       "name": "lightingMeasured",
@@ -93,6 +110,14 @@ input_file: corpus/asyncapi-spec/3.1/streetlights-operation-security-asyncapi.ym
           }
         }
       ],
+      "outbound": {
+        "members": [
+          {
+            "message": "lightMeasured"
+          }
+        ],
+        "unknown_name": "Unknown"
+      },
       "description": "The topic on which measured values may be produced and consumed."
     },
     {
@@ -115,7 +140,15 @@ input_file: corpus/asyncapi-spec/3.1/streetlights-operation-security-asyncapi.ym
             "name": "dimLightPayload"
           }
         }
-      ]
+      ],
+      "inbound": {
+        "members": [
+          {
+            "message": "dimLight"
+          }
+        ],
+        "unknown_name": "Unknown"
+      }
     }
   ],
   "operations": [

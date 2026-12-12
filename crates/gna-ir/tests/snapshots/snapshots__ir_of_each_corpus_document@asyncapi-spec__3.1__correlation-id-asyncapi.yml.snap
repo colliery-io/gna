@@ -1,12 +1,13 @@
 ---
 source: crates/gna-ir/tests/snapshots.rs
-assertion_line: 57
+assertion_line: 58
 expression: ir
 input_file: corpus/asyncapi-spec/3.1/correlation-id-asyncapi.yml
 ---
 {
-  "ir_version": 1,
+  "ir_version": 2,
   "source_version": "3.1.0",
+  "document_describes": "server",
   "info": {
     "title": "Correlation ID Example",
     "version": "1.0.0",
@@ -42,7 +43,15 @@ input_file: corpus/asyncapi-spec/3.1/correlation-id-asyncapi.yml
             "name": "lightMeasuredPayload"
           }
         }
-      ]
+      ],
+      "outbound": {
+        "members": [
+          {
+            "message": "lightMeasured"
+          }
+        ],
+        "unknown_name": "Unknown"
+      }
     },
     {
       "name": "lightsDim",
@@ -64,7 +73,15 @@ input_file: corpus/asyncapi-spec/3.1/correlation-id-asyncapi.yml
             "name": "dimLightPayload"
           }
         }
-      ]
+      ],
+      "inbound": {
+        "members": [
+          {
+            "message": "dimLight"
+          }
+        ],
+        "unknown_name": "Unknown"
+      }
     }
   ],
   "operations": [

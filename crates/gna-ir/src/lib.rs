@@ -12,11 +12,23 @@ use serde_json::Value;
 
 mod normalize;
 mod schema;
+mod unions;
 
-pub use normalize::{Error, normalize};
+pub use normalize::{Error, Options, normalize};
 
 /// The version of the IR shape. Change it when the shape changes.
-pub const IR_VERSION: u32 = 1;
+pub const IR_VERSION: u32 = 2;
+
+/// Which application the document describes (GNA-A-0002).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Side {
+    /// The document's `send` is what the client receives.
+    #[default]
+    Server,
+    /// The document's `send` is what the client sends.
+    Client,
+}
 
 /// The IR of one AsyncAPI document.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -24,6 +36,9 @@ pub struct Ir {
     pub ir_version: u32,
     /// The AsyncAPI version the document declared, before conversion to 3.1.
     pub source_version: String,
+    /// Which application the document describes. The unions of each
+    /// channel are from the client's point of view.
+    pub document_describes: Side,
     pub info: Info,
     pub servers: Vec<Server>,
     pub channels: Vec<Channel>,
@@ -63,8 +78,36 @@ pub struct Channel {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parameters: Vec<Parameter>,
     pub messages: Vec<Message>,
+    /// The messages that the client receives on this channel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inbound: Option<Union>,
+    /// The messages that the client sends on this channel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outbound: Option<Union>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+}
+
+/// The messages of one direction of a channel. A decoded message is one of
+/// the members, or the unknown case: a message the document does not name.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Union {
+    /// The payload property whose value names the member. `None` when the
+    /// union has one member.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tag: Option<String>,
+    pub members: Vec<UnionMember>,
+    /// The name of the unknown case. It differs from each member name.
+    pub unknown_name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UnionMember {
+    /// The key of the message in the channel.
+    pub message: String,
+    /// The value of the tag property for this member.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tag_value: Option<Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -199,11 +242,24 @@ pub enum SchemaKind {
     AnyOf {
         variants: Vec<Schema>,
     },
+    /// A `oneOf` or `anyOf` with a `discriminator`. The tag value of each
+    /// variant comes from its `const` or one-value `enum`.
+    TaggedUnion {
+        tag: String,
+        variants: Vec<TaggedVariant>,
+        unknown_name: String,
+    },
     AllOf {
         parts: Vec<Schema>,
     },
     /// Any JSON value.
     Any,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TaggedVariant {
+    pub tag_value: Value,
+    pub schema: Schema,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

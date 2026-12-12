@@ -1,12 +1,13 @@
 ---
 source: crates/gna-ir/tests/snapshots.rs
-assertion_line: 57
+assertion_line: 58
 expression: ir
 input_file: corpus/asyncapi-spec/2.6/simple.yml
 ---
 {
-  "ir_version": 1,
+  "ir_version": 2,
   "source_version": "2.6.0",
+  "document_describes": "server",
   "info": {
     "title": "Account Service",
     "version": "1.0.0",
@@ -43,7 +44,15 @@ input_file: corpus/asyncapi-spec/2.6/simple.yml
             ]
           }
         }
-      ]
+      ],
+      "inbound": {
+        "members": [
+          {
+            "message": "UserSignedUp"
+          }
+        ],
+        "unknown_name": "Unknown"
+      }
     }
   ],
   "operations": [

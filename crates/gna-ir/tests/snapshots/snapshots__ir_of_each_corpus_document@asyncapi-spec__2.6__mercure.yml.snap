@@ -1,12 +1,13 @@
 ---
 source: crates/gna-ir/tests/snapshots.rs
-assertion_line: 57
+assertion_line: 58
 expression: ir
 input_file: corpus/asyncapi-spec/2.6/mercure.yml
 ---
 {
-  "ir_version": 1,
+  "ir_version": 2,
   "source_version": "2.6.0",
+  "document_describes": "server",
   "info": {
     "title": "Mercure Hub Example",
     "version": "1.0.0",
@@ -123,6 +124,22 @@ input_file: corpus/asyncapi-spec/2.6/mercure.yml
           }
         }
       ],
+      "inbound": {
+        "members": [
+          {
+            "message": "book_2"
+          }
+        ],
+        "unknown_name": "Unknown"
+      },
+      "outbound": {
+        "members": [
+          {
+            "message": "book"
+          }
+        ],
+        "unknown_name": "Unknown"
+      },
       "description": "Every time a resource of type `http://schema.org/Book` is created or modified, a JSON-LD representation of the new version of this resource must be pushed in this Mercure topic."
     }
   ],

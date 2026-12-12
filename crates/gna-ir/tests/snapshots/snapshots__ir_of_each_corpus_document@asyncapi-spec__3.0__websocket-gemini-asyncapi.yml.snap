@@ -1,12 +1,13 @@
 ---
 source: crates/gna-ir/tests/snapshots.rs
-assertion_line: 57
+assertion_line: 58
 expression: ir
 input_file: corpus/asyncapi-spec/3.0/websocket-gemini-asyncapi.yml
 ---
 {
-  "ir_version": 1,
+  "ir_version": 2,
   "source_version": "3.0.0",
+  "document_describes": "server",
   "info": {
     "title": "Gemini Market Data Websocket API",
     "version": "1.0.0",
@@ -104,7 +105,15 @@ input_file: corpus/asyncapi-spec/3.0/websocket-gemini-asyncapi.yml
             "name": "market"
           }
         }
-      ]
+      ],
+      "inbound": {
+        "members": [
+          {
+            "message": "marketData"
+          }
+        ],
+        "unknown_name": "Unknown"
+      }
     }
   ],
   "operations": [

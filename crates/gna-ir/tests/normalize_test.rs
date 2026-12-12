@@ -30,7 +30,7 @@ components:
 
 fn ir(text: &str) -> Result<Ir, String> {
     let loaded = load_str(text).map_err(|e| e.to_string())?;
-    normalize(&loaded).map_err(|e| e.to_string())
+    normalize(&loaded, Default::default()).map_err(|e| e.to_string())
 }
 
 #[test]

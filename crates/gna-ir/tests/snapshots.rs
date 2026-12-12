@@ -27,7 +27,7 @@ fn each_unsupported_document_fails_with_its_error() {
     assert!(!unsupported.is_empty());
     for (path, expected) in unsupported {
         let loaded = load_path(&corpus().join(&path)).unwrap_or_else(|e| panic!("{path}: {e}"));
-        match gna_ir::normalize(&loaded) {
+        match gna_ir::normalize(&loaded, Default::default()) {
             Ok(_) => panic!("{path} has an IR, but it is in expected-unsupported.txt"),
             Err(e) => assert!(e.to_string().contains(&expected), "{path}: {e}"),
         }
@@ -53,7 +53,8 @@ fn ir_of_each_corpus_document() {
             return;
         }
         let loaded = load_path(path).unwrap_or_else(|e| panic!("{relative}: {e}"));
-        let ir = gna_ir::normalize(&loaded).unwrap_or_else(|e| panic!("{relative}: {e}"));
+        let ir = gna_ir::normalize(&loaded, Default::default())
+            .unwrap_or_else(|e| panic!("{relative}: {e}"));
         insta::assert_json_snapshot!(ir);
     });
 }

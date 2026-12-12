@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 
 use crate::schema::SchemaBuilder;
 use crate::{
-    Action, Channel, IR_VERSION, Info, Ir, Message, NamedSchema, Operation, Parameter, Server,
+    Action, Channel, IR_VERSION, Info, Ir, Message, NamedSchema, Operation, Parameter, Server, Side,
 };
 
 /// Why a document has no IR. `pointer` is the JSON Pointer of the place.
@@ -39,8 +39,15 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+/// How to read the document.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Options {
+    /// Which application the document describes (GNA-A-0002).
+    pub document_describes: Side,
+}
+
 /// Build the IR of a loaded document.
-pub fn normalize(loaded: &Loaded) -> Result<Ir, Error> {
+pub fn normalize(loaded: &Loaded, options: Options) -> Result<Ir, Error> {
     let root = serde_json::to_value(&loaded.document)
         .map_err(|e| Error::new("", format!("cannot read the document: {e}")))?;
     let doc = Doc { root: &root };
@@ -51,15 +58,19 @@ pub fn normalize(loaded: &Loaded) -> Result<Ir, Error> {
     let operations = doc.operations(&channels)?;
     let schemas = doc.component_schemas()?;
 
-    Ok(Ir {
+    let mut ir = Ir {
         ir_version: IR_VERSION,
         source_version: loaded.source_version.to_string(),
+        document_describes: options.document_describes,
         info,
         servers,
         channels,
         operations,
         schemas,
-    })
+    };
+    crate::unions::tag_schema_unions(&mut ir)?;
+    crate::unions::channel_unions(&mut ir, &root)?;
+    Ok(ir)
 }
 
 pub(crate) struct Doc<'a> {
@@ -155,6 +166,8 @@ impl<'a> Doc<'a> {
                 address: string(channel, "address"),
                 parameters,
                 messages,
+                inbound: None,
+                outbound: None,
                 description: string(channel, "description"),
             });
         }
