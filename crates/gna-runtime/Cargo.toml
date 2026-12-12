@@ -1,0 +1,21 @@
+[package]
+name = "gna-runtime"
+description = "The runtime of the Rust SDKs that Gná generates: WebSocket connection, reconnect, heartbeat and auth"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+serde.workspace = true
+serde_json.workspace = true
+tokio = { version = "1", features = ["rt", "net", "macros", "time", "sync"] }
+tokio-tungstenite = { version = "0.30", features = ["connect"] }
+
+[dev-dependencies]
+gna-asyncapi.workspace = true
+gna-ir.workspace = true
+gna-mock = { path = "../gna-mock" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }

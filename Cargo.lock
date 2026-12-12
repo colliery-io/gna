@@ -458,6 +458,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "gna-runtime"
+version = "0.0.0"
+dependencies = [
+ "futures-util",
+ "gna-asyncapi",
+ "gna-ir",
+ "gna-mock",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite",
+]
+
+[[package]]
 name = "granit-parser"
 version = "2.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

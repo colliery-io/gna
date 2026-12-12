@@ -161,6 +161,8 @@ impl Mock {
         let task = {
             let (ir, state) = (ir.clone(), state.clone());
             tokio::spawn(async move {
+                // The connections end with this task: a dropped mock closes them.
+                let mut connections = tokio::task::JoinSet::new();
                 let mut n = 0;
                 while let Ok((stream, _)) = listener_socket.accept().await {
                     let conn_script = script
@@ -169,7 +171,8 @@ impl Mock {
                         .or(script.connections.last())
                         .cloned()
                         .unwrap_or_default();
-                    tokio::spawn(serve(stream, n, ir.clone(), conn_script, state.clone()));
+                    connections.spawn(serve(stream, n, ir.clone(), conn_script, state.clone()));
+                    while connections.try_join_next().is_some() {}
                     n += 1;
                 }
             })

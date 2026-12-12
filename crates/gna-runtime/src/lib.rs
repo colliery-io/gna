@@ -1,0 +1,641 @@
+//! The runtime of the Rust SDKs that Gná generates.
+//!
+//! A [`Client`] holds one WebSocket connection and keeps it up: it
+//! reconnects with exponential backoff and jitter, checks the connection
+//! with a heartbeat, and sends auth on each handshake. The generated code
+//! gives it the message types; the runtime knows none of them.
+//!
+//! Behaviour shared with the Python and TypeScript runtimes (GNA-A-0003):
+//! - while the client reconnects, sends wait in a buffer (100 messages by
+//!   default) and go out in order after it reconnects; a full buffer fails
+//!   the send with [`Error::BufferFull`];
+//! - the client stops reconnecting when it is closed, when the server
+//!   refuses a handshake with an HTTP 4xx status, or after the attempt limit;
+//! - the first connect does not retry: a bad URL or bad auth fails at once.
+
+use std::collections::VecDeque;
+use std::fmt;
+use std::marker::PhantomData;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll};
+use std::time::Duration;
+
+use futures_util::{SinkExt, Stream, StreamExt};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use tokio::sync::{Notify, mpsc, oneshot, watch};
+use tokio::time::Instant;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::http::{HeaderName, HeaderValue};
+use tokio_tungstenite::tungstenite::{self, Message};
+
+/// How to connect.
+#[derive(Debug, Clone)]
+pub struct Config {
+    pub url: String,
+    /// Headers of each handshake, for example `Authorization`.
+    pub headers: Vec<(String, String)>,
+    /// Query parameters added to the URL of each handshake.
+    pub query: Vec<(String, String)>,
+    pub backoff: Backoff,
+    /// `None` turns the heartbeat off.
+    pub heartbeat: Option<Heartbeat>,
+    /// The most messages that wait while the client reconnects.
+    pub send_buffer: usize,
+    /// Stop after this many failed reconnect attempts in a row.
+    pub max_attempts: Option<u32>,
+}
+
+impl Config {
+    pub fn new(url: impl Into<String>) -> Self {
+        Self {
+            url: url.into(),
+            headers: Vec::new(),
+            query: Vec::new(),
+            backoff: Backoff::default(),
+            heartbeat: Some(Heartbeat::default()),
+            send_buffer: 100,
+            max_attempts: None,
+        }
+    }
+
+    pub fn header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        self.headers.push((name.into(), value.into()));
+        self
+    }
+
+    /// `Authorization: Bearer <token>` on each handshake.
+    pub fn bearer(self, token: impl AsRef<str>) -> Self {
+        let value = format!("Bearer {}", token.as_ref());
+        self.header("Authorization", value)
+    }
+
+    pub fn query(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        self.query.push((name.into(), value.into()));
+        self
+    }
+
+    pub fn backoff(mut self, backoff: Backoff) -> Self {
+        self.backoff = backoff;
+        self
+    }
+
+    pub fn heartbeat(mut self, heartbeat: Option<Heartbeat>) -> Self {
+        self.heartbeat = heartbeat;
+        self
+    }
+
+    pub fn send_buffer(mut self, messages: usize) -> Self {
+        self.send_buffer = messages;
+        self
+    }
+
+    pub fn max_attempts(mut self, attempts: u32) -> Self {
+        self.max_attempts = Some(attempts);
+        self
+    }
+}
+
+/// The wait before a reconnect attempt: `initial * factor^(attempt - 1)`, at
+/// most `max`, times a random value from 0.5 to 1.
+#[derive(Debug, Clone, Copy)]
+pub struct Backoff {
+    pub initial: Duration,
+    pub max: Duration,
+    pub factor: f64,
+}
+
+impl Default for Backoff {
+    fn default() -> Self {
+        Self {
+            initial: Duration::from_millis(250),
+            max: Duration::from_secs(30),
+            factor: 2.0,
+        }
+    }
+}
+
+impl Backoff {
+    /// The wait before attempt `attempt` (1 is the first reconnect), with
+    /// `random` in 0..1.
+    pub fn delay(&self, attempt: u32, random: f64) -> Duration {
+        let exp = self.factor.powi(attempt.saturating_sub(1).min(64) as i32);
+        let base = self.initial.as_secs_f64() * exp;
+        let capped = base.min(self.max.as_secs_f64());
+        Duration::from_secs_f64(capped * (0.5 + 0.5 * random.clamp(0.0, 1.0)))
+    }
+}
+
+/// The client sends a ping each `interval`. When nothing comes from the
+/// server for `interval + timeout`, the connection is dead.
+#[derive(Debug, Clone, Copy)]
+pub struct Heartbeat {
+    pub interval: Duration,
+    pub timeout: Duration,
+}
+
+impl Default for Heartbeat {
+    fn default() -> Self {
+        Self {
+            interval: Duration::from_secs(15),
+            timeout: Duration::from_secs(10),
+        }
+    }
+}
+
+/// The state of the connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum State {
+    Connecting,
+    Open,
+    /// Waiting before reconnect attempt `attempt`.
+    Reconnecting {
+        attempt: u32,
+    },
+    Closed,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Error {
+    /// The connection could not open.
+    Connect(String),
+    /// The server refused the handshake with this HTTP status.
+    Refused { status: u16 },
+    /// The send buffer is full while the client reconnects.
+    BufferFull,
+    /// The client is closed.
+    Closed,
+    /// A message from the server did not decode.
+    Decode(String),
+    /// A message did not encode.
+    Encode(String),
+    /// The client stopped after this many failed attempts.
+    GaveUp { attempts: u32 },
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Connect(e) => write!(f, "cannot connect: {e}"),
+            Self::Refused { status } => {
+                write!(f, "the server refused the handshake: HTTP {status}")
+            }
+            Self::BufferFull => f.write_str("the send buffer is full while the client reconnects"),
+            Self::Closed => f.write_str("the client is closed"),
+            Self::Decode(e) => write!(f, "a message did not decode: {e}"),
+            Self::Encode(e) => write!(f, "a message did not encode: {e}"),
+            Self::GaveUp { attempts } => {
+                write!(f, "the client stopped after {attempts} failed attempts")
+            }
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+struct Shared {
+    queue: Mutex<VecDeque<String>>,
+    limit: usize,
+    connected: AtomicBool,
+    closed: AtomicBool,
+    wake: Notify,
+    shutdown: Notify,
+}
+
+impl Shared {
+    fn close(&self) {
+        self.closed.store(true, Ordering::SeqCst);
+        self.shutdown.notify_one();
+    }
+}
+
+/// A connection that sends `Out` and receives `In`.
+pub struct Client<In, Out> {
+    sender: Sender<Out>,
+    receiver: Receiver<In>,
+}
+
+impl<In, Out> Client<In, Out>
+where
+    In: DeserializeOwned + Send + 'static,
+    Out: Serialize,
+{
+    /// Open the connection. Fails when the first connection fails.
+    pub async fn connect(config: Config) -> Result<Self, Error> {
+        let shared = Arc::new(Shared {
+            queue: Mutex::new(VecDeque::new()),
+            limit: config.send_buffer,
+            connected: AtomicBool::new(false),
+            closed: AtomicBool::new(false),
+            wake: Notify::new(),
+            shutdown: Notify::new(),
+        });
+        let (inbound_tx, inbound_rx) = mpsc::channel(256);
+        let (state_tx, state_rx) = watch::channel(State::Connecting);
+        let (first_tx, first_rx) = oneshot::channel();
+        tokio::spawn(run::<In>(
+            config,
+            shared.clone(),
+            inbound_tx,
+            state_tx,
+            first_tx,
+        ));
+        first_rx.await.map_err(|_| Error::Closed)??;
+        Ok(Self {
+            sender: Sender {
+                shared: shared.clone(),
+                state: state_rx.clone(),
+                _out: PhantomData,
+            },
+            receiver: Receiver {
+                rx: inbound_rx,
+                shared,
+                state: state_rx,
+            },
+        })
+    }
+
+    /// Send a message. See [`Sender::send`].
+    pub fn send(&self, message: &Out) -> Result<(), Error> {
+        self.sender.send(message)
+    }
+
+    /// The next message, or `None` when the client stopped.
+    pub async fn recv(&mut self) -> Option<Result<In, Error>> {
+        self.receiver.recv().await
+    }
+
+    pub fn state(&self) -> watch::Receiver<State> {
+        self.receiver.state.clone()
+    }
+
+    /// Split into a sending half and a receiving half. Dropping the
+    /// receiving half closes the connection.
+    pub fn split(self) -> (Sender<Out>, Receiver<In>) {
+        (self.sender, self.receiver)
+    }
+
+    /// Close the connection. It does not reconnect.
+    pub fn close(&self) {
+        self.sender.shared.close();
+    }
+}
+
+/// The sending half. It can be cloned.
+pub struct Sender<Out> {
+    shared: Arc<Shared>,
+    state: watch::Receiver<State>,
+    _out: PhantomData<fn(Out)>,
+}
+
+impl<Out> Clone for Sender<Out> {
+    fn clone(&self) -> Self {
+        Self {
+            shared: self.shared.clone(),
+            state: self.state.clone(),
+            _out: PhantomData,
+        }
+    }
+}
+
+impl<Out: Serialize> Sender<Out> {
+    /// Queue a message. It goes out at once when the client is connected,
+    /// or after it reconnects (GNA-A-0003).
+    pub fn send(&self, message: &Out) -> Result<(), Error> {
+        let text = serde_json::to_string(message).map_err(|e| Error::Encode(e.to_string()))?;
+        self.send_text(text)
+    }
+
+    fn send_text(&self, text: String) -> Result<(), Error> {
+        if self.shared.closed.load(Ordering::SeqCst) {
+            return Err(Error::Closed);
+        }
+        let mut queue = self.shared.queue.lock().unwrap();
+        if !self.shared.connected.load(Ordering::SeqCst) && queue.len() >= self.shared.limit {
+            return Err(Error::BufferFull);
+        }
+        queue.push_back(text);
+        drop(queue);
+        self.shared.wake.notify_one();
+        Ok(())
+    }
+
+    pub fn state(&self) -> watch::Receiver<State> {
+        self.state.clone()
+    }
+
+    pub fn close(&self) {
+        self.shared.close();
+    }
+}
+
+impl<Out: Serialize> futures_util::Sink<Out> for Sender<Out> {
+    type Error = Error;
+
+    fn poll_ready(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Result<(), Error>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn start_send(self: Pin<&mut Self>, item: Out) -> Result<(), Error> {
+        Sender::send(&self, &item)
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Result<(), Error>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn poll_close(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Result<(), Error>> {
+        self.shared.close();
+        Poll::Ready(Ok(()))
+    }
+}
+
+/// The receiving half: a [`Stream`] of messages.
+pub struct Receiver<In> {
+    rx: mpsc::Receiver<Result<In, Error>>,
+    shared: Arc<Shared>,
+    state: watch::Receiver<State>,
+}
+
+impl<In> Receiver<In> {
+    /// The next message, or `None` when the client stopped.
+    pub async fn recv(&mut self) -> Option<Result<In, Error>> {
+        self.rx.recv().await
+    }
+
+    pub fn state(&self) -> watch::Receiver<State> {
+        self.state.clone()
+    }
+}
+
+impl<In> Stream for Receiver<In> {
+    type Item = Result<In, Error>;
+
+    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        self.rx.poll_recv(cx)
+    }
+}
+
+impl<In> Drop for Receiver<In> {
+    fn drop(&mut self) {
+        self.shared.close();
+    }
+}
+
+type Ws =
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+async fn open(config: &Config) -> Result<Ws, Error> {
+    let mut url = config.url.clone();
+    for (i, (k, v)) in config.query.iter().enumerate() {
+        let sep = if i == 0 && !url.contains('?') {
+            '?'
+        } else {
+            '&'
+        };
+        url.push(sep);
+        url.push_str(&encode(k));
+        url.push('=');
+        url.push_str(&encode(v));
+    }
+    let mut request = url
+        .into_client_request()
+        .map_err(|e| Error::Connect(e.to_string()))?;
+    for (k, v) in &config.headers {
+        let name =
+            HeaderName::from_bytes(k.as_bytes()).map_err(|e| Error::Connect(e.to_string()))?;
+        let value = HeaderValue::from_str(v).map_err(|e| Error::Connect(e.to_string()))?;
+        request.headers_mut().append(name, value);
+    }
+    match tokio_tungstenite::connect_async(request).await {
+        Ok((ws, _)) => Ok(ws),
+        Err(tungstenite::Error::Http(response)) if response.status().is_client_error() => {
+            Err(Error::Refused {
+                status: response.status().as_u16(),
+            })
+        }
+        Err(e) => Err(Error::Connect(e.to_string())),
+    }
+}
+
+/// Percent-encode a query component.
+fn encode(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+async fn run<In: DeserializeOwned + Send + 'static>(
+    config: Config,
+    shared: Arc<Shared>,
+    inbound: mpsc::Sender<Result<In, Error>>,
+    state: watch::Sender<State>,
+    first: oneshot::Sender<Result<(), Error>>,
+) {
+    let mut first = Some(first);
+    let mut random = Random::new();
+    let mut attempt: u32 = 0;
+    loop {
+        let ws = match open(&config).await {
+            Ok(ws) => ws,
+            Err(e) => {
+                if let Some(first) = first.take() {
+                    let _ = state.send(State::Closed);
+                    let _ = first.send(Err(e));
+                    return;
+                }
+                if let Error::Refused { .. } = e {
+                    finish(&shared, &state, &inbound, e).await;
+                    return;
+                }
+                attempt += 1;
+                if !wait(&config, &shared, &state, &inbound, attempt, &mut random).await {
+                    return;
+                }
+                continue;
+            }
+        };
+        attempt = 0;
+        shared.connected.store(true, Ordering::SeqCst);
+        let _ = state.send(State::Open);
+        if let Some(first) = first.take() {
+            let _ = first.send(Ok(()));
+        }
+        session(ws, &config, &shared, &inbound).await;
+        shared.connected.store(false, Ordering::SeqCst);
+        if shared.closed.load(Ordering::SeqCst) {
+            let _ = state.send(State::Closed);
+            return;
+        }
+        attempt += 1;
+        if !wait(&config, &shared, &state, &inbound, attempt, &mut random).await {
+            return;
+        }
+    }
+}
+
+/// Wait before reconnect attempt `attempt`. False when the client stops.
+async fn wait<In>(
+    config: &Config,
+    shared: &Shared,
+    state: &watch::Sender<State>,
+    inbound: &mpsc::Sender<Result<In, Error>>,
+    attempt: u32,
+    random: &mut Random,
+) -> bool {
+    if let Some(max) = config.max_attempts
+        && attempt > max
+    {
+        finish(shared, state, inbound, Error::GaveUp { attempts: max }).await;
+        return false;
+    }
+    let _ = state.send(State::Reconnecting { attempt });
+    let delay = config.backoff.delay(attempt, random.next());
+    tokio::select! {
+        () = tokio::time::sleep(delay) => {}
+        () = shared.shutdown.notified() => {}
+    }
+    if shared.closed.load(Ordering::SeqCst) {
+        let _ = state.send(State::Closed);
+        return false;
+    }
+    let _ = state.send(State::Connecting);
+    true
+}
+
+async fn finish<In>(
+    shared: &Shared,
+    state: &watch::Sender<State>,
+    inbound: &mpsc::Sender<Result<In, Error>>,
+    error: Error,
+) {
+    shared.closed.store(true, Ordering::SeqCst);
+    let _ = state.send(State::Closed);
+    let _ = inbound.send(Err(error)).await;
+}
+
+/// One open connection, until it ends.
+async fn session<In: DeserializeOwned>(
+    ws: Ws,
+    config: &Config,
+    shared: &Shared,
+    inbound: &mpsc::Sender<Result<In, Error>>,
+) {
+    let (mut sink, mut stream) = ws.split();
+    let mut last_seen = Instant::now();
+    let mut ticker = config.heartbeat.map(|h| tokio::time::interval(h.interval));
+    if let Some(t) = &mut ticker {
+        t.reset();
+    }
+    loop {
+        // Send what waits, in order.
+        loop {
+            let next = shared.queue.lock().unwrap().pop_front();
+            let Some(text) = next else { break };
+            if sink.send(Message::text(text.clone())).await.is_err() {
+                shared.queue.lock().unwrap().push_front(text);
+                return;
+            }
+        }
+        let tick = async {
+            match &mut ticker {
+                Some(t) => {
+                    t.tick().await;
+                }
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            () = shared.wake.notified() => {}
+            () = shared.shutdown.notified() => {
+                let _ = sink.send(Message::Close(None)).await;
+                return;
+            }
+            () = tick => {
+                let heartbeat = config.heartbeat.expect("a ticker means a heartbeat");
+                if last_seen.elapsed() > heartbeat.interval + heartbeat.timeout {
+                    return;
+                }
+                if sink.send(Message::Ping(Vec::new().into())).await.is_err() {
+                    return;
+                }
+            }
+            next = stream.next() => {
+                last_seen = Instant::now();
+                match next {
+                    Some(Ok(Message::Text(text))) => {
+                        let item = serde_json::from_str::<In>(&text).map_err(|e| Error::Decode(e.to_string()));
+                        let _ = inbound.send(item).await;
+                    }
+                    Some(Ok(Message::Binary(bytes))) => {
+                        let item = serde_json::from_slice::<In>(&bytes).map_err(|e| Error::Decode(e.to_string()));
+                        let _ = inbound.send(item).await;
+                    }
+                    Some(Ok(Message::Close(_))) | None | Some(Err(_)) => return,
+                    Some(Ok(_)) => {}
+                }
+            }
+        }
+    }
+}
+
+/// A small random number source for jitter (xorshift).
+struct Random(u64);
+
+impl Random {
+    fn new() -> Self {
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(0x9E37_79B9_7F4A_7C15);
+        Self(seed | 1)
+    }
+
+    /// A value in 0..1.
+    fn next(&mut self) -> f64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 11) as f64 / (1u64 << 53) as f64
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backoff_grows_to_its_cap_with_jitter() {
+        let b = Backoff {
+            initial: Duration::from_millis(100),
+            max: Duration::from_millis(1000),
+            factor: 2.0,
+        };
+        assert_eq!(b.delay(1, 1.0), Duration::from_millis(100));
+        assert_eq!(b.delay(3, 1.0), Duration::from_millis(400));
+        assert_eq!(b.delay(10, 1.0), Duration::from_millis(1000));
+        assert_eq!(b.delay(3, 0.0), Duration::from_millis(200));
+    }
+
+    #[test]
+    fn random_values_are_in_range() {
+        let mut r = Random::new();
+        for _ in 0..1000 {
+            let v = r.next();
+            assert!((0.0..1.0).contains(&v));
+        }
+    }
+
+    #[test]
+    fn query_values_are_encoded() {
+        assert_eq!(encode("a b&c"), "a%20b%26c");
+    }
+}

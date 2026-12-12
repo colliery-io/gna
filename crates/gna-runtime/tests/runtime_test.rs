@@ -1,0 +1,315 @@
+//! The Rust runtime against the mock server (GNA-T-0011).
+
+use std::path::Path;
+use std::time::Duration;
+
+use futures_util::{SinkExt, StreamExt};
+use gna_mock::{ConnectionScript, Event, Mock, Script, Step};
+use gna_runtime::{Backoff, Client, Config, Error, Heartbeat, State};
+use serde_json::{Value, json};
+
+const WAIT: Duration = Duration::from_secs(5);
+
+fn chat_ir() -> gna_ir::Ir {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/asyncapi-rust/chat_api.json");
+    gna_ir::normalize(
+        &gna_asyncapi::load::load_path(&path).unwrap(),
+        Default::default(),
+    )
+    .unwrap()
+}
+
+fn fast() -> Backoff {
+    Backoff {
+        initial: Duration::from_millis(20),
+        max: Duration::from_millis(100),
+        factor: 2.0,
+    }
+}
+
+fn join(name: &str) -> Value {
+    json!({ "type": "user.join", "username": name, "room": "lobby" })
+}
+
+fn connections(mock: &Mock) -> usize {
+    mock.events()
+        .iter()
+        .filter(|e| matches!(e, Event::Connected { .. }))
+        .count()
+}
+
+async fn next(client: &mut Client<Value, Value>) -> Value {
+    tokio::time::timeout(WAIT, client.recv())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn it_connects_sends_and_receives() {
+    let script = Script {
+        connections: vec![ConnectionScript {
+            on_connect: vec![Step::Send(join("sam"))],
+            ..Default::default()
+        }],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let mut client: Client<Value, Value> =
+        Client::connect(Config::new(mock.channel_url("chat").unwrap()))
+            .await
+            .unwrap();
+    assert_eq!(next(&mut client).await["username"], "sam");
+    client.send(&join("robin")).unwrap();
+    assert!(
+        mock.wait_for(WAIT, |e| e.iter().any(
+            |e| matches!(e, Event::Received { message, .. } if *message == join("robin"))
+        ))
+        .await
+    );
+}
+
+#[tokio::test]
+async fn it_reconnects_after_a_drop() {
+    let script = Script {
+        connections: vec![
+            ConnectionScript {
+                on_connect: vec![Step::SleepMs(50), Step::Drop],
+                ..Default::default()
+            },
+            ConnectionScript {
+                on_connect: vec![Step::Send(join("again"))],
+                ..Default::default()
+            },
+        ],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let config = Config::new(mock.channel_url("chat").unwrap()).backoff(fast());
+    let mut client: Client<Value, Value> = Client::connect(config).await.unwrap();
+    assert_eq!(next(&mut client).await["username"], "again");
+    assert_eq!(connections(&mock), 2);
+}
+
+#[tokio::test]
+async fn the_heartbeat_finds_a_dead_connection() {
+    let script = Script {
+        connections: vec![
+            ConnectionScript {
+                stall_after_ms: Some(0),
+                ..Default::default()
+            },
+            ConnectionScript {
+                on_connect: vec![Step::Send(join("alive"))],
+                ..Default::default()
+            },
+        ],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let config = Config::new(mock.channel_url("chat").unwrap())
+        .backoff(fast())
+        .heartbeat(Some(Heartbeat {
+            interval: Duration::from_millis(100),
+            timeout: Duration::from_millis(100),
+        }));
+    let mut client: Client<Value, Value> = Client::connect(config).await.unwrap();
+    assert_eq!(next(&mut client).await["username"], "alive");
+}
+
+#[tokio::test]
+async fn auth_goes_on_the_handshake() {
+    let mock = Mock::start(chat_ir(), Script::default()).await.unwrap();
+    let config = Config::new(mock.channel_url("chat").unwrap())
+        .bearer("t0ken")
+        .query("key", "a b");
+    let _client: Client<Value, Value> = Client::connect(config).await.unwrap();
+    assert!(mock.wait_for(WAIT, |e| !e.is_empty()).await);
+    let Event::Connected { headers, query, .. } = &mock.events()[0] else {
+        panic!()
+    };
+    assert_eq!(
+        headers.get("authorization").map(String::as_str),
+        Some("Bearer t0ken")
+    );
+    assert_eq!(query.as_deref(), Some("key=a%20b"));
+}
+
+#[tokio::test]
+async fn a_refused_first_handshake_fails_connect() {
+    let script = Script {
+        connections: vec![ConnectionScript {
+            refuse_handshake: Some(401),
+            ..Default::default()
+        }],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let err = Client::<Value, Value>::connect(Config::new(mock.channel_url("chat").unwrap()))
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(err, Error::Refused { status: 401 });
+}
+
+#[tokio::test]
+async fn a_refused_reconnect_stops_the_client() {
+    let script = Script {
+        connections: vec![
+            ConnectionScript {
+                on_connect: vec![Step::Drop],
+                ..Default::default()
+            },
+            ConnectionScript {
+                refuse_handshake: Some(403),
+                ..Default::default()
+            },
+        ],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let config = Config::new(mock.channel_url("chat").unwrap()).backoff(fast());
+    let mut client: Client<Value, Value> = Client::connect(config).await.unwrap();
+    let end = tokio::time::timeout(WAIT, client.recv()).await.unwrap();
+    assert_eq!(end, Some(Err(Error::Refused { status: 403 })));
+    assert_eq!(
+        tokio::time::timeout(WAIT, client.recv()).await.unwrap(),
+        None
+    );
+    assert_eq!(*client.state().borrow(), State::Closed);
+}
+
+#[tokio::test]
+async fn sends_wait_while_reconnecting_and_go_out_in_order() {
+    let script = Script {
+        connections: vec![
+            ConnectionScript {
+                on_connect: vec![Step::Drop],
+                ..Default::default()
+            },
+            ConnectionScript {
+                on_connect: vec![Step::SleepMs(0)],
+                ..Default::default()
+            },
+        ],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let config = Config::new(mock.channel_url("chat").unwrap()).backoff(Backoff {
+        initial: Duration::from_millis(300),
+        max: Duration::from_millis(300),
+        factor: 1.0,
+    });
+    let client: Client<Value, Value> = Client::connect(config).await.unwrap();
+    let mut state = client.state();
+    tokio::time::timeout(
+        WAIT,
+        state.wait_for(|s| matches!(s, State::Reconnecting { .. })),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    client.send(&join("one")).unwrap();
+    client.send(&join("two")).unwrap();
+    assert!(
+        mock.wait_for(WAIT, |e| e
+            .iter()
+            .filter(|e| matches!(e, Event::Received { .. }))
+            .count()
+            == 2)
+            .await
+    );
+    let names: Vec<Value> = mock
+        .events()
+        .iter()
+        .filter_map(|e| match e {
+            Event::Received { message, .. } => Some(message["username"].clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(names, [json!("one"), json!("two")]);
+}
+
+#[tokio::test]
+async fn a_full_buffer_fails_the_send() {
+    let script = Script {
+        connections: vec![ConnectionScript {
+            on_connect: vec![Step::Drop],
+            ..Default::default()
+        }],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let config = Config::new(mock.channel_url("chat").unwrap())
+        .send_buffer(1)
+        .backoff(Backoff {
+            initial: Duration::from_secs(10),
+            max: Duration::from_secs(10),
+            factor: 1.0,
+        });
+    let client: Client<Value, Value> = Client::connect(config).await.unwrap();
+    let mut state = client.state();
+    tokio::time::timeout(
+        WAIT,
+        state.wait_for(|s| matches!(s, State::Reconnecting { .. })),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(client.send(&join("one")), Ok(()));
+    assert_eq!(client.send(&join("two")), Err(Error::BufferFull));
+}
+
+#[tokio::test]
+async fn it_gives_up_after_the_attempt_limit() {
+    let mock = Mock::start(chat_ir(), Script::default()).await.unwrap();
+    let url = mock.channel_url("chat").unwrap();
+    let config = Config::new(url).backoff(fast()).max_attempts(2);
+    let mut client: Client<Value, Value> = Client::connect(config).await.unwrap();
+    drop(mock); // Nothing listens any more: every reconnect fails.
+    let end = tokio::time::timeout(WAIT, client.recv()).await.unwrap();
+    assert_eq!(end, Some(Err(Error::GaveUp { attempts: 2 })));
+}
+
+#[tokio::test]
+async fn split_halves_are_a_sink_and_a_stream() {
+    let script = Script {
+        connections: vec![ConnectionScript {
+            replies: vec![gna_mock::Reply {
+                tag: None,
+                steps: vec![Step::Echo],
+            }],
+            ..Default::default()
+        }],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let client: Client<Value, Value> =
+        Client::connect(Config::new(mock.channel_url("chat").unwrap()))
+            .await
+            .unwrap();
+    let (mut sink, mut stream) = client.split();
+    SinkExt::send(&mut sink, join("echo")).await.unwrap();
+    let back = tokio::time::timeout(WAIT, stream.next())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert_eq!(back, join("echo"));
+}
+
+#[tokio::test]
+async fn close_stops_the_client() {
+    let mock = Mock::start(chat_ir(), Script::default()).await.unwrap();
+    let mut client: Client<Value, Value> =
+        Client::connect(Config::new(mock.channel_url("chat").unwrap()))
+            .await
+            .unwrap();
+    client.close();
+    assert_eq!(
+        tokio::time::timeout(WAIT, client.recv()).await.unwrap(),
+        None
+    );
+    assert_eq!(client.send(&join("late")), Err(Error::Closed));
+    assert!(
+        mock.wait_for(WAIT, |e| e
+            .iter()
+            .any(|e| matches!(e, Event::Disconnected { .. })))
+            .await
+    );
+    assert_eq!(connections(&mock), 1);
+}
