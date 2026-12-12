@@ -78,6 +78,12 @@ class ClosedByServerError(GnaError):
         self.reason = reason
 
 
+class AuthStopError(GnaError):
+    """Raise it in an auth hook to stop the client, for example when the key
+    is revoked. `connect` or `recv` raises it. Any other exception from the
+    hook fails only the attempt."""
+
+
 class GaveUpError(GnaError):
     """The client stopped after the attempt limit."""
 
@@ -144,7 +150,7 @@ class Auth:
 AuthHook = Callable[[], Union[Auth, Awaitable[Auth]]]
 """A hook that runs before each handshake, the first and each reconnect, such
 as one that mints a single-use ticket. It can be async; an exception fails
-the attempt."""
+the attempt, and `AuthStopError` stops the client."""
 
 OnOpen = Callable[[Handshake], Union[list[Any], Awaitable[list[Any]]]]
 """A hook that runs after each handshake and gives the messages to send
@@ -355,6 +361,8 @@ class Client:
             try:
                 got = self._config.auth()
                 auth = await got if inspect.isawaitable(got) else got
+            except AuthStopError:
+                raise
             except Exception as e:
                 raise ConnectError(f"the auth hook failed: {e}") from e
         protocols = [*self._config.protocols, *auth.protocols]
@@ -384,10 +392,12 @@ class Client:
         while True:
             try:
                 ws = await self._open()
-            except (RefusedError, ConnectError) as e:
+            except (RefusedError, ConnectError, AuthStopError) as e:
                 refused = isinstance(e, RefusedError)
                 refusals = refusals + 1 if refused else 0
-                stop = refused and refusals >= max(self._config.max_refusals, 1)
+                stop = (refused and refusals >= max(self._config.max_refusals, 1)) or isinstance(
+                    e, AuthStopError
+                )
                 if stop or (not first.done() and not self._config.retry_first_connect):
                     self._finish(e)
                     return

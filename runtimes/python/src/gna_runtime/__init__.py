@@ -3,6 +3,7 @@
 from gna_runtime._client import (
     Auth,
     AuthHook,
+    AuthStopError,
     Backoff,
     BufferFullError,
     Client,
@@ -26,6 +27,7 @@ from gna_runtime._client import (
 __all__ = [
     "Auth",
     "AuthHook",
+    "AuthStopError",
     "Backoff",
     "BufferFullError",
     "Client",

@@ -11,6 +11,7 @@ from mock import Mock, connections
 from gna_runtime import (
     ClosedByServerError,
     Auth,
+    AuthStopError,
     ConnectError,
     Handshake,
     Backoff,
@@ -263,6 +264,62 @@ def test_a_failed_auth_hook_fails_the_first_connect() -> None:
         async def main() -> None:
             with pytest.raises(ConnectError, match="no ticket"):
                 await Client.connect(Config(mock.channel_url(), auth=broken))
+
+        asyncio.run(main())
+
+
+def test_an_auth_hook_can_stop_the_client() -> None:
+    with Mock({"connections": [{"on_connect": ["drop"]}]}) as mock:
+
+        async def main() -> None:
+            calls = 0
+
+            def hook() -> Auth:
+                nonlocal calls
+                calls += 1
+                if calls > 1:
+                    raise AuthStopError("the key is revoked")
+                return Auth()
+
+            client = await Client.connect(Config(mock.channel_url(), backoff=FAST, auth=hook))
+            with pytest.raises(AuthStopError, match="the key is revoked"):
+                await asyncio.wait_for(client.recv(), WAIT)
+            assert calls == 2
+
+        asyncio.run(main())
+
+
+def test_an_auth_stop_fails_connect_even_with_retries() -> None:
+    with Mock() as mock:
+
+        def hook() -> Auth:
+            raise AuthStopError("the key is revoked")
+
+        async def main() -> None:
+            config = Config(mock.channel_url(), backoff=FAST, auth=hook, retry_first_connect=True)
+            with pytest.raises(AuthStopError):
+                await asyncio.wait_for(Client.connect(config), WAIT)
+
+        asyncio.run(main())
+
+
+def test_another_auth_error_is_retried() -> None:
+    script = {"connections": [{"on_connect": ["drop"]}, {"on_connect": [{"send": join("in")}]}]}
+    with Mock(script) as mock:
+
+        async def main() -> None:
+            calls = 0
+
+            def hook() -> Auth:
+                nonlocal calls
+                calls += 1
+                if calls == 2:
+                    raise RuntimeError("the ticket service is busy")
+                return Auth()
+
+            async with await Client.connect(Config(mock.channel_url(), backoff=FAST, auth=hook)) as client:
+                got = await asyncio.wait_for(client.recv(), WAIT)
+                assert got["username"] == "in"
 
         asyncio.run(main())
 

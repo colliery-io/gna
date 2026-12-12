@@ -64,7 +64,8 @@ export interface Config {
   onOpen?: (handshake: Handshake) => unknown[] | Promise<unknown[]>;
   /**
    * A hook that runs before each handshake, the first and each reconnect,
-   * such as one that mints a single-use ticket. A throw fails the attempt.
+   * such as one that mints a single-use ticket. A throw fails the attempt;
+   * a throw of `AuthStopError` stops the client.
    */
   auth?: () => Auth | Promise<Auth>;
   /** Close codes from the server that stop the client (no reconnect). */
@@ -152,6 +153,11 @@ export class ClosedByServerError extends GnaError {
     super(`the server closed the connection with code ${code}: ${reason}`);
   }
 }
+/**
+ * Throw it in an auth hook to stop the client, for example when the key is
+ * revoked. `connect` or `recv` gets it. Any other throw fails only the attempt.
+ */
+export class AuthStopError extends GnaError {}
 export class GaveUpError extends GnaError {
   constructor(readonly attempts: number) {
     super(`the client stopped after ${attempts} failed attempts`);
@@ -346,6 +352,10 @@ export class Client {
     try {
       auth = (await this.config.auth?.()) ?? {};
     } catch (e) {
+      if (e instanceof AuthStopError) {
+        this.fail(e);
+        return;
+      }
       if (first && !this.config.retryFirstConnect) {
         throw new ConnectError(`the auth hook failed: ${e}`);
       }

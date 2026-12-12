@@ -482,8 +482,8 @@ async fn the_auth_hook_gives_a_fresh_ticket_for_each_handshake() {
 #[tokio::test]
 async fn a_failed_auth_hook_fails_the_first_connect() {
     let mock = Mock::start(chat_ir(), Script::default()).await.unwrap();
-    let config = Config::new(mock.channel_url("chat").unwrap())
-        .auth(|| async { Err("no ticket".to_owned()) });
+    let config =
+        Config::new(mock.channel_url("chat").unwrap()).auth(|| async { Err("no ticket".into()) });
     let err = Client::<Value, Value>::connect(config).await.err().unwrap();
     assert_eq!(
         err,
@@ -842,4 +842,84 @@ async fn a_full_receiver_reconnects_when_asked_and_drops_nothing() {
         assert_eq!(next(&mut client).await["username"], format!("m{i}"));
     }
     assert_eq!(client.dropped().inbound, 0);
+}
+
+#[tokio::test]
+async fn an_auth_hook_can_stop_the_client() {
+    let script = Script {
+        connections: vec![ConnectionScript {
+            on_connect: vec![Step::Drop],
+            ..Default::default()
+        }],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let calls = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let config = Config::new(mock.channel_url("chat").unwrap())
+        .backoff(fast())
+        .auth({
+            let calls = calls.clone();
+            move || {
+                let n = calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                async move {
+                    if n == 0 {
+                        Ok(gna_runtime::Auth::default())
+                    } else {
+                        Err(gna_runtime::AuthError::stop("the key is revoked"))
+                    }
+                }
+            }
+        });
+    let mut client: Client<Value, Value> = Client::connect(config).await.unwrap();
+    let end = tokio::time::timeout(WAIT, client.recv()).await.unwrap();
+    assert_eq!(
+        end,
+        Some(Err(Error::AuthStopped("the key is revoked".into())))
+    );
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn a_retry_auth_error_is_retried() {
+    let script = Script {
+        connections: vec![
+            ConnectionScript {
+                on_connect: vec![Step::Drop],
+                ..Default::default()
+            },
+            ConnectionScript {
+                on_connect: vec![Step::Send(join("in"))],
+                ..Default::default()
+            },
+        ],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let calls = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let config = Config::new(mock.channel_url("chat").unwrap())
+        .backoff(fast())
+        .auth({
+            let calls = calls.clone();
+            move || {
+                let n = calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                async move {
+                    if n == 1 {
+                        Err("the ticket service is busy".into())
+                    } else {
+                        Ok(gna_runtime::Auth::default())
+                    }
+                }
+            }
+        });
+    let mut client: Client<Value, Value> = Client::connect(config).await.unwrap();
+    assert_eq!(next(&mut client).await["username"], "in");
+}
+
+#[tokio::test]
+async fn a_stop_auth_error_fails_connect_even_with_retries() {
+    let mock = Mock::start(chat_ir(), Script::default()).await.unwrap();
+    let config = Config::new(mock.channel_url("chat").unwrap())
+        .backoff(fast())
+        .retry_first_connect(true)
+        .auth(|| async { Err(gna_runtime::AuthError::stop("the key is revoked")) });
+    let err = Client::<Value, Value>::connect(config).await.err().unwrap();
+    assert_eq!(err, Error::AuthStopped("the key is revoked".into()));
 }

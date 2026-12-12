@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import {
-  BufferFullError, Client, ClosedByServerError, ClosedError, ConnectError, GaveUpError, backoffDelay, basic, bearer, type Backoff, type State,
+  AuthStopError, BufferFullError, Client, ClosedByServerError, ClosedError, ConnectError, GaveUpError, backoffDelay, basic, bearer, type Backoff, type State,
 } from "../src/index.js";
 import { Mock, connections, received } from "./mock.js";
 
@@ -215,6 +215,58 @@ test("a failed auth hook fails the first connect", async () => {
       Client.connect({ url: mock.channelUrl(), auth: () => { throw new Error("no ticket"); } }),
       (e: unknown) => e instanceof ConnectError && String(e).includes("no ticket"),
     );
+  } finally {
+    mock.stop();
+  }
+});
+
+test("an auth hook can stop the client", async () => {
+  const mock = await Mock.start({ connections: [{ on_connect: ["drop"] }] });
+  try {
+    let calls = 0;
+    const client = await open({
+      url: mock.channelUrl(), backoff: FAST,
+      auth: () => {
+        calls += 1;
+        if (calls > 1) throw new AuthStopError("the key is revoked");
+        return {};
+      },
+    });
+    await assert.rejects(within(client.recv()), (e: unknown) => e instanceof AuthStopError);
+    assert.equal(calls, 2);
+  } finally {
+    mock.stop();
+  }
+});
+
+test("an auth stop fails connect even with retries", async () => {
+  const mock = await Mock.start();
+  try {
+    await assert.rejects(
+      within(Client.connect({
+        url: mock.channelUrl(), backoff: FAST, retryFirstConnect: true,
+        auth: () => { throw new AuthStopError("the key is revoked"); },
+      })),
+      (e: unknown) => e instanceof AuthStopError,
+    );
+  } finally {
+    mock.stop();
+  }
+});
+
+test("another auth throw is retried", async () => {
+  const mock = await Mock.start({ connections: [{ on_connect: ["drop"] }, { on_connect: [{ send: join("in") }] }] });
+  try {
+    let calls = 0;
+    const client = await open({
+      url: mock.channelUrl(), backoff: FAST,
+      auth: () => {
+        calls += 1;
+        if (calls === 2) throw new Error("the ticket service is busy");
+        return {};
+      },
+    });
+    assert.equal(((await within(client.recv())) as any).username, "in");
   } finally {
     mock.stop();
   }

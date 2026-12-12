@@ -125,9 +125,48 @@ impl Auth {
     }
 }
 
-/// The future of an [`AuthHook`]. An error fails the connection attempt.
+/// Why an auth hook gave no auth. A `retry` error fails this attempt and
+/// the client tries again; a `stop` error stops the client (for example a
+/// revoked key).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuthError {
+    pub message: String,
+    pub stop: bool,
+}
+
+impl AuthError {
+    /// Fail this attempt; the client tries again.
+    pub fn retry(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            stop: false,
+        }
+    }
+
+    /// Stop the client.
+    pub fn stop(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            stop: true,
+        }
+    }
+}
+
+impl From<String> for AuthError {
+    fn from(message: String) -> Self {
+        Self::retry(message)
+    }
+}
+
+impl From<&str> for AuthError {
+    fn from(message: &str) -> Self {
+        Self::retry(message)
+    }
+}
+
+/// The future of an [`AuthHook`].
 pub type AuthFuture =
-    std::pin::Pin<Box<dyn std::future::Future<Output = Result<Auth, String>> + Send>>;
+    std::pin::Pin<Box<dyn std::future::Future<Output = Result<Auth, AuthError>> + Send>>;
 
 /// The function of an [`AuthHook`].
 pub type AuthFn = dyn Fn() -> AuthFuture + Send + Sync;
@@ -261,11 +300,12 @@ impl Config {
     }
 
     /// Run `hook` before each handshake and add the auth it gives. Use it
-    /// for credentials that change, such as a single-use ticket.
+    /// for credentials that change, such as a single-use ticket. An error
+    /// fails the attempt; an [`AuthError::stop`] stops the client.
     pub fn auth<F, Fut>(mut self, hook: F) -> Self
     where
         F: Fn() -> Fut + Send + Sync + 'static,
-        Fut: std::future::Future<Output = Result<Auth, String>> + Send + 'static,
+        Fut: std::future::Future<Output = Result<Auth, AuthError>> + Send + 'static,
     {
         self.auth = Some(AuthHook(Arc::new(move || Box::pin(hook()))));
         self
@@ -411,6 +451,8 @@ pub enum Error {
     ClosedByServer { code: u16, reason: String },
     /// `try_send` found no open connection.
     NotConnected,
+    /// The auth hook stopped the client.
+    AuthStopped(String),
 }
 
 impl fmt::Display for Error {
@@ -428,6 +470,7 @@ impl fmt::Display for Error {
                 write!(f, "the client stopped after {attempts} failed attempts")
             }
             Self::NotConnected => f.write_str("the client is not connected"),
+            Self::AuthStopped(e) => write!(f, "the auth hook stopped the client: {e}"),
             Self::ClosedByServer { code, reason } => {
                 write!(
                     f,
@@ -807,9 +850,13 @@ fn tls(config: &Config) -> Result<Tls, Error> {
 
 async fn open(config: &Config, tls: &Tls) -> Result<(Ws, Handshake), Error> {
     let auth = match &config.auth {
-        Some(hook) => (hook.0)()
-            .await
-            .map_err(|e| Error::Connect(format!("the auth hook failed: {e}")))?,
+        Some(hook) => (hook.0)().await.map_err(|e| {
+            if e.stop {
+                Error::AuthStopped(e.message)
+            } else {
+                Error::Connect(format!("the auth hook failed: {}", e.message))
+            }
+        })?,
         None => Auth::default(),
     };
     let mut url = config.url.clone();
@@ -995,7 +1042,8 @@ async fn run<In: DeserializeOwned + Send + 'static>(
                 tracing::warn!(target: "gna_runtime", error = %e, "connection failed");
                 let refused = matches!(e, Error::Refused { .. });
                 refusals = if refused { refusals + 1 } else { 0 };
-                let stop = refused && refusals >= config.max_refusals.max(1);
+                let stop = (refused && refusals >= config.max_refusals.max(1))
+                    || matches!(e, Error::AuthStopped(_));
                 if stop || (first.is_some() && !config.retry_first_connect) {
                     finish(&shared, state, &inbound, &mut first, e).await;
                     return;
