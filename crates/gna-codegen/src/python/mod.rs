@@ -178,6 +178,7 @@ fn emit(
             tag,
             variants,
             unknown,
+            content,
         } => {
             let unknown_class = format!("{}{unknown}", def.name);
             classes.push(Class {
@@ -193,6 +194,42 @@ fn emit(
             let mut members = Vec::new();
             for v in variants {
                 let member = match &v.ty {
+                    // Adjacent tagging: an envelope model with the tag and
+                    // the content.
+                    Some(t) if content.is_some() => {
+                        names_in(t, &mut uses);
+                        let class = format!("{}{}", def.name, v.name);
+                        let (tag, value, content) = (
+                            tag.as_deref().unwrap_or_default(),
+                            v.tag_value.clone().unwrap_or_default(),
+                            content.as_deref().unwrap_or_default(),
+                        );
+                        let mut used = HashSet::new();
+                        let tag_field = unique_field(tag, &mut used);
+                        let content_field = unique_field(content, &mut used);
+                        classes.push(Class {
+                            name: class.clone(),
+                            doc: None,
+                            extra_allow: false,
+                            fields: vec![
+                                PyField {
+                                    default: Some(with_alias(&py_value(&value), tag, &tag_field)),
+                                    name: tag_field,
+                                    annotation: format!("Literal[{}]", py_value(&value)),
+                                    doc: None,
+                                },
+                                PyField {
+                                    default: (content_field != content)
+                                        .then(|| format!("Field(alias={})", py_str(content))),
+                                    name: content_field,
+                                    annotation: annotation(t),
+                                    doc: None,
+                                },
+                            ],
+                        });
+                        uses.push(class.clone());
+                        class
+                    }
                     Some(t) => {
                         names_in(t, &mut uses);
                         annotation(t)
@@ -570,6 +607,9 @@ struct SendView {
     ty: Option<String>,
     /// For a message with no payload: the expression that makes it.
     make: String,
+    /// Adjacent tagging: the expression that wraps `payload` (the body) in
+    /// its envelope.
+    wrap: Option<String>,
 }
 
 /// The `client.py` module of the Python SDK.
@@ -606,7 +646,13 @@ pub fn client(ir: &gna_ir::Ir, model: &Model) -> String {
             .and_then(|n| model.types.iter().find(|d| &d.name == n))
         {
             Some(TypeDef {
-                body: TypeBody::Tagged { variants, .. },
+                body:
+                    TypeBody::Tagged {
+                        variants,
+                        content,
+                        tag,
+                        ..
+                    },
                 name: union,
                 ..
             }) => {
@@ -629,6 +675,13 @@ pub fn client(ir: &gna_ir::Ir, model: &Model) -> String {
                         } else {
                             "None".into()
                         },
+                        wrap: content.as_ref().filter(|_| v.ty.is_some()).map(|content| {
+                            let mut used = HashSet::new();
+                            let _tag_field =
+                                unique_field(tag.as_deref().unwrap_or_default(), &mut used);
+                            let content_field = unique_field(content, &mut used);
+                            format!("{union}{}({content_field}=payload)", v.name)
+                        }),
                     })
                     .collect()
             }

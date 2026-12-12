@@ -189,7 +189,7 @@ export type HeartbeatInbound =
 
 /** A message of `HeartbeatInbound` that this SDK does not know. `raw` is the JSON value. */
 export interface HeartbeatInboundUnknown {
-  unknown: typeof unknownMessage;
+  event: typeof unknownMessage;
   raw: unknown;
 }
 
@@ -199,14 +199,18 @@ export interface HeartbeatInboundUnknown {
  */
 export function decodeHeartbeatInbound(value: unknown): HeartbeatInbound {
   if (typeof value === "object" && value !== null) {
-    return value as HeartbeatInbound;
+    const tag = (value as Record<string, unknown>)["event"];
+    switch (tag) {
+      case "heartbeat":
+        return value as HeartbeatInbound;
+    }
   }
-  return { unknown: unknownMessage, raw: value };
+  return { event: unknownMessage, raw: value };
 }
 
 /** Encode `HeartbeatInbound` as a JSON value. */
 export function encodeHeartbeatInbound(message: HeartbeatInbound): unknown {
-  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["unknown"] === unknownMessage) {
+  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["event"] === unknownMessage) {
     return (message as HeartbeatInboundUnknown).raw;
   }
   return message;
@@ -216,12 +220,12 @@ export function encodeHeartbeatInbound(message: HeartbeatInbound): unknown {
  * The messages that the client sends on channel `ping`.
  */
 export type PingOutbound =
-  | Ping
+  | { event: "ping"; reqid: Reqid }
   | PingOutboundUnknown;
 
 /** A message of `PingOutbound` that this SDK does not know. `raw` is the JSON value. */
 export interface PingOutboundUnknown {
-  unknown: typeof unknownMessage;
+  event: typeof unknownMessage;
   raw: unknown;
 }
 
@@ -231,14 +235,18 @@ export interface PingOutboundUnknown {
  */
 export function decodePingOutbound(value: unknown): PingOutbound {
   if (typeof value === "object" && value !== null) {
-    return value as PingOutbound;
+    const tag = (value as Record<string, unknown>)["event"];
+    switch (tag) {
+      case "ping":
+        return value as PingOutbound;
+    }
   }
-  return { unknown: unknownMessage, raw: value };
+  return { event: unknownMessage, raw: value };
 }
 
 /** Encode `PingOutbound` as a JSON value. */
 export function encodePingOutbound(message: PingOutbound): unknown {
-  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["unknown"] === unknownMessage) {
+  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["event"] === unknownMessage) {
     return (message as PingOutboundUnknown).raw;
   }
   return message;
@@ -253,7 +261,7 @@ export type SubscribeOutbound =
 
 /** A message of `SubscribeOutbound` that this SDK does not know. `raw` is the JSON value. */
 export interface SubscribeOutboundUnknown {
-  unknown: typeof unknownMessage;
+  event: typeof unknownMessage;
   raw: unknown;
 }
 
@@ -263,14 +271,18 @@ export interface SubscribeOutboundUnknown {
  */
 export function decodeSubscribeOutbound(value: unknown): SubscribeOutbound {
   if (typeof value === "object" && value !== null) {
-    return value as SubscribeOutbound;
+    const tag = (value as Record<string, unknown>)["event"];
+    switch (tag) {
+      case "subscribe":
+        return value as SubscribeOutbound;
+    }
   }
-  return { unknown: unknownMessage, raw: value };
+  return { event: unknownMessage, raw: value };
 }
 
 /** Encode `SubscribeOutbound` as a JSON value. */
 export function encodeSubscribeOutbound(message: SubscribeOutbound): unknown {
-  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["unknown"] === unknownMessage) {
+  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["event"] === unknownMessage) {
     return (message as SubscribeOutboundUnknown).raw;
   }
   return message;
@@ -285,7 +297,7 @@ export type SystemStatusInbound =
 
 /** A message of `SystemStatusInbound` that this SDK does not know. `raw` is the JSON value. */
 export interface SystemStatusInboundUnknown {
-  unknown: typeof unknownMessage;
+  event: typeof unknownMessage;
   raw: unknown;
 }
 
@@ -295,14 +307,18 @@ export interface SystemStatusInboundUnknown {
  */
 export function decodeSystemStatusInbound(value: unknown): SystemStatusInbound {
   if (typeof value === "object" && value !== null) {
-    return value as SystemStatusInbound;
+    const tag = (value as Record<string, unknown>)["event"];
+    switch (tag) {
+      case "systemStatus":
+        return value as SystemStatusInbound;
+    }
   }
-  return { unknown: unknownMessage, raw: value };
+  return { event: unknownMessage, raw: value };
 }
 
 /** Encode `SystemStatusInbound` as a JSON value. */
 export function encodeSystemStatusInbound(message: SystemStatusInbound): unknown {
-  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["unknown"] === unknownMessage) {
+  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["event"] === unknownMessage) {
     return (message as SystemStatusInboundUnknown).raw;
   }
   return message;
@@ -317,7 +333,7 @@ export type UnsubscribeOutbound =
 
 /** A message of `UnsubscribeOutbound` that this SDK does not know. `raw` is the JSON value. */
 export interface UnsubscribeOutboundUnknown {
-  unknown: typeof unknownMessage;
+  event: typeof unknownMessage;
   raw: unknown;
 }
 
@@ -327,14 +343,18 @@ export interface UnsubscribeOutboundUnknown {
  */
 export function decodeUnsubscribeOutbound(value: unknown): UnsubscribeOutbound {
   if (typeof value === "object" && value !== null) {
-    return value as UnsubscribeOutbound;
+    const tag = (value as Record<string, unknown>)["event"];
+    switch (tag) {
+      case "unsubscribe":
+        return value as UnsubscribeOutbound;
+    }
   }
-  return { unknown: unknownMessage, raw: value };
+  return { event: unknownMessage, raw: value };
 }
 
 /** Encode `UnsubscribeOutbound` as a JSON value. */
 export function encodeUnsubscribeOutbound(message: UnsubscribeOutbound): unknown {
-  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["unknown"] === unknownMessage) {
+  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["event"] === unknownMessage) {
     return (message as UnsubscribeOutboundUnknown).raw;
   }
   return message;

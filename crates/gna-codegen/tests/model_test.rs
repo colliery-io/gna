@@ -75,6 +75,7 @@ fn the_channel_union_marks_the_tag_field_of_each_member() {
         tag,
         variants,
         unknown,
+        ..
     } = def(&m, "ChatInbound")
     else {
         panic!()
@@ -185,4 +186,56 @@ fn formats_map_to_tighter_types() {
     assert_eq!(ty(&plain, "id"), TypeRef::String);
     assert_eq!(ty(&typed, "id"), TypeRef::Uuid);
     assert_eq!(ty(&typed, "at"), TypeRef::DateTime);
+}
+
+const ADJACENT: &str = r##"
+asyncapi: 3.1.0
+info: { title: T, version: "1" }
+channels:
+  c:
+    address: /c
+    messages:
+      ping:
+        payload:
+          type: object
+          required: [type, body]
+          properties:
+            type: { const: ping }
+            body: { type: object, properties: { at: { type: integer } } }
+      pong:
+        payload:
+          type: object
+          required: [type, body]
+          properties:
+            type: { const: pong }
+            body: { $ref: "#/components/schemas/Pong" }
+operations:
+  send:
+    action: send
+    channel: { $ref: "#/channels/c" }
+components:
+  schemas:
+    Pong: { type: object, properties: { n: { type: integer } } }
+"##;
+
+#[test]
+fn adjacent_tagging_puts_the_body_in_the_variant() {
+    let m = model(ADJACENT);
+    let TypeBody::Tagged {
+        content, variants, ..
+    } = def(&m, "CInbound")
+    else {
+        panic!()
+    };
+    assert_eq!(content.as_deref(), Some("body"));
+    let pong = variants.iter().find(|v| v.name == "Pong").unwrap();
+    assert!(
+        matches!(&pong.ty, Some(TypeRef::Named(n)) if n.starts_with("Pong")),
+        "{pong:?}"
+    );
+    let names: Vec<&str> = m.types.iter().map(|d| d.name.as_str()).collect();
+    assert!(
+        !names.iter().any(|n| n.ends_with("Message")),
+        "no envelope structs: {names:?}"
+    );
 }

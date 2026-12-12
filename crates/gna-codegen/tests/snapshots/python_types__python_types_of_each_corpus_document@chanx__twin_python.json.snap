@@ -180,10 +180,42 @@ class ChatInboundUnknown(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
 
 
+class ChatInboundAnnouncementMessage(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    action: Literal["announcement"] = "announcement"
+
+    payload: AnnouncementPayload
+
+
 class ChatOutboundUnknown(BaseModel):
     """A message of `ChatOutbound` that this SDK does not know. Its fields are kept as they came."""
 
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
+
+
+class ChatOutboundChatMessage(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    action: Literal["chat"] = "chat"
+
+    payload: ChatPayload
+
+
+class ChatOutboundPingMessage(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    action: Literal["ping"] = "ping"
+
+    payload: None
+
+
+class ChatOutboundReportMessage(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    action: Literal["report"] = "report"
+
+    payload: ReportPayload
 
 
 class RoomTopicInboundUnknown(BaseModel):
@@ -192,10 +224,34 @@ class RoomTopicInboundUnknown(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
 
 
+class RoomTopicInboundRoomEvent(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    action: Literal["room_event"] = "room_event"
+
+    payload: PostPayload
+
+
 class RoomTopicOutboundUnknown(BaseModel):
     """A message of `RoomTopicOutbound` that this SDK does not know. Its fields are kept as they came."""
 
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
+
+
+class RoomTopicOutboundEchoMessage(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    action: Literal["echo"] = "echo"
+
+    payload: PostPayload
+
+
+class RoomTopicOutboundPostMessage(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    action: Literal["post"] = "post"
+
+    payload: PostPayload
 
 
 class TopicHubOutboundUnknown(BaseModel):
@@ -204,10 +260,26 @@ class TopicHubOutboundUnknown(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
 
 
+class TopicHubOutboundPingMessage(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    action: Literal["ping"] = "ping"
+
+    payload: None
+
+
 class TopicHubRoomTopicInboundUnknown(BaseModel):
     """A message of `TopicHubRoomTopicInbound` that this SDK does not know. Its fields are kept as they came."""
 
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
+
+
+class TopicHubRoomTopicInboundRoomEvent(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    action: Literal["room_event"] = "room_event"
+
+    payload: PostPayload
 
 
 class TopicHubRoomTopicOutboundUnknown(BaseModel):
@@ -215,10 +287,39 @@ class TopicHubRoomTopicOutboundUnknown(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
 
+
+class TopicHubRoomTopicOutboundEchoMessage(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    action: Literal["echo"] = "echo"
+
+    payload: PostPayload
+
+
+class TopicHubRoomTopicOutboundPostMessage(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    action: Literal["post"] = "post"
+
+    payload: PostPayload
+
 ValidationFailureProperty = str | int
 """For required only: the missing member."""
 
-ChatInbound = Annotated[AnnouncementMessage | ChatInboundUnknown, Field(union_mode="left_to_right")]
+
+def _chat_inbound_tag(value: Any) -> str:
+    if isinstance(value, dict):
+        tag = value.get("action", None)
+    else:
+        tag = getattr(value, "action", None)
+    key = json.dumps(tag, ensure_ascii=False, separators=(",", ":"))
+    return key if key in ("\"announcement\"", ) else "__unknown__"
+
+ChatInbound = Annotated[
+    Annotated[ChatInboundAnnouncementMessage, Tag("\"announcement\"")]
+    | Annotated[ChatInboundUnknown, Tag("__unknown__")],
+    Discriminator(_chat_inbound_tag),
+]
 """The messages that the client receives on channel `chat`."""
 
 
@@ -231,15 +332,28 @@ def _chat_outbound_tag(value: Any) -> str:
     return key if key in ("\"chat\"", "\"ping\"", "\"report\"", ) else "__unknown__"
 
 ChatOutbound = Annotated[
-    Annotated[ChatMessage, Tag("\"chat\"")]
-    | Annotated[PingMessage, Tag("\"ping\"")]
-    | Annotated[ReportMessage, Tag("\"report\"")]
+    Annotated[ChatOutboundChatMessage, Tag("\"chat\"")]
+    | Annotated[ChatOutboundPingMessage, Tag("\"ping\"")]
+    | Annotated[ChatOutboundReportMessage, Tag("\"report\"")]
     | Annotated[ChatOutboundUnknown, Tag("__unknown__")],
     Discriminator(_chat_outbound_tag),
 ]
 """The messages that the client sends on channel `chat`."""
 
-RoomTopicInbound = Annotated[RoomEvent | RoomTopicInboundUnknown, Field(union_mode="left_to_right")]
+
+def _room_topic_inbound_tag(value: Any) -> str:
+    if isinstance(value, dict):
+        tag = value.get("action", None)
+    else:
+        tag = getattr(value, "action", None)
+    key = json.dumps(tag, ensure_ascii=False, separators=(",", ":"))
+    return key if key in ("\"room_event\"", ) else "__unknown__"
+
+RoomTopicInbound = Annotated[
+    Annotated[RoomTopicInboundRoomEvent, Tag("\"room_event\"")]
+    | Annotated[RoomTopicInboundUnknown, Tag("__unknown__")],
+    Discriminator(_room_topic_inbound_tag),
+]
 """The messages that the client receives on channel `room_topic`."""
 
 
@@ -252,17 +366,43 @@ def _room_topic_outbound_tag(value: Any) -> str:
     return key if key in ("\"echo\"", "\"post\"", ) else "__unknown__"
 
 RoomTopicOutbound = Annotated[
-    Annotated[EchoMessage, Tag("\"echo\"")]
-    | Annotated[PostMessage, Tag("\"post\"")]
+    Annotated[RoomTopicOutboundEchoMessage, Tag("\"echo\"")]
+    | Annotated[RoomTopicOutboundPostMessage, Tag("\"post\"")]
     | Annotated[RoomTopicOutboundUnknown, Tag("__unknown__")],
     Discriminator(_room_topic_outbound_tag),
 ]
 """The messages that the client sends on channel `room_topic`."""
 
-TopicHubOutbound = Annotated[PingMessage | TopicHubOutboundUnknown, Field(union_mode="left_to_right")]
+
+def _topic_hub_outbound_tag(value: Any) -> str:
+    if isinstance(value, dict):
+        tag = value.get("action", None)
+    else:
+        tag = getattr(value, "action", None)
+    key = json.dumps(tag, ensure_ascii=False, separators=(",", ":"))
+    return key if key in ("\"ping\"", ) else "__unknown__"
+
+TopicHubOutbound = Annotated[
+    Annotated[TopicHubOutboundPingMessage, Tag("\"ping\"")]
+    | Annotated[TopicHubOutboundUnknown, Tag("__unknown__")],
+    Discriminator(_topic_hub_outbound_tag),
+]
 """The messages that the client sends on channel `topic_hub`."""
 
-TopicHubRoomTopicInbound = Annotated[RoomEvent | TopicHubRoomTopicInboundUnknown, Field(union_mode="left_to_right")]
+
+def _topic_hub_room_topic_inbound_tag(value: Any) -> str:
+    if isinstance(value, dict):
+        tag = value.get("action", None)
+    else:
+        tag = getattr(value, "action", None)
+    key = json.dumps(tag, ensure_ascii=False, separators=(",", ":"))
+    return key if key in ("\"room_event\"", ) else "__unknown__"
+
+TopicHubRoomTopicInbound = Annotated[
+    Annotated[TopicHubRoomTopicInboundRoomEvent, Tag("\"room_event\"")]
+    | Annotated[TopicHubRoomTopicInboundUnknown, Tag("__unknown__")],
+    Discriminator(_topic_hub_room_topic_inbound_tag),
+]
 """The messages that the client receives on channel `topic_hub_room_topic`."""
 
 
@@ -275,8 +415,8 @@ def _topic_hub_room_topic_outbound_tag(value: Any) -> str:
     return key if key in ("\"echo\"", "\"post\"", ) else "__unknown__"
 
 TopicHubRoomTopicOutbound = Annotated[
-    Annotated[EchoMessage, Tag("\"echo\"")]
-    | Annotated[PostMessage, Tag("\"post\"")]
+    Annotated[TopicHubRoomTopicOutboundEchoMessage, Tag("\"echo\"")]
+    | Annotated[TopicHubRoomTopicOutboundPostMessage, Tag("\"post\"")]
     | Annotated[TopicHubRoomTopicOutboundUnknown, Tag("__unknown__")],
     Discriminator(_topic_hub_room_topic_outbound_tag),
 ]
@@ -300,9 +440,20 @@ ReportedMessage.model_rebuild()
 RoomEvent.model_rebuild()
 ValidationFailure.model_rebuild()
 ChatInboundUnknown.model_rebuild()
+ChatInboundAnnouncementMessage.model_rebuild()
 ChatOutboundUnknown.model_rebuild()
+ChatOutboundChatMessage.model_rebuild()
+ChatOutboundPingMessage.model_rebuild()
+ChatOutboundReportMessage.model_rebuild()
 RoomTopicInboundUnknown.model_rebuild()
+RoomTopicInboundRoomEvent.model_rebuild()
 RoomTopicOutboundUnknown.model_rebuild()
+RoomTopicOutboundEchoMessage.model_rebuild()
+RoomTopicOutboundPostMessage.model_rebuild()
 TopicHubOutboundUnknown.model_rebuild()
+TopicHubOutboundPingMessage.model_rebuild()
 TopicHubRoomTopicInboundUnknown.model_rebuild()
+TopicHubRoomTopicInboundRoomEvent.model_rebuild()
 TopicHubRoomTopicOutboundUnknown.model_rebuild()
+TopicHubRoomTopicOutboundEchoMessage.model_rebuild()
+TopicHubRoomTopicOutboundPostMessage.model_rebuild()

@@ -99,7 +99,7 @@ export class {{ c.name }} {
 
   /** Send `{{ s.variant }}`. */
   {{ s.method }}({% if s.ty %}payload: {{ s.ty }}{% endif %}): void {
-    this.send({% if s.ty %}payload{% else %}{{ s.make }}{% endif %});
+    this.send({% if s.wrap %}{{ s.wrap }}{% elif s.ty %}payload{% else %}{{ s.make }}{% endif %});
   }
 {% endfor %}
 {% endif %}

@@ -211,6 +211,14 @@ class PingOutboundUnknown(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
 
 
+class PingOutboundPing(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    event: Literal["ping"] = "ping"
+
+    reqid: Reqid
+
+
 class SubscribeOutboundUnknown(BaseModel):
     """A message of `SubscribeOutbound` that this SDK does not know. Its fields are kept as they came."""
 
@@ -259,19 +267,84 @@ SubscriptionStatus = SubscriptionStatusError | SubscriptionStatusSuccess
 Token = str
 """base64-encoded authentication token for private-data endpoints."""
 
-HeartbeatInbound = Annotated[Heartbeat | HeartbeatInboundUnknown, Field(union_mode="left_to_right")]
+
+def _heartbeat_inbound_tag(value: Any) -> str:
+    if isinstance(value, dict):
+        tag = value.get("event", None)
+    else:
+        tag = getattr(value, "event", None)
+    key = json.dumps(tag, ensure_ascii=False, separators=(",", ":"))
+    return key if key in ("\"heartbeat\"", ) else "__unknown__"
+
+HeartbeatInbound = Annotated[
+    Annotated[Heartbeat, Tag("\"heartbeat\"")]
+    | Annotated[HeartbeatInboundUnknown, Tag("__unknown__")],
+    Discriminator(_heartbeat_inbound_tag),
+]
 """The messages that the client receives on channel `heartbeat`."""
 
-PingOutbound = Annotated[Ping | PingOutboundUnknown, Field(union_mode="left_to_right")]
+
+def _ping_outbound_tag(value: Any) -> str:
+    if isinstance(value, dict):
+        tag = value.get("event", None)
+    else:
+        tag = getattr(value, "event", None)
+    key = json.dumps(tag, ensure_ascii=False, separators=(",", ":"))
+    return key if key in ("\"ping\"", ) else "__unknown__"
+
+PingOutbound = Annotated[
+    Annotated[PingOutboundPing, Tag("\"ping\"")]
+    | Annotated[PingOutboundUnknown, Tag("__unknown__")],
+    Discriminator(_ping_outbound_tag),
+]
 """The messages that the client sends on channel `ping`."""
 
-SubscribeOutbound = Annotated[Subscribe | SubscribeOutboundUnknown, Field(union_mode="left_to_right")]
+
+def _subscribe_outbound_tag(value: Any) -> str:
+    if isinstance(value, dict):
+        tag = value.get("event", None)
+    else:
+        tag = getattr(value, "event", None)
+    key = json.dumps(tag, ensure_ascii=False, separators=(",", ":"))
+    return key if key in ("\"subscribe\"", ) else "__unknown__"
+
+SubscribeOutbound = Annotated[
+    Annotated[Subscribe, Tag("\"subscribe\"")]
+    | Annotated[SubscribeOutboundUnknown, Tag("__unknown__")],
+    Discriminator(_subscribe_outbound_tag),
+]
 """The messages that the client sends on channel `subscribe`."""
 
-SystemStatusInbound = Annotated[SystemStatus | SystemStatusInboundUnknown, Field(union_mode="left_to_right")]
+
+def _system_status_inbound_tag(value: Any) -> str:
+    if isinstance(value, dict):
+        tag = value.get("event", None)
+    else:
+        tag = getattr(value, "event", None)
+    key = json.dumps(tag, ensure_ascii=False, separators=(",", ":"))
+    return key if key in ("\"systemStatus\"", ) else "__unknown__"
+
+SystemStatusInbound = Annotated[
+    Annotated[SystemStatus, Tag("\"systemStatus\"")]
+    | Annotated[SystemStatusInboundUnknown, Tag("__unknown__")],
+    Discriminator(_system_status_inbound_tag),
+]
 """The messages that the client receives on channel `systemStatus`."""
 
-UnsubscribeOutbound = Annotated[Unsubscribe | UnsubscribeOutboundUnknown, Field(union_mode="left_to_right")]
+
+def _unsubscribe_outbound_tag(value: Any) -> str:
+    if isinstance(value, dict):
+        tag = value.get("event", None)
+    else:
+        tag = getattr(value, "event", None)
+    key = json.dumps(tag, ensure_ascii=False, separators=(",", ":"))
+    return key if key in ("\"unsubscribe\"", ) else "__unknown__"
+
+UnsubscribeOutbound = Annotated[
+    Annotated[Unsubscribe, Tag("\"unsubscribe\"")]
+    | Annotated[UnsubscribeOutboundUnknown, Tag("__unknown__")],
+    Discriminator(_unsubscribe_outbound_tag),
+]
 """The messages that the client sends on channel `unsubscribe`."""
 
 
@@ -291,6 +364,7 @@ Unsubscribe.model_rebuild()
 UnsubscribeSubscription.model_rebuild()
 HeartbeatInboundUnknown.model_rebuild()
 PingOutboundUnknown.model_rebuild()
+PingOutboundPing.model_rebuild()
 SubscribeOutboundUnknown.model_rebuild()
 SystemStatusInboundUnknown.model_rebuild()
 UnsubscribeOutboundUnknown.model_rebuild()

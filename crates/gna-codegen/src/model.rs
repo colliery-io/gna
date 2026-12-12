@@ -49,6 +49,9 @@ pub enum TypeBody {
         tag: Option<String>,
         variants: Vec<Variant>,
         unknown: String,
+        /// Adjacent tagging (`{tag, content}`): the content property. The
+        /// variant types are then the content types.
+        content: Option<String>,
     },
     /// A `oneOf` or `anyOf` with no discriminator: the first member that
     /// fits.
@@ -299,6 +302,7 @@ impl Builder<'_> {
                     tag: Some(tag.clone()),
                     variants: out,
                     unknown: unknown_name.clone(),
+                    content: None,
                 }
             }
             SchemaKind::OneOf { variants } | SchemaKind::AnyOf { variants } if !schema.nullable => {
@@ -424,6 +428,21 @@ impl Builder<'_> {
             }
         }
         Ok(())
+    }
+
+    /// The schema of a property of an object, through a component ref.
+    fn property(&self, schema: &Schema, name: &str) -> Option<Schema> {
+        match &schema.kind {
+            SchemaKind::Ref { name: r } => {
+                let target = self.component(r).ok()?.clone();
+                self.property(&target, name)
+            }
+            SchemaKind::Object { properties, .. } => properties
+                .iter()
+                .find(|p| p.name == name)
+                .map(|p| p.schema.clone()),
+            _ => None,
+        }
     }
 
     fn component(&self, name: &str) -> Result<&Schema, Error> {
@@ -553,9 +572,20 @@ impl Builder<'_> {
                         .ok_or_else(|| Error(format!("no message `{}`", member.message)))?;
                     let hint = message.name.as_deref().unwrap_or(&message.key);
                     let key = (channel.name.clone(), message.key.clone());
-                    let ty = match payloads.get(&key) {
-                        Some(ty) => ty.clone(),
-                        None => {
+                    let ty = match (&union.content, payloads.get(&key)) {
+                        // Adjacent tagging: the variant holds the content.
+                        (Some(content), _) => {
+                            let body = message
+                                .payload
+                                .as_ref()
+                                .and_then(|p| self.property(p, content))
+                                .ok_or_else(|| {
+                                    Error(format!("message `{}` has no `{content}`", message.key))
+                                })?;
+                            Some(self.type_ref(&body, &format!("{hint}Body"))?)
+                        }
+                        (None, Some(ty)) => ty.clone(),
+                        (None, None) => {
                             let ty = match &message.payload {
                                 Some(p) => Some(self.type_ref(p, hint)?),
                                 None => None,
@@ -587,6 +617,7 @@ impl Builder<'_> {
                     tag: union.tag.clone(),
                     variants,
                     unknown: union.unknown_name.clone(),
+                    content: union.content.clone(),
                 };
                 unions[slot] = Some(name);
             }

@@ -202,8 +202,8 @@ export type ValidationFailureProperty = string | number;
  * The messages that the client receives on channel `chat`.
  */
 export type ChatInbound =
-  | ChatNotification
-  | AnnouncementMessage
+  | { action: "chat_notification"; payload: ChatNotificationPayload }
+  | { action: "announcement"; payload: AnnouncementPayload }
   | ChatInboundUnknown;
 
 /** A message of `ChatInbound` that this SDK does not know. `raw` is the JSON value. */
@@ -240,9 +240,9 @@ export function encodeChatInbound(message: ChatInbound): unknown {
  * The messages that the client sends on channel `chat`.
  */
 export type ChatOutbound =
-  | ChatMessage
-  | PingMessage
-  | ReportMessage
+  | { action: "chat"; payload: ChatPayload }
+  | { action: "ping"; payload: null }
+  | { action: "report"; payload: ReportPayload }
   | ChatOutboundUnknown;
 
 /** A message of `ChatOutbound` that this SDK does not know. `raw` is the JSON value. */
@@ -280,8 +280,8 @@ export function encodeChatOutbound(message: ChatOutbound): unknown {
  * The messages that the client receives on channel `room_topic`.
  */
 export type RoomTopicInbound =
-  | RosterMessage
-  | RoomEvent
+  | { action: "roster"; payload: RosterPayload }
+  | { action: "room_event"; payload: PostPayload }
   | RoomTopicInboundUnknown;
 
 /** A message of `RoomTopicInbound` that this SDK does not know. `raw` is the JSON value. */
@@ -318,8 +318,8 @@ export function encodeRoomTopicInbound(message: RoomTopicInbound): unknown {
  * The messages that the client sends on channel `room_topic`.
  */
 export type RoomTopicOutbound =
-  | EchoMessage
-  | PostMessage
+  | { action: "echo"; payload: PostPayload }
+  | { action: "post"; payload: PostPayload }
   | RoomTopicOutboundUnknown;
 
 /** A message of `RoomTopicOutbound` that this SDK does not know. `raw` is the JSON value. */
@@ -356,12 +356,12 @@ export function encodeRoomTopicOutbound(message: RoomTopicOutbound): unknown {
  * The messages that the client sends on channel `topic_hub`.
  */
 export type TopicHubOutbound =
-  | PingMessage
+  | { action: "ping"; payload: null }
   | TopicHubOutboundUnknown;
 
 /** A message of `TopicHubOutbound` that this SDK does not know. `raw` is the JSON value. */
 export interface TopicHubOutboundUnknown {
-  unknown: typeof unknownMessage;
+  action: typeof unknownMessage;
   raw: unknown;
 }
 
@@ -371,14 +371,18 @@ export interface TopicHubOutboundUnknown {
  */
 export function decodeTopicHubOutbound(value: unknown): TopicHubOutbound {
   if (typeof value === "object" && value !== null) {
-    return value as TopicHubOutbound;
+    const tag = (value as Record<string, unknown>)["action"];
+    switch (tag) {
+      case "ping":
+        return value as TopicHubOutbound;
+    }
   }
-  return { unknown: unknownMessage, raw: value };
+  return { action: unknownMessage, raw: value };
 }
 
 /** Encode `TopicHubOutbound` as a JSON value. */
 export function encodeTopicHubOutbound(message: TopicHubOutbound): unknown {
-  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["unknown"] === unknownMessage) {
+  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["action"] === unknownMessage) {
     return (message as TopicHubOutboundUnknown).raw;
   }
   return message;
@@ -388,8 +392,8 @@ export function encodeTopicHubOutbound(message: TopicHubOutbound): unknown {
  * The messages that the client receives on channel `topic_hub_room_topic`.
  */
 export type TopicHubRoomTopicInbound =
-  | RoomEvent
-  | RosterMessage
+  | { action: "room_event"; payload: PostPayload }
+  | { action: "roster"; payload: RosterPayload }
   | TopicHubRoomTopicInboundUnknown;
 
 /** A message of `TopicHubRoomTopicInbound` that this SDK does not know. `raw` is the JSON value. */
@@ -426,8 +430,8 @@ export function encodeTopicHubRoomTopicInbound(message: TopicHubRoomTopicInbound
  * The messages that the client sends on channel `topic_hub_room_topic`.
  */
 export type TopicHubRoomTopicOutbound =
-  | EchoMessage
-  | PostMessage
+  | { action: "echo"; payload: PostPayload }
+  | { action: "post"; payload: PostPayload }
   | TopicHubRoomTopicOutboundUnknown;
 
 /** A message of `TopicHubRoomTopicOutbound` that this SDK does not know. `raw` is the JSON value. */

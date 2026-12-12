@@ -28,11 +28,15 @@ pub struct AgentEvent {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct AgentEventMessage {
     pub body: AgentEvent,
+    /// Always `"agent_event"`.
+    pub r#type: String,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct AgentHealthMessage {
     pub body: DeploymentHealth,
+    /// Always `"agent_health"`.
+    pub r#type: String,
 }
 
 /// brokkr_models::models::agent_targets::AgentTarget
@@ -121,6 +125,8 @@ pub struct Heartbeat {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct HeartbeatMessage {
     pub body: Heartbeat,
+    /// Always `"heartbeat"`.
+    pub r#type: String,
 }
 
 /// brokkr_wire::K8sEvent. Exactly one of stack_id and work_order_id has a value.
@@ -144,6 +150,8 @@ pub struct K8sEvent {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct K8sEventMessage {
     pub body: K8sEvent,
+    /// Always `"k8s_event"`.
+    pub r#type: String,
 }
 
 /// brokkr_wire::LogGap
@@ -160,6 +168,8 @@ pub struct LogGap {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct LogGapMessage {
     pub body: LogGap,
+    /// Always `"log_gap"`.
+    pub r#type: String,
 }
 
 /// brokkr_wire::ObjectRef
@@ -192,6 +202,8 @@ pub struct PodLogLine {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PodLogLineMessage {
     pub body: PodLogLine,
+    /// Always `"pod_log_line"`.
+    pub r#type: String,
 }
 
 /// brokkr_models::models::stacks::Stack
@@ -211,11 +223,15 @@ pub struct Stack {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct StackChangedMessage {
     pub body: Stack,
+    /// Always `"stack_changed"`.
+    pub r#type: String,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct TargetChangedMessage {
     pub body: AgentTarget,
+    /// Always `"target_changed"`.
+    pub r#type: String,
 }
 
 /// brokkr_models::models::work_orders::WorkOrder
@@ -249,14 +265,16 @@ pub struct WorkOrder {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct WorkOrderMessage {
     pub body: WorkOrder,
+    /// Always `"work_order"`.
+    pub r#type: String,
 }
 
 /// The messages that the client receives on channel `agent`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum AgentInbound {
-    WorkOrder(WorkOrderMessage),
-    TargetChanged(TargetChangedMessage),
-    StackChanged(StackChangedMessage),
+    WorkOrder(WorkOrder),
+    TargetChanged(AgentTarget),
+    StackChanged(Stack),
     /// A message that this SDK does not know, as JSON.
     Unknown(serde_json::Value),
 }
@@ -270,25 +288,22 @@ impl serde::Serialize for AgentInbound {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
             Self::WorkOrder(payload) => {
-                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
-                if let Some(map) = value.as_object_mut() {
-                    map.insert("type".to_owned(), serde_json::Value::from("work_order"));
-                }
-                value.serialize(serializer)
+                let mut map = serde_json::Map::new();
+                map.insert("type".to_owned(), serde_json::Value::from("work_order"));
+                map.insert("body".to_owned(), serde_json::to_value(payload).map_err(serde::ser::Error::custom)?);
+                map.serialize(serializer)
             }
             Self::TargetChanged(payload) => {
-                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
-                if let Some(map) = value.as_object_mut() {
-                    map.insert("type".to_owned(), serde_json::Value::from("target_changed"));
-                }
-                value.serialize(serializer)
+                let mut map = serde_json::Map::new();
+                map.insert("type".to_owned(), serde_json::Value::from("target_changed"));
+                map.insert("body".to_owned(), serde_json::to_value(payload).map_err(serde::ser::Error::custom)?);
+                map.serialize(serializer)
             }
             Self::StackChanged(payload) => {
-                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
-                if let Some(map) = value.as_object_mut() {
-                    map.insert("type".to_owned(), serde_json::Value::from("stack_changed"));
-                }
-                value.serialize(serializer)
+                let mut map = serde_json::Map::new();
+                map.insert("type".to_owned(), serde_json::Value::from("stack_changed"));
+                map.insert("body".to_owned(), serde_json::to_value(payload).map_err(serde::ser::Error::custom)?);
+                map.serialize(serializer)
             }
             Self::Unknown(value) => value.serialize(serializer),
         }
@@ -300,13 +315,16 @@ impl<'de> serde::Deserialize<'de> for AgentInbound {
         let value = serde_json::Value::deserialize(deserializer)?;
         let tag = value.get("type").cloned();
         if tag == Some(serde_json::Value::from("work_order")) {
-            return serde_json::from_value(value).map(Self::WorkOrder).map_err(serde::de::Error::custom);
+            let body = value.get("body").cloned().unwrap_or(serde_json::Value::Null);
+            return serde_json::from_value(body).map(Self::WorkOrder).map_err(serde::de::Error::custom);
         }
         if tag == Some(serde_json::Value::from("target_changed")) {
-            return serde_json::from_value(value).map(Self::TargetChanged).map_err(serde::de::Error::custom);
+            let body = value.get("body").cloned().unwrap_or(serde_json::Value::Null);
+            return serde_json::from_value(body).map(Self::TargetChanged).map_err(serde::de::Error::custom);
         }
         if tag == Some(serde_json::Value::from("stack_changed")) {
-            return serde_json::from_value(value).map(Self::StackChanged).map_err(serde::de::Error::custom);
+            let body = value.get("body").cloned().unwrap_or(serde_json::Value::Null);
+            return serde_json::from_value(body).map(Self::StackChanged).map_err(serde::de::Error::custom);
         }
         Ok(Self::Unknown(value))
     }
@@ -315,12 +333,12 @@ impl<'de> serde::Deserialize<'de> for AgentInbound {
 /// The messages that the client sends on channel `agent`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum AgentOutbound {
-    Heartbeat(HeartbeatMessage),
-    AgentEvent(AgentEventMessage),
-    AgentHealth(AgentHealthMessage),
-    K8sEvent(K8sEventMessage),
-    PodLogLine(PodLogLineMessage),
-    LogGap(LogGapMessage),
+    Heartbeat(Heartbeat),
+    AgentEvent(AgentEvent),
+    AgentHealth(DeploymentHealth),
+    K8sEvent(K8sEvent),
+    PodLogLine(PodLogLine),
+    LogGap(LogGap),
     /// A message that this SDK does not know, as JSON.
     Unknown(serde_json::Value),
 }
@@ -334,46 +352,40 @@ impl serde::Serialize for AgentOutbound {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
             Self::Heartbeat(payload) => {
-                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
-                if let Some(map) = value.as_object_mut() {
-                    map.insert("type".to_owned(), serde_json::Value::from("heartbeat"));
-                }
-                value.serialize(serializer)
+                let mut map = serde_json::Map::new();
+                map.insert("type".to_owned(), serde_json::Value::from("heartbeat"));
+                map.insert("body".to_owned(), serde_json::to_value(payload).map_err(serde::ser::Error::custom)?);
+                map.serialize(serializer)
             }
             Self::AgentEvent(payload) => {
-                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
-                if let Some(map) = value.as_object_mut() {
-                    map.insert("type".to_owned(), serde_json::Value::from("agent_event"));
-                }
-                value.serialize(serializer)
+                let mut map = serde_json::Map::new();
+                map.insert("type".to_owned(), serde_json::Value::from("agent_event"));
+                map.insert("body".to_owned(), serde_json::to_value(payload).map_err(serde::ser::Error::custom)?);
+                map.serialize(serializer)
             }
             Self::AgentHealth(payload) => {
-                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
-                if let Some(map) = value.as_object_mut() {
-                    map.insert("type".to_owned(), serde_json::Value::from("agent_health"));
-                }
-                value.serialize(serializer)
+                let mut map = serde_json::Map::new();
+                map.insert("type".to_owned(), serde_json::Value::from("agent_health"));
+                map.insert("body".to_owned(), serde_json::to_value(payload).map_err(serde::ser::Error::custom)?);
+                map.serialize(serializer)
             }
             Self::K8sEvent(payload) => {
-                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
-                if let Some(map) = value.as_object_mut() {
-                    map.insert("type".to_owned(), serde_json::Value::from("k8s_event"));
-                }
-                value.serialize(serializer)
+                let mut map = serde_json::Map::new();
+                map.insert("type".to_owned(), serde_json::Value::from("k8s_event"));
+                map.insert("body".to_owned(), serde_json::to_value(payload).map_err(serde::ser::Error::custom)?);
+                map.serialize(serializer)
             }
             Self::PodLogLine(payload) => {
-                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
-                if let Some(map) = value.as_object_mut() {
-                    map.insert("type".to_owned(), serde_json::Value::from("pod_log_line"));
-                }
-                value.serialize(serializer)
+                let mut map = serde_json::Map::new();
+                map.insert("type".to_owned(), serde_json::Value::from("pod_log_line"));
+                map.insert("body".to_owned(), serde_json::to_value(payload).map_err(serde::ser::Error::custom)?);
+                map.serialize(serializer)
             }
             Self::LogGap(payload) => {
-                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
-                if let Some(map) = value.as_object_mut() {
-                    map.insert("type".to_owned(), serde_json::Value::from("log_gap"));
-                }
-                value.serialize(serializer)
+                let mut map = serde_json::Map::new();
+                map.insert("type".to_owned(), serde_json::Value::from("log_gap"));
+                map.insert("body".to_owned(), serde_json::to_value(payload).map_err(serde::ser::Error::custom)?);
+                map.serialize(serializer)
             }
             Self::Unknown(value) => value.serialize(serializer),
         }
@@ -385,22 +397,28 @@ impl<'de> serde::Deserialize<'de> for AgentOutbound {
         let value = serde_json::Value::deserialize(deserializer)?;
         let tag = value.get("type").cloned();
         if tag == Some(serde_json::Value::from("heartbeat")) {
-            return serde_json::from_value(value).map(Self::Heartbeat).map_err(serde::de::Error::custom);
+            let body = value.get("body").cloned().unwrap_or(serde_json::Value::Null);
+            return serde_json::from_value(body).map(Self::Heartbeat).map_err(serde::de::Error::custom);
         }
         if tag == Some(serde_json::Value::from("agent_event")) {
-            return serde_json::from_value(value).map(Self::AgentEvent).map_err(serde::de::Error::custom);
+            let body = value.get("body").cloned().unwrap_or(serde_json::Value::Null);
+            return serde_json::from_value(body).map(Self::AgentEvent).map_err(serde::de::Error::custom);
         }
         if tag == Some(serde_json::Value::from("agent_health")) {
-            return serde_json::from_value(value).map(Self::AgentHealth).map_err(serde::de::Error::custom);
+            let body = value.get("body").cloned().unwrap_or(serde_json::Value::Null);
+            return serde_json::from_value(body).map(Self::AgentHealth).map_err(serde::de::Error::custom);
         }
         if tag == Some(serde_json::Value::from("k8s_event")) {
-            return serde_json::from_value(value).map(Self::K8sEvent).map_err(serde::de::Error::custom);
+            let body = value.get("body").cloned().unwrap_or(serde_json::Value::Null);
+            return serde_json::from_value(body).map(Self::K8sEvent).map_err(serde::de::Error::custom);
         }
         if tag == Some(serde_json::Value::from("pod_log_line")) {
-            return serde_json::from_value(value).map(Self::PodLogLine).map_err(serde::de::Error::custom);
+            let body = value.get("body").cloned().unwrap_or(serde_json::Value::Null);
+            return serde_json::from_value(body).map(Self::PodLogLine).map_err(serde::de::Error::custom);
         }
         if tag == Some(serde_json::Value::from("log_gap")) {
-            return serde_json::from_value(value).map(Self::LogGap).map_err(serde::de::Error::custom);
+            let body = value.get("body").cloned().unwrap_or(serde_json::Value::Null);
+            return serde_json::from_value(body).map(Self::LogGap).map_err(serde::de::Error::custom);
         }
         Ok(Self::Unknown(value))
     }
@@ -409,20 +427,25 @@ impl<'de> serde::Deserialize<'de> for AgentOutbound {
 /// The messages that the client receives on channel `fleetLive`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum FleetLiveInbound {
-    FleetUpdate(FleetUpdateMessage),
+    FleetUpdate(FleetAgentRecord),
     /// A message that this SDK does not know, as JSON.
     Unknown(serde_json::Value),
 }
 
 impl FleetLiveInbound {
     /// The payload property whose value names the message.
-    pub const TAG: Option<&'static str> = None;
+    pub const TAG: Option<&'static str> = Some("type");
 }
 
 impl serde::Serialize for FleetLiveInbound {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
-            Self::FleetUpdate(payload) => payload.serialize(serializer),
+            Self::FleetUpdate(payload) => {
+                let mut map = serde_json::Map::new();
+                map.insert("type".to_owned(), serde_json::Value::from("fleet_update"));
+                map.insert("body".to_owned(), serde_json::to_value(payload).map_err(serde::ser::Error::custom)?);
+                map.serialize(serializer)
+            }
             Self::Unknown(value) => value.serialize(serializer),
         }
     }
@@ -431,8 +454,10 @@ impl serde::Serialize for FleetLiveInbound {
 impl<'de> serde::Deserialize<'de> for FleetLiveInbound {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let value = serde_json::Value::deserialize(deserializer)?;
-        if let Ok(payload) = serde_json::from_value(value.clone()) {
-            return Ok(Self::FleetUpdate(payload));
+        let tag = value.get("type").cloned();
+        if tag == Some(serde_json::Value::from("fleet_update")) {
+            let body = value.get("body").cloned().unwrap_or(serde_json::Value::Null);
+            return serde_json::from_value(body).map(Self::FleetUpdate).map_err(serde::de::Error::custom);
         }
         Ok(Self::Unknown(value))
     }
@@ -441,9 +466,9 @@ impl<'de> serde::Deserialize<'de> for FleetLiveInbound {
 /// The messages that the client receives on channel `stackLive`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum StackLiveInbound {
-    K8sEvent(K8sEventMessage),
-    PodLogLine(PodLogLineMessage),
-    LogGap(LogGapMessage),
+    K8sEvent(K8sEvent),
+    PodLogLine(PodLogLine),
+    LogGap(LogGap),
     /// A message that this SDK does not know, as JSON.
     Unknown(serde_json::Value),
 }
@@ -457,25 +482,22 @@ impl serde::Serialize for StackLiveInbound {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
             Self::K8sEvent(payload) => {
-                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
-                if let Some(map) = value.as_object_mut() {
-                    map.insert("type".to_owned(), serde_json::Value::from("k8s_event"));
-                }
-                value.serialize(serializer)
+                let mut map = serde_json::Map::new();
+                map.insert("type".to_owned(), serde_json::Value::from("k8s_event"));
+                map.insert("body".to_owned(), serde_json::to_value(payload).map_err(serde::ser::Error::custom)?);
+                map.serialize(serializer)
             }
             Self::PodLogLine(payload) => {
-                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
-                if let Some(map) = value.as_object_mut() {
-                    map.insert("type".to_owned(), serde_json::Value::from("pod_log_line"));
-                }
-                value.serialize(serializer)
+                let mut map = serde_json::Map::new();
+                map.insert("type".to_owned(), serde_json::Value::from("pod_log_line"));
+                map.insert("body".to_owned(), serde_json::to_value(payload).map_err(serde::ser::Error::custom)?);
+                map.serialize(serializer)
             }
             Self::LogGap(payload) => {
-                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
-                if let Some(map) = value.as_object_mut() {
-                    map.insert("type".to_owned(), serde_json::Value::from("log_gap"));
-                }
-                value.serialize(serializer)
+                let mut map = serde_json::Map::new();
+                map.insert("type".to_owned(), serde_json::Value::from("log_gap"));
+                map.insert("body".to_owned(), serde_json::to_value(payload).map_err(serde::ser::Error::custom)?);
+                map.serialize(serializer)
             }
             Self::Unknown(value) => value.serialize(serializer),
         }
@@ -487,13 +509,16 @@ impl<'de> serde::Deserialize<'de> for StackLiveInbound {
         let value = serde_json::Value::deserialize(deserializer)?;
         let tag = value.get("type").cloned();
         if tag == Some(serde_json::Value::from("k8s_event")) {
-            return serde_json::from_value(value).map(Self::K8sEvent).map_err(serde::de::Error::custom);
+            let body = value.get("body").cloned().unwrap_or(serde_json::Value::Null);
+            return serde_json::from_value(body).map(Self::K8sEvent).map_err(serde::de::Error::custom);
         }
         if tag == Some(serde_json::Value::from("pod_log_line")) {
-            return serde_json::from_value(value).map(Self::PodLogLine).map_err(serde::de::Error::custom);
+            let body = value.get("body").cloned().unwrap_or(serde_json::Value::Null);
+            return serde_json::from_value(body).map(Self::PodLogLine).map_err(serde::de::Error::custom);
         }
         if tag == Some(serde_json::Value::from("log_gap")) {
-            return serde_json::from_value(value).map(Self::LogGap).map_err(serde::de::Error::custom);
+            let body = value.get("body").cloned().unwrap_or(serde_json::Value::Null);
+            return serde_json::from_value(body).map(Self::LogGap).map_err(serde::de::Error::custom);
         }
         Ok(Self::Unknown(value))
     }

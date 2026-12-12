@@ -112,6 +112,7 @@ fn item(def: &TypeDef) -> Item {
             tag,
             variants,
             unknown,
+            content,
         } => Item::Tagged {
             unknown: format!("{name}{unknown}"),
             name,
@@ -122,6 +123,14 @@ fn item(def: &TypeDef) -> Item {
                 .iter()
                 .map(|v| Member {
                     ty: match (&v.ty, tag, &v.tag_value) {
+                        // Adjacent tagging: the envelope with the body.
+                        (Some(t), Some(tag), Some(value)) if content.is_some() => format!(
+                            "{{ {}: {}; {}: {} }}",
+                            key(tag),
+                            ts_value(value),
+                            key(content.as_deref().unwrap_or_default()),
+                            ty(t)
+                        ),
                         (Some(t), _, _) => ty(t),
                         // A message with no payload: an object with the tag.
                         (None, Some(tag), Some(value)) => {
@@ -302,6 +311,8 @@ struct SendView {
     variant: String,
     ty: Option<String>,
     make: String,
+    /// Adjacent tagging: the expression that wraps `payload` (the body).
+    wrap: Option<String>,
 }
 
 const TS_RESERVED: &[&str] = &[
@@ -414,7 +425,13 @@ pub fn client(ir: &gna_ir::Ir, model: &Model) -> String {
             imports.insert(format!("type {o}"));
             imports.insert(format!("encode{o}"));
             if let Some(TypeDef {
-                body: TypeBody::Tagged { tag, variants, .. },
+                body:
+                    TypeBody::Tagged {
+                        tag,
+                        variants,
+                        content,
+                        ..
+                    },
                 ..
             }) = model.types.iter().find(|d| &d.name == o)
             {
@@ -446,6 +463,15 @@ pub fn client(ir: &gna_ir::Ir, model: &Model) -> String {
                                 format!("{{ {}: {} }}", key(tag), ts_value(value))
                             }
                             _ => "null".into(),
+                        },
+                        wrap: match (content, tag, &v.tag_value, &v.ty) {
+                            (Some(content), Some(tag), Some(value), Some(_)) => Some(format!(
+                                "{{ {}: {}, {}: payload }}",
+                                key(tag),
+                                ts_value(value),
+                                key(content)
+                            )),
+                            _ => None,
                         },
                     });
                 }

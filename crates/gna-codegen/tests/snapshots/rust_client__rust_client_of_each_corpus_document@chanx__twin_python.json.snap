@@ -67,17 +67,17 @@ impl ChatClient {
     }
 
     /// Send `ChatMessage`.
-    pub fn send_chat_message(&self, payload: ChatMessage) -> Result<(), Error> {
+    pub fn send_chat_message(&self, payload: ChatPayload) -> Result<(), Error> {
         self.send(&ChatOutbound::ChatMessage(payload))
     }
 
     /// Send `PingMessage`.
-    pub fn send_ping_message(&self, payload: PingMessage) -> Result<(), Error> {
+    pub fn send_ping_message(&self, payload: ()) -> Result<(), Error> {
         self.send(&ChatOutbound::PingMessage(payload))
     }
 
     /// Send `ReportMessage`.
-    pub fn send_report_message(&self, payload: ReportMessage) -> Result<(), Error> {
+    pub fn send_report_message(&self, payload: ReportPayload) -> Result<(), Error> {
         self.send(&ChatOutbound::ReportMessage(payload))
     }
 
@@ -148,12 +148,12 @@ impl RoomTopicClient {
     }
 
     /// Send `EchoMessage`.
-    pub fn send_echo_message(&self, payload: EchoMessage) -> Result<(), Error> {
+    pub fn send_echo_message(&self, payload: PostPayload) -> Result<(), Error> {
         self.send(&RoomTopicOutbound::EchoMessage(payload))
     }
 
     /// Send `PostMessage`.
-    pub fn send_post_message(&self, payload: PostMessage) -> Result<(), Error> {
+    pub fn send_post_message(&self, payload: PostPayload) -> Result<(), Error> {
         self.send(&RoomTopicOutbound::PostMessage(payload))
     }
 
@@ -224,7 +224,7 @@ impl TopicHubClient {
     }
 
     /// Send `PingMessage`.
-    pub fn send_ping_message(&self, payload: PingMessage) -> Result<(), Error> {
+    pub fn send_ping_message(&self, payload: ()) -> Result<(), Error> {
         self.send(&TopicHubOutbound::PingMessage(payload))
     }
 
@@ -290,12 +290,12 @@ impl TopicHubRoomTopicClient {
     }
 
     /// Send `EchoMessage`.
-    pub fn send_echo_message(&self, payload: EchoMessage) -> Result<(), Error> {
+    pub fn send_echo_message(&self, payload: PostPayload) -> Result<(), Error> {
         self.send(&TopicHubRoomTopicOutbound::EchoMessage(payload))
     }
 
     /// Send `PostMessage`.
-    pub fn send_post_message(&self, payload: PostMessage) -> Result<(), Error> {
+    pub fn send_post_message(&self, payload: PostPayload) -> Result<(), Error> {
         self.send(&TopicHubRoomTopicOutbound::PostMessage(payload))
     }
 

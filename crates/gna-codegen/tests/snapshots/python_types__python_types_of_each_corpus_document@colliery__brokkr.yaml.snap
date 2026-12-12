@@ -361,10 +361,82 @@ class AgentInboundUnknown(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
 
 
+class AgentInboundWorkOrder(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    type: Literal["work_order"] = "work_order"
+
+    body: WorkOrder
+
+
+class AgentInboundTargetChanged(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    type: Literal["target_changed"] = "target_changed"
+
+    body: AgentTarget
+
+
+class AgentInboundStackChanged(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    type: Literal["stack_changed"] = "stack_changed"
+
+    body: Stack
+
+
 class AgentOutboundUnknown(BaseModel):
     """A message of `AgentOutbound` that this SDK does not know. Its fields are kept as they came."""
 
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
+
+
+class AgentOutboundHeartbeat(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    type: Literal["heartbeat"] = "heartbeat"
+
+    body: Heartbeat
+
+
+class AgentOutboundAgentEvent(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    type: Literal["agent_event"] = "agent_event"
+
+    body: AgentEvent
+
+
+class AgentOutboundAgentHealth(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    type: Literal["agent_health"] = "agent_health"
+
+    body: DeploymentHealth
+
+
+class AgentOutboundK8sEvent(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    type: Literal["k8s_event"] = "k8s_event"
+
+    body: K8sEvent
+
+
+class AgentOutboundPodLogLine(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    type: Literal["pod_log_line"] = "pod_log_line"
+
+    body: PodLogLine
+
+
+class AgentOutboundLogGap(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    type: Literal["log_gap"] = "log_gap"
+
+    body: LogGap
 
 
 class FleetLiveInboundUnknown(BaseModel):
@@ -373,10 +445,42 @@ class FleetLiveInboundUnknown(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
 
 
+class FleetLiveInboundFleetUpdate(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    type: Literal["fleet_update"] = "fleet_update"
+
+    body: FleetAgentRecord
+
+
 class StackLiveInboundUnknown(BaseModel):
     """A message of `StackLiveInbound` that this SDK does not know. Its fields are kept as they came."""
 
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
+
+
+class StackLiveInboundK8sEvent(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    type: Literal["k8s_event"] = "k8s_event"
+
+    body: K8sEvent
+
+
+class StackLiveInboundPodLogLine(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    type: Literal["pod_log_line"] = "pod_log_line"
+
+    body: PodLogLine
+
+
+class StackLiveInboundLogGap(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    type: Literal["log_gap"] = "log_gap"
+
+    body: LogGap
 
 GapReason = Literal["rate_limit", "buffer_full", "disconnected"]
 """brokkr_wire::GapReason, rename_all = snake_case."""
@@ -391,9 +495,9 @@ def _agent_inbound_tag(value: Any) -> str:
     return key if key in ("\"work_order\"", "\"target_changed\"", "\"stack_changed\"", ) else "__unknown__"
 
 AgentInbound = Annotated[
-    Annotated[WorkOrderMessage, Tag("\"work_order\"")]
-    | Annotated[TargetChangedMessage, Tag("\"target_changed\"")]
-    | Annotated[StackChangedMessage, Tag("\"stack_changed\"")]
+    Annotated[AgentInboundWorkOrder, Tag("\"work_order\"")]
+    | Annotated[AgentInboundTargetChanged, Tag("\"target_changed\"")]
+    | Annotated[AgentInboundStackChanged, Tag("\"stack_changed\"")]
     | Annotated[AgentInboundUnknown, Tag("__unknown__")],
     Discriminator(_agent_inbound_tag),
 ]
@@ -409,18 +513,31 @@ def _agent_outbound_tag(value: Any) -> str:
     return key if key in ("\"heartbeat\"", "\"agent_event\"", "\"agent_health\"", "\"k8s_event\"", "\"pod_log_line\"", "\"log_gap\"", ) else "__unknown__"
 
 AgentOutbound = Annotated[
-    Annotated[HeartbeatMessage, Tag("\"heartbeat\"")]
-    | Annotated[AgentEventMessage, Tag("\"agent_event\"")]
-    | Annotated[AgentHealthMessage, Tag("\"agent_health\"")]
-    | Annotated[K8sEventMessage, Tag("\"k8s_event\"")]
-    | Annotated[PodLogLineMessage, Tag("\"pod_log_line\"")]
-    | Annotated[LogGapMessage, Tag("\"log_gap\"")]
+    Annotated[AgentOutboundHeartbeat, Tag("\"heartbeat\"")]
+    | Annotated[AgentOutboundAgentEvent, Tag("\"agent_event\"")]
+    | Annotated[AgentOutboundAgentHealth, Tag("\"agent_health\"")]
+    | Annotated[AgentOutboundK8sEvent, Tag("\"k8s_event\"")]
+    | Annotated[AgentOutboundPodLogLine, Tag("\"pod_log_line\"")]
+    | Annotated[AgentOutboundLogGap, Tag("\"log_gap\"")]
     | Annotated[AgentOutboundUnknown, Tag("__unknown__")],
     Discriminator(_agent_outbound_tag),
 ]
 """The messages that the client sends on channel `agent`."""
 
-FleetLiveInbound = Annotated[FleetUpdateMessage | FleetLiveInboundUnknown, Field(union_mode="left_to_right")]
+
+def _fleet_live_inbound_tag(value: Any) -> str:
+    if isinstance(value, dict):
+        tag = value.get("type", None)
+    else:
+        tag = getattr(value, "type", None)
+    key = json.dumps(tag, ensure_ascii=False, separators=(",", ":"))
+    return key if key in ("\"fleet_update\"", ) else "__unknown__"
+
+FleetLiveInbound = Annotated[
+    Annotated[FleetLiveInboundFleetUpdate, Tag("\"fleet_update\"")]
+    | Annotated[FleetLiveInboundUnknown, Tag("__unknown__")],
+    Discriminator(_fleet_live_inbound_tag),
+]
 """The messages that the client receives on channel `fleetLive`."""
 
 
@@ -433,9 +550,9 @@ def _stack_live_inbound_tag(value: Any) -> str:
     return key if key in ("\"k8s_event\"", "\"pod_log_line\"", "\"log_gap\"", ) else "__unknown__"
 
 StackLiveInbound = Annotated[
-    Annotated[K8sEventMessage, Tag("\"k8s_event\"")]
-    | Annotated[PodLogLineMessage, Tag("\"pod_log_line\"")]
-    | Annotated[LogGapMessage, Tag("\"log_gap\"")]
+    Annotated[StackLiveInboundK8sEvent, Tag("\"k8s_event\"")]
+    | Annotated[StackLiveInboundPodLogLine, Tag("\"pod_log_line\"")]
+    | Annotated[StackLiveInboundLogGap, Tag("\"log_gap\"")]
     | Annotated[StackLiveInboundUnknown, Tag("__unknown__")],
     Discriminator(_stack_live_inbound_tag),
 ]
@@ -464,6 +581,19 @@ TargetChangedMessage.model_rebuild()
 WorkOrder.model_rebuild()
 WorkOrderMessage.model_rebuild()
 AgentInboundUnknown.model_rebuild()
+AgentInboundWorkOrder.model_rebuild()
+AgentInboundTargetChanged.model_rebuild()
+AgentInboundStackChanged.model_rebuild()
 AgentOutboundUnknown.model_rebuild()
+AgentOutboundHeartbeat.model_rebuild()
+AgentOutboundAgentEvent.model_rebuild()
+AgentOutboundAgentHealth.model_rebuild()
+AgentOutboundK8sEvent.model_rebuild()
+AgentOutboundPodLogLine.model_rebuild()
+AgentOutboundLogGap.model_rebuild()
 FleetLiveInboundUnknown.model_rebuild()
+FleetLiveInboundFleetUpdate.model_rebuild()
 StackLiveInboundUnknown.model_rebuild()
+StackLiveInboundK8sEvent.model_rebuild()
+StackLiveInboundPodLogLine.model_rebuild()
+StackLiveInboundLogGap.model_rebuild()

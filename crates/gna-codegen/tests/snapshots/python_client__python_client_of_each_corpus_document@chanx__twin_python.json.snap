@@ -105,17 +105,17 @@ class ChatClient:
         value = _chat_outbound.dump_python(message, mode="json")
         return await self._client.try_send(value, binary=False)
 
-    async def send_chat_message(self, payload: ChatMessage) -> None:
+    async def send_chat_message(self, payload: ChatPayload) -> None:
         """Send `ChatMessage`."""
-        await self.send(payload)
+        await self.send(ChatOutboundChatMessage(payload=payload))
 
-    async def send_ping_message(self, payload: PingMessage) -> None:
+    async def send_ping_message(self, payload: None) -> None:
         """Send `PingMessage`."""
-        await self.send(payload)
+        await self.send(ChatOutboundPingMessage(payload=payload))
 
-    async def send_report_message(self, payload: ReportMessage) -> None:
+    async def send_report_message(self, payload: ReportPayload) -> None:
         """Send `ReportMessage`."""
-        await self.send(payload)
+        await self.send(ChatOutboundReportMessage(payload=payload))
 
     async def recv(self) -> ChatInbound:
         """The next message. Raises `ClosedError` when the client stopped."""
@@ -200,13 +200,13 @@ class RoomTopicClient:
         value = _room_topic_outbound.dump_python(message, mode="json")
         return await self._client.try_send(value, binary=False)
 
-    async def send_echo_message(self, payload: EchoMessage) -> None:
+    async def send_echo_message(self, payload: PostPayload) -> None:
         """Send `EchoMessage`."""
-        await self.send(payload)
+        await self.send(RoomTopicOutboundEchoMessage(payload=payload))
 
-    async def send_post_message(self, payload: PostMessage) -> None:
+    async def send_post_message(self, payload: PostPayload) -> None:
         """Send `PostMessage`."""
-        await self.send(payload)
+        await self.send(RoomTopicOutboundPostMessage(payload=payload))
 
     async def recv(self) -> RoomTopicInbound:
         """The next message. Raises `ClosedError` when the client stopped."""
@@ -290,9 +290,9 @@ class TopicHubClient:
         value = _topic_hub_outbound.dump_python(message, mode="json")
         return await self._client.try_send(value, binary=False)
 
-    async def send_ping_message(self, payload: PingMessage) -> None:
+    async def send_ping_message(self, payload: None) -> None:
         """Send `PingMessage`."""
-        await self.send(payload)
+        await self.send(TopicHubOutboundPingMessage(payload=payload))
 
     async def close(self) -> None:
         """Close the connection. It does not reconnect."""
@@ -358,13 +358,13 @@ class TopicHubRoomTopicClient:
         value = _topic_hub_room_topic_outbound.dump_python(message, mode="json")
         return await self._client.try_send(value, binary=False)
 
-    async def send_echo_message(self, payload: EchoMessage) -> None:
+    async def send_echo_message(self, payload: PostPayload) -> None:
         """Send `EchoMessage`."""
-        await self.send(payload)
+        await self.send(TopicHubRoomTopicOutboundEchoMessage(payload=payload))
 
-    async def send_post_message(self, payload: PostMessage) -> None:
+    async def send_post_message(self, payload: PostPayload) -> None:
         """Send `PostMessage`."""
-        await self.send(payload)
+        await self.send(TopicHubRoomTopicOutboundPostMessage(payload=payload))
 
     async def recv(self) -> TopicHubRoomTopicInbound:
         """The next message. Raises `ClosedError` when the client stopped."""

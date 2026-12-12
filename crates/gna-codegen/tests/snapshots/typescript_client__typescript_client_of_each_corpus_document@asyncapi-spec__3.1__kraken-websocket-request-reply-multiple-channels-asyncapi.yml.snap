@@ -45,8 +45,8 @@ import {
   encodeSubscribeOutbound,
   encodeUnsubscribeOutbound,
   type HeartbeatInbound,
-  type Ping,
   type PingOutbound,
+  type Reqid,
   type Subscribe,
   type SubscribeOutbound,
   type SystemStatusInbound,
@@ -155,8 +155,8 @@ export class PingClient {
   }
 
   /** Send `Ping`. */
-  sendPing(payload: Ping): void {
-    this.send(payload);
+  sendPing(payload: Reqid): void {
+    this.send({ event: "ping", reqid: payload });
   }
 
   /** Close the connection. It does not reconnect. */

@@ -123,7 +123,7 @@ class {{ c.name }}:
 
     async def {{ s.method }}(self{% if s.ty %}, payload: {{ s.ty }}{% endif %}) -> None:
         """Send `{{ s.variant }}`."""
-        await self.send({% if s.ty %}payload{% else %}{{ s.make }}{% endif %})
+        await self.send({% if s.wrap %}{{ s.wrap }}{% elif s.ty %}payload{% else %}{{ s.make }}{% endif %})
 {% endfor %}
 {% endif %}
 {% if c.inbound %}

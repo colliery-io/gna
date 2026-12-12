@@ -5,7 +5,7 @@ expression: ir
 input_file: corpus/chanx/twin_rust.json
 ---
 {
-  "ir_version": 6,
+  "ir_version": 7,
   "source_version": "3.0.0",
   "document_describes": "server",
   "info": {
@@ -92,7 +92,8 @@ input_file: corpus/chanx/twin_rust.json
             "tag_value": "announcement"
           }
         ],
-        "unknown_name": "Unknown"
+        "unknown_name": "Unknown",
+        "content": "payload"
       },
       "outbound": {
         "tag": "action",
@@ -110,7 +111,8 @@ input_file: corpus/chanx/twin_rust.json
             "tag_value": "report"
           }
         ],
-        "unknown_name": "Unknown"
+        "unknown_name": "Unknown",
+        "content": "payload"
       }
     },
     {
@@ -171,7 +173,8 @@ input_file: corpus/chanx/twin_rust.json
             "tag_value": "room_event"
           }
         ],
-        "unknown_name": "Unknown"
+        "unknown_name": "Unknown",
+        "content": "payload"
       },
       "outbound": {
         "tag": "action",
@@ -185,7 +188,8 @@ input_file: corpus/chanx/twin_rust.json
             "tag_value": "post"
           }
         ],
-        "unknown_name": "Unknown"
+        "unknown_name": "Unknown",
+        "content": "payload"
       }
     },
     {
@@ -208,12 +212,15 @@ input_file: corpus/chanx/twin_rust.json
         }
       ],
       "outbound": {
+        "tag": "action",
         "members": [
           {
-            "message": "ping_message"
+            "message": "ping_message",
+            "tag_value": "ping"
           }
         ],
-        "unknown_name": "Unknown"
+        "unknown_name": "Unknown",
+        "content": "payload"
       }
     },
     {
@@ -268,7 +275,8 @@ input_file: corpus/chanx/twin_rust.json
             "tag_value": "roster"
           }
         ],
-        "unknown_name": "Unknown"
+        "unknown_name": "Unknown",
+        "content": "payload"
       },
       "outbound": {
         "tag": "action",
@@ -282,7 +290,8 @@ input_file: corpus/chanx/twin_rust.json
             "tag_value": "post"
           }
         ],
-        "unknown_name": "Unknown"
+        "unknown_name": "Unknown",
+        "content": "payload"
       }
     }
   ],

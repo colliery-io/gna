@@ -248,9 +248,9 @@ export interface WorkOrderMessage {
  * The messages that the client receives on channel `agent`.
  */
 export type AgentInbound =
-  | WorkOrderMessage
-  | TargetChangedMessage
-  | StackChangedMessage
+  | { type: "work_order"; body: WorkOrder }
+  | { type: "target_changed"; body: AgentTarget }
+  | { type: "stack_changed"; body: Stack }
   | AgentInboundUnknown;
 
 /** A message of `AgentInbound` that this SDK does not know. `raw` is the JSON value. */
@@ -288,12 +288,12 @@ export function encodeAgentInbound(message: AgentInbound): unknown {
  * The messages that the client sends on channel `agent`.
  */
 export type AgentOutbound =
-  | HeartbeatMessage
-  | AgentEventMessage
-  | AgentHealthMessage
-  | K8sEventMessage
-  | PodLogLineMessage
-  | LogGapMessage
+  | { type: "heartbeat"; body: Heartbeat }
+  | { type: "agent_event"; body: AgentEvent }
+  | { type: "agent_health"; body: DeploymentHealth }
+  | { type: "k8s_event"; body: K8sEvent }
+  | { type: "pod_log_line"; body: PodLogLine }
+  | { type: "log_gap"; body: LogGap }
   | AgentOutboundUnknown;
 
 /** A message of `AgentOutbound` that this SDK does not know. `raw` is the JSON value. */
@@ -334,12 +334,12 @@ export function encodeAgentOutbound(message: AgentOutbound): unknown {
  * The messages that the client receives on channel `fleetLive`.
  */
 export type FleetLiveInbound =
-  | FleetUpdateMessage
+  | { type: "fleet_update"; body: FleetAgentRecord }
   | FleetLiveInboundUnknown;
 
 /** A message of `FleetLiveInbound` that this SDK does not know. `raw` is the JSON value. */
 export interface FleetLiveInboundUnknown {
-  unknown: typeof unknownMessage;
+  type: typeof unknownMessage;
   raw: unknown;
 }
 
@@ -349,14 +349,18 @@ export interface FleetLiveInboundUnknown {
  */
 export function decodeFleetLiveInbound(value: unknown): FleetLiveInbound {
   if (typeof value === "object" && value !== null) {
-    return value as FleetLiveInbound;
+    const tag = (value as Record<string, unknown>)["type"];
+    switch (tag) {
+      case "fleet_update":
+        return value as FleetLiveInbound;
+    }
   }
-  return { unknown: unknownMessage, raw: value };
+  return { type: unknownMessage, raw: value };
 }
 
 /** Encode `FleetLiveInbound` as a JSON value. */
 export function encodeFleetLiveInbound(message: FleetLiveInbound): unknown {
-  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["unknown"] === unknownMessage) {
+  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["type"] === unknownMessage) {
     return (message as FleetLiveInboundUnknown).raw;
   }
   return message;
@@ -366,9 +370,9 @@ export function encodeFleetLiveInbound(message: FleetLiveInbound): unknown {
  * The messages that the client receives on channel `stackLive`.
  */
 export type StackLiveInbound =
-  | K8sEventMessage
-  | PodLogLineMessage
-  | LogGapMessage
+  | { type: "k8s_event"; body: K8sEvent }
+  | { type: "pod_log_line"; body: PodLogLine }
+  | { type: "log_gap"; body: LogGap }
   | StackLiveInboundUnknown;
 
 /** A message of `StackLiveInbound` that this SDK does not know. `raw` is the JSON value. */

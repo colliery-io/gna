@@ -17,7 +17,7 @@ mod unions;
 pub use normalize::{Error, Options, normalize};
 
 /// The version of the IR shape. Change it when the shape changes.
-pub const IR_VERSION: u32 = 6;
+pub const IR_VERSION: u32 = 7;
 
 /// Which application the document describes (GNA-A-0002).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -140,6 +140,10 @@ pub struct Union {
     pub members: Vec<UnionMember>,
     /// The name of the unknown case. It differs from each member name.
     pub unknown_name: String,
+    /// Adjacent tagging: each member payload is an object with only the tag
+    /// and this property, which holds the message body (`{type, body}`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

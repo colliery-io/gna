@@ -114,7 +114,7 @@ impl PingClient {
     }
 
     /// Send `Ping`.
-    pub fn send_ping(&self, payload: Ping) -> Result<(), Error> {
+    pub fn send_ping(&self, payload: Reqid) -> Result<(), Error> {
         self.send(&PingOutbound::Ping(payload))
     }
 

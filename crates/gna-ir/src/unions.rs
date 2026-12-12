@@ -113,6 +113,11 @@ impl ChannelUnion<'_> {
 
         let tag = match self.explicit {
             Some(tag) if keys.len() > 1 || tags[0].1.contains_key(tag) => tag.to_owned(),
+            // One message: its tag is its one property with a tag value, when
+            // it has exactly one; then the tag is checked like any other.
+            _ if keys.len() == 1 && tags[0].1.len() == 1 => {
+                tags[0].1.keys().next().expect("one tag").clone()
+            }
             _ if keys.len() == 1 => {
                 return Ok(Some(Union {
                     tag: None,
@@ -121,6 +126,7 @@ impl ChannelUnion<'_> {
                         tag_value: None,
                     }],
                     unknown_name,
+                    content: None,
                 }));
             }
             _ => self.find_tag(&tags)?,
@@ -144,11 +150,47 @@ impl ChannelUnion<'_> {
                 tag_value: Some(value.clone()),
             });
         }
+        let content = self.content_property(&tag, keys, channel);
         Ok(Some(Union {
             tag: Some(tag),
             members,
             unknown_name,
+            content,
         }))
+    }
+
+    /// Adjacent tagging: the one property, beside the tag, that every member
+    /// payload has and no other.
+    fn content_property(
+        &self,
+        tag: &str,
+        keys: &[String],
+        channel: &crate::Channel,
+    ) -> Option<String> {
+        let mut content: Option<String> = None;
+        for key in keys {
+            let payload = channel
+                .messages
+                .iter()
+                .find(|m| &m.key == key)?
+                .payload
+                .as_ref()?;
+            let names = object_property_names(payload, self.components, 0)?;
+            let [a, b] = names.as_slice() else {
+                return None;
+            };
+            let other = match (a == tag, b == tag) {
+                (true, false) => b,
+                (false, true) => a,
+                _ => return None,
+            };
+            match &content {
+                None => content = Some(other.clone()),
+                Some(c) if c == other => {}
+                Some(_) => return None,
+            }
+        }
+        content
     }
 
     /// The one property that every member has with a tag value.
@@ -315,6 +357,28 @@ fn variant_label(schema: &Schema, index: usize) -> String {
     match &schema.kind {
         SchemaKind::Ref { name } => format!("`{name}`"),
         _ => format!("{index}"),
+    }
+}
+
+/// The property names of an object schema, through a component ref. `None`
+/// for any other kind.
+fn object_property_names(
+    schema: &Schema,
+    components: &[NamedSchema],
+    depth: usize,
+) -> Option<Vec<String>> {
+    if depth > MAX_DEPTH {
+        return None;
+    }
+    match &schema.kind {
+        SchemaKind::Ref { name } => {
+            let target = components.iter().find(|c| &c.name == name)?;
+            object_property_names(&target.schema, components, depth + 1)
+        }
+        SchemaKind::Object { properties, .. } => {
+            Some(properties.iter().map(|p| p.name.clone()).collect())
+        }
+        _ => None,
     }
 }
 

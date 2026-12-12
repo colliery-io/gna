@@ -5,7 +5,7 @@ expression: ir
 input_file: corpus/colliery/brokkr.yaml
 ---
 {
-  "ir_version": 6,
+  "ir_version": 7,
   "source_version": "3.0.0",
   "document_describes": "server",
   "info": {
@@ -151,7 +151,8 @@ input_file: corpus/colliery/brokkr.yaml
             "tag_value": "stack_changed"
           }
         ],
-        "unknown_name": "Unknown"
+        "unknown_name": "Unknown",
+        "content": "body"
       },
       "outbound": {
         "tag": "type",
@@ -181,7 +182,8 @@ input_file: corpus/colliery/brokkr.yaml
             "tag_value": "log_gap"
           }
         ],
-        "unknown_name": "Unknown"
+        "unknown_name": "Unknown",
+        "content": "body"
       },
       "description": "Internal two-way channel between the broker and one agent. The PAK must be an agent's (an admin or generator PAK gets 403). The upgrade answer carries the header x-brokkr-wire-capabilities (comma-separated; this broker sends \"work-order-telemetry\"): an agent sends K8sEvent and PodLogLine with a work_order_id and no stack_id only when the broker names that capability. The broker drops a control-plane variant that it receives on this channel, and a telemetry frame whose agent_id is not the connection's agent."
     },
@@ -202,12 +204,15 @@ input_file: corpus/colliery/brokkr.yaml
         }
       ],
       "inbound": {
+        "tag": "type",
         "members": [
           {
-            "message": "FleetUpdate"
+            "message": "FleetUpdate",
+            "tag_value": "fleet_update"
           }
         ],
-        "unknown_name": "Unknown"
+        "unknown_name": "Unknown",
+        "content": "body"
       },
       "description": "Read-only push of per-agent fleet records. Admin PAK only. Same subprotocol auth as stackLive. A lagging subscriber's missed frames are dropped with no marker. The broker ignores every frame the client sends."
     },
@@ -271,7 +276,8 @@ input_file: corpus/colliery/brokkr.yaml
             "tag_value": "log_gap"
           }
         ],
-        "unknown_name": "Unknown"
+        "unknown_name": "Unknown",
+        "content": "body"
       },
       "description": "Read-only, short-lived tail of the kube events and pod log lines of one stack. Allowed for an admin PAK or the PAK of the generator that owns the stack. A browser may pass the PAK as the subprotocol \"brokkr.pak.<PAK>\" in Sec-WebSocket-Protocol in place of the Authorization header; the broker echoes the subprotocol \"brokkr.v1\" when offered. The broker ignores every frame the client sends. When the subscriber lags, the broker sends a synthetic LogGap with a nil agent_id and reason buffer_full. Telemetry of a work order is not streamed here."
     }

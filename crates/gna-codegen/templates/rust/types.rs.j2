@@ -56,7 +56,14 @@ impl serde::Serialize for {{ item.name }} {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
 {% for v in item.variants %}
-{% if item.tag and v.ty %}
+{% if item.content and v.ty %}
+            Self::{{ v.name }}(payload) => {
+                let mut map = serde_json::Map::new();
+                map.insert({{ item.tag }}.to_owned(), {{ v.tag }});
+                map.insert({{ item.content }}.to_owned(), serde_json::to_value(payload).map_err(serde::ser::Error::custom)?);
+                map.serialize(serializer)
+            }
+{% elif item.tag and v.ty %}
             Self::{{ v.name }}(payload) => {
                 let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
                 if let Some(map) = value.as_object_mut() {
@@ -88,7 +95,10 @@ impl<'de> serde::Deserialize<'de> for {{ item.name }} {
         let tag = value.get({{ item.tag }}).cloned();
 {% for v in item.variants %}
         if tag == Some({{ v.tag }}) {
-{% if v.ty %}
+{% if v.ty and item.content %}
+            let body = value.get({{ item.content }}).cloned().unwrap_or(serde_json::Value::Null);
+            return serde_json::from_value(body).map(Self::{{ v.name }}).map_err(serde::de::Error::custom);
+{% elif v.ty %}
             return serde_json::from_value(value).map(Self::{{ v.name }}).map_err(serde::de::Error::custom);
 {% else %}
             return Ok(Self::{{ v.name }});

@@ -5,7 +5,7 @@ expression: ir
 input_file: corpus/asyncapi-spec/3.1/operation-security-asyncapi.yml
 ---
 {
-  "ir_version": 6,
+  "ir_version": 7,
   "source_version": "3.1.0",
   "document_describes": "server",
   "info": {

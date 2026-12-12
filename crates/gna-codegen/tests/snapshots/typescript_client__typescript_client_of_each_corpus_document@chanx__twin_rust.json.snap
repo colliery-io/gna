@@ -47,12 +47,10 @@ import {
   encodeTopicHubOutbound,
   encodeTopicHubRoomTopicOutbound,
   type ChatInbound,
-  type ChatMessage,
   type ChatOutbound,
-  type EchoMessage,
-  type PingMessage,
-  type PostMessage,
-  type ReportMessage,
+  type ChatPayload,
+  type PostPayload,
+  type ReportPayload,
   type RoomTopicInbound,
   type RoomTopicOutbound,
   type TopicHubOutbound,
@@ -115,18 +113,18 @@ export class ChatClient {
   }
 
   /** Send `ChatMessage`. */
-  sendChatMessage(payload: ChatMessage): void {
-    this.send(payload);
+  sendChatMessage(payload: ChatPayload): void {
+    this.send({ action: "chat", payload: payload });
   }
 
   /** Send `PingMessage`. */
-  sendPingMessage(payload: PingMessage): void {
-    this.send(payload);
+  sendPingMessage(payload: null): void {
+    this.send({ action: "ping", payload: payload });
   }
 
   /** Send `ReportMessage`. */
-  sendReportMessage(payload: ReportMessage): void {
-    this.send(payload);
+  sendReportMessage(payload: ReportPayload): void {
+    this.send({ action: "report", payload: payload });
   }
 
   /** The next message. Rejects with `ClosedError` when the client stopped. */
@@ -193,13 +191,13 @@ export class RoomTopicClient {
   }
 
   /** Send `EchoMessage`. */
-  sendEchoMessage(payload: EchoMessage): void {
-    this.send(payload);
+  sendEchoMessage(payload: PostPayload): void {
+    this.send({ action: "echo", payload: payload });
   }
 
   /** Send `PostMessage`. */
-  sendPostMessage(payload: PostMessage): void {
-    this.send(payload);
+  sendPostMessage(payload: PostPayload): void {
+    this.send({ action: "post", payload: payload });
   }
 
   /** The next message. Rejects with `ClosedError` when the client stopped. */
@@ -266,8 +264,8 @@ export class TopicHubClient {
   }
 
   /** Send `PingMessage`. */
-  sendPingMessage(payload: PingMessage): void {
-    this.send(payload);
+  sendPingMessage(payload: null): void {
+    this.send({ action: "ping", payload: payload });
   }
 
   /** Close the connection. It does not reconnect. */
@@ -323,13 +321,13 @@ export class TopicHubRoomTopicClient {
   }
 
   /** Send `EchoMessage`. */
-  sendEchoMessage(payload: EchoMessage): void {
-    this.send(payload);
+  sendEchoMessage(payload: PostPayload): void {
+    this.send({ action: "echo", payload: payload });
   }
 
   /** Send `PostMessage`. */
-  sendPostMessage(payload: PostMessage): void {
-    this.send(payload);
+  sendPostMessage(payload: PostPayload): void {
+    this.send({ action: "post", payload: payload });
   }
 
   /** The next message. Rejects with `ClosedError` when the client stopped. */

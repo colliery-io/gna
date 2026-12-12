@@ -68,7 +68,9 @@ fn a_server_document_gives_the_client_its_sends_as_inbound() {
 
     let outbound = chat.outbound.as_ref().unwrap();
     assert_eq!(outbound.members[0].message, "ping");
-    assert_eq!(outbound.tag, None, "one member needs no tag");
+    // One message with one property of a tag value: that is its tag, and it
+    // is checked (GNA-T-0027).
+    assert_eq!(outbound.tag.as_deref(), Some("type"));
 }
 
 #[test]

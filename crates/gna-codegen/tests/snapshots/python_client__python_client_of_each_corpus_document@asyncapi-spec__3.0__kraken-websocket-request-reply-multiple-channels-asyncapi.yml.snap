@@ -167,9 +167,9 @@ class PingClient:
         value = _ping_outbound.dump_python(message, mode="json")
         return await self._client.try_send(value, binary=False)
 
-    async def send_ping(self, payload: Ping) -> None:
+    async def send_ping(self, payload: Reqid) -> None:
         """Send `Ping`."""
-        await self.send(payload)
+        await self.send(PingOutboundPing(reqid=payload))
 
     async def close(self) -> None:
         """Close the connection. It does not reconnect."""

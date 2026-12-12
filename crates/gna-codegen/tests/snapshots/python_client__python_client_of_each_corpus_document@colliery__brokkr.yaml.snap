@@ -116,29 +116,29 @@ class AgentClient:
         value = _agent_outbound.dump_python(message, mode="json")
         return await self._client.try_send(value, binary=False)
 
-    async def send_heartbeat(self, payload: HeartbeatMessage) -> None:
+    async def send_heartbeat(self, payload: Heartbeat) -> None:
         """Send `Heartbeat`."""
-        await self.send(payload)
+        await self.send(AgentOutboundHeartbeat(body=payload))
 
-    async def send_agent_event(self, payload: AgentEventMessage) -> None:
+    async def send_agent_event(self, payload: AgentEvent) -> None:
         """Send `AgentEvent`."""
-        await self.send(payload)
+        await self.send(AgentOutboundAgentEvent(body=payload))
 
-    async def send_agent_health(self, payload: AgentHealthMessage) -> None:
+    async def send_agent_health(self, payload: DeploymentHealth) -> None:
         """Send `AgentHealth`."""
-        await self.send(payload)
+        await self.send(AgentOutboundAgentHealth(body=payload))
 
-    async def send_k8s_event(self, payload: K8sEventMessage) -> None:
+    async def send_k8s_event(self, payload: K8sEvent) -> None:
         """Send `K8sEvent`."""
-        await self.send(payload)
+        await self.send(AgentOutboundK8sEvent(body=payload))
 
-    async def send_pod_log_line(self, payload: PodLogLineMessage) -> None:
+    async def send_pod_log_line(self, payload: PodLogLine) -> None:
         """Send `PodLogLine`."""
-        await self.send(payload)
+        await self.send(AgentOutboundPodLogLine(body=payload))
 
-    async def send_log_gap(self, payload: LogGapMessage) -> None:
+    async def send_log_gap(self, payload: LogGap) -> None:
         """Send `LogGap`."""
-        await self.send(payload)
+        await self.send(AgentOutboundLogGap(body=payload))
 
     async def recv(self) -> AgentInbound:
         """The next message. Raises `ClosedError` when the client stopped."""

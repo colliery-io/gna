@@ -58,6 +58,8 @@ enum Item {
         doc: Vec<String>,
         /// The tag property as a Rust string literal.
         tag: Option<String>,
+        /// Adjacent tagging: the content property as a Rust string literal.
+        content: Option<String>,
         variants: Vec<RVariant>,
         unknown: String,
     },
@@ -130,10 +132,12 @@ fn item(def: &TypeDef, boxed: &BTreeSet<(String, String)>) -> Item {
             tag,
             variants,
             unknown,
+            content,
         } => Item::Tagged {
             name,
             doc,
             tag: tag.as_ref().map(|t| format!("{t:?}")),
+            content: content.as_ref().map(|c| format!("{c:?}")),
             variants: variants
                 .iter()
                 .map(|v| RVariant {

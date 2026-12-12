@@ -13,9 +13,6 @@ pub type Depth = i64;
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Heartbeat {
-    /// Always `"heartbeat"`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub event: Option<String>,
 }
 
 /// Time interval associated with ohlc subscription in minutes.
@@ -88,8 +85,6 @@ pub enum Status {
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Subscribe {
-    /// Always `"subscribe"`.
-    pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pair: Option<Pair>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -215,9 +210,6 @@ pub struct SystemStatus {
     #[serde(rename = "connectionID")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connection_id: Option<i64>,
-    /// Always `"systemStatus"`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub event: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<Status>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -229,8 +221,6 @@ pub type Token = String;
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Unsubscribe {
-    /// Always `"unsubscribe"`.
-    pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pair: Option<Pair>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -260,13 +250,19 @@ pub enum HeartbeatInbound {
 
 impl HeartbeatInbound {
     /// The payload property whose value names the message.
-    pub const TAG: Option<&'static str> = None;
+    pub const TAG: Option<&'static str> = Some("event");
 }
 
 impl serde::Serialize for HeartbeatInbound {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
-            Self::Heartbeat(payload) => payload.serialize(serializer),
+            Self::Heartbeat(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("event".to_owned(), serde_json::Value::from("heartbeat"));
+                }
+                value.serialize(serializer)
+            }
             Self::Unknown(value) => value.serialize(serializer),
         }
     }
@@ -275,8 +271,9 @@ impl serde::Serialize for HeartbeatInbound {
 impl<'de> serde::Deserialize<'de> for HeartbeatInbound {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let value = serde_json::Value::deserialize(deserializer)?;
-        if let Ok(payload) = serde_json::from_value(value.clone()) {
-            return Ok(Self::Heartbeat(payload));
+        let tag = value.get("event").cloned();
+        if tag == Some(serde_json::Value::from("heartbeat")) {
+            return serde_json::from_value(value).map(Self::Heartbeat).map_err(serde::de::Error::custom);
         }
         Ok(Self::Unknown(value))
     }
@@ -285,20 +282,25 @@ impl<'de> serde::Deserialize<'de> for HeartbeatInbound {
 /// The messages that the client sends on channel `ping`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PingOutbound {
-    Ping(Ping),
+    Ping(Reqid),
     /// A message that this SDK does not know, as JSON.
     Unknown(serde_json::Value),
 }
 
 impl PingOutbound {
     /// The payload property whose value names the message.
-    pub const TAG: Option<&'static str> = None;
+    pub const TAG: Option<&'static str> = Some("event");
 }
 
 impl serde::Serialize for PingOutbound {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
-            Self::Ping(payload) => payload.serialize(serializer),
+            Self::Ping(payload) => {
+                let mut map = serde_json::Map::new();
+                map.insert("event".to_owned(), serde_json::Value::from("ping"));
+                map.insert("reqid".to_owned(), serde_json::to_value(payload).map_err(serde::ser::Error::custom)?);
+                map.serialize(serializer)
+            }
             Self::Unknown(value) => value.serialize(serializer),
         }
     }
@@ -307,8 +309,10 @@ impl serde::Serialize for PingOutbound {
 impl<'de> serde::Deserialize<'de> for PingOutbound {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let value = serde_json::Value::deserialize(deserializer)?;
-        if let Ok(payload) = serde_json::from_value(value.clone()) {
-            return Ok(Self::Ping(payload));
+        let tag = value.get("event").cloned();
+        if tag == Some(serde_json::Value::from("ping")) {
+            let body = value.get("reqid").cloned().unwrap_or(serde_json::Value::Null);
+            return serde_json::from_value(body).map(Self::Ping).map_err(serde::de::Error::custom);
         }
         Ok(Self::Unknown(value))
     }
@@ -324,13 +328,19 @@ pub enum SubscribeOutbound {
 
 impl SubscribeOutbound {
     /// The payload property whose value names the message.
-    pub const TAG: Option<&'static str> = None;
+    pub const TAG: Option<&'static str> = Some("event");
 }
 
 impl serde::Serialize for SubscribeOutbound {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
-            Self::Subscribe(payload) => payload.serialize(serializer),
+            Self::Subscribe(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("event".to_owned(), serde_json::Value::from("subscribe"));
+                }
+                value.serialize(serializer)
+            }
             Self::Unknown(value) => value.serialize(serializer),
         }
     }
@@ -339,8 +349,9 @@ impl serde::Serialize for SubscribeOutbound {
 impl<'de> serde::Deserialize<'de> for SubscribeOutbound {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let value = serde_json::Value::deserialize(deserializer)?;
-        if let Ok(payload) = serde_json::from_value(value.clone()) {
-            return Ok(Self::Subscribe(payload));
+        let tag = value.get("event").cloned();
+        if tag == Some(serde_json::Value::from("subscribe")) {
+            return serde_json::from_value(value).map(Self::Subscribe).map_err(serde::de::Error::custom);
         }
         Ok(Self::Unknown(value))
     }
@@ -356,13 +367,19 @@ pub enum SystemStatusInbound {
 
 impl SystemStatusInbound {
     /// The payload property whose value names the message.
-    pub const TAG: Option<&'static str> = None;
+    pub const TAG: Option<&'static str> = Some("event");
 }
 
 impl serde::Serialize for SystemStatusInbound {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
-            Self::SystemStatus(payload) => payload.serialize(serializer),
+            Self::SystemStatus(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("event".to_owned(), serde_json::Value::from("systemStatus"));
+                }
+                value.serialize(serializer)
+            }
             Self::Unknown(value) => value.serialize(serializer),
         }
     }
@@ -371,8 +388,9 @@ impl serde::Serialize for SystemStatusInbound {
 impl<'de> serde::Deserialize<'de> for SystemStatusInbound {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let value = serde_json::Value::deserialize(deserializer)?;
-        if let Ok(payload) = serde_json::from_value(value.clone()) {
-            return Ok(Self::SystemStatus(payload));
+        let tag = value.get("event").cloned();
+        if tag == Some(serde_json::Value::from("systemStatus")) {
+            return serde_json::from_value(value).map(Self::SystemStatus).map_err(serde::de::Error::custom);
         }
         Ok(Self::Unknown(value))
     }
@@ -388,13 +406,19 @@ pub enum UnsubscribeOutbound {
 
 impl UnsubscribeOutbound {
     /// The payload property whose value names the message.
-    pub const TAG: Option<&'static str> = None;
+    pub const TAG: Option<&'static str> = Some("event");
 }
 
 impl serde::Serialize for UnsubscribeOutbound {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
-            Self::Unsubscribe(payload) => payload.serialize(serializer),
+            Self::Unsubscribe(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("event".to_owned(), serde_json::Value::from("unsubscribe"));
+                }
+                value.serialize(serializer)
+            }
             Self::Unknown(value) => value.serialize(serializer),
         }
     }
@@ -403,8 +427,9 @@ impl serde::Serialize for UnsubscribeOutbound {
 impl<'de> serde::Deserialize<'de> for UnsubscribeOutbound {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let value = serde_json::Value::deserialize(deserializer)?;
-        if let Ok(payload) = serde_json::from_value(value.clone()) {
-            return Ok(Self::Unsubscribe(payload));
+        let tag = value.get("event").cloned();
+        if tag == Some(serde_json::Value::from("unsubscribe")) {
+            return serde_json::from_value(value).map(Self::Unsubscribe).map_err(serde::de::Error::custom);
         }
         Ok(Self::Unknown(value))
     }

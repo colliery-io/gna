@@ -43,15 +43,15 @@ import {
   decodeFleetLiveInbound,
   decodeStackLiveInbound,
   encodeAgentOutbound,
-  type AgentEventMessage,
-  type AgentHealthMessage,
+  type AgentEvent,
   type AgentInbound,
   type AgentOutbound,
+  type DeploymentHealth,
   type FleetLiveInbound,
-  type HeartbeatMessage,
-  type K8sEventMessage,
-  type LogGapMessage,
-  type PodLogLineMessage,
+  type Heartbeat,
+  type K8sEvent,
+  type LogGap,
+  type PodLogLine,
   type StackLiveInbound,
 } from "./types.js";
 
@@ -118,33 +118,33 @@ export class AgentClient {
   }
 
   /** Send `Heartbeat`. */
-  sendHeartbeat(payload: HeartbeatMessage): void {
-    this.send(payload);
+  sendHeartbeat(payload: Heartbeat): void {
+    this.send({ type: "heartbeat", body: payload });
   }
 
   /** Send `AgentEvent`. */
-  sendAgentEvent(payload: AgentEventMessage): void {
-    this.send(payload);
+  sendAgentEvent(payload: AgentEvent): void {
+    this.send({ type: "agent_event", body: payload });
   }
 
   /** Send `AgentHealth`. */
-  sendAgentHealth(payload: AgentHealthMessage): void {
-    this.send(payload);
+  sendAgentHealth(payload: DeploymentHealth): void {
+    this.send({ type: "agent_health", body: payload });
   }
 
   /** Send `K8sEvent`. */
-  sendK8sEvent(payload: K8sEventMessage): void {
-    this.send(payload);
+  sendK8sEvent(payload: K8sEvent): void {
+    this.send({ type: "k8s_event", body: payload });
   }
 
   /** Send `PodLogLine`. */
-  sendPodLogLine(payload: PodLogLineMessage): void {
-    this.send(payload);
+  sendPodLogLine(payload: PodLogLine): void {
+    this.send({ type: "pod_log_line", body: payload });
   }
 
   /** Send `LogGap`. */
-  sendLogGap(payload: LogGapMessage): void {
-    this.send(payload);
+  sendLogGap(payload: LogGap): void {
+    this.send({ type: "log_gap", body: payload });
   }
 
   /** The next message. Rejects with `ClosedError` when the client stopped. */

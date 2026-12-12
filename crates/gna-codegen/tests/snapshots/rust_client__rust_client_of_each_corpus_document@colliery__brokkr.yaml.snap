@@ -79,32 +79,32 @@ impl AgentClient {
     }
 
     /// Send `Heartbeat`.
-    pub fn send_heartbeat(&self, payload: HeartbeatMessage) -> Result<(), Error> {
+    pub fn send_heartbeat(&self, payload: Heartbeat) -> Result<(), Error> {
         self.send(&AgentOutbound::Heartbeat(payload))
     }
 
     /// Send `AgentEvent`.
-    pub fn send_agent_event(&self, payload: AgentEventMessage) -> Result<(), Error> {
+    pub fn send_agent_event(&self, payload: AgentEvent) -> Result<(), Error> {
         self.send(&AgentOutbound::AgentEvent(payload))
     }
 
     /// Send `AgentHealth`.
-    pub fn send_agent_health(&self, payload: AgentHealthMessage) -> Result<(), Error> {
+    pub fn send_agent_health(&self, payload: DeploymentHealth) -> Result<(), Error> {
         self.send(&AgentOutbound::AgentHealth(payload))
     }
 
     /// Send `K8sEvent`.
-    pub fn send_k8s_event(&self, payload: K8sEventMessage) -> Result<(), Error> {
+    pub fn send_k8s_event(&self, payload: K8sEvent) -> Result<(), Error> {
         self.send(&AgentOutbound::K8sEvent(payload))
     }
 
     /// Send `PodLogLine`.
-    pub fn send_pod_log_line(&self, payload: PodLogLineMessage) -> Result<(), Error> {
+    pub fn send_pod_log_line(&self, payload: PodLogLine) -> Result<(), Error> {
         self.send(&AgentOutbound::PodLogLine(payload))
     }
 
     /// Send `LogGap`.
-    pub fn send_log_gap(&self, payload: LogGapMessage) -> Result<(), Error> {
+    pub fn send_log_gap(&self, payload: LogGap) -> Result<(), Error> {
         self.send(&AgentOutbound::LogGap(payload))
     }
 
