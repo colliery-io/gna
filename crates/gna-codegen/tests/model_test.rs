@@ -107,3 +107,82 @@ fn a_message_in_both_directions_has_one_type() {
     let hello = variants.iter().find(|v| v.name == "Hello").unwrap();
     assert_eq!(hello.ty, Some(TypeRef::Named("Hello".into())));
 }
+
+const FORMATS: &str = r##"
+asyncapi: 3.1.0
+info: { title: T, version: "1" }
+channels:
+  c:
+    address: /c
+    messages:
+      m:
+        payload:
+          type: object
+          properties:
+            count: { type: integer, minimum: 0 }
+            small: { type: integer, format: int32, minimum: 0 }
+            signed: { type: integer }
+            raw: { type: array, items: { type: integer, minimum: 0, maximum: 255 } }
+            blob: { type: string, contentEncoding: base64 }
+            id: { type: string, format: uuid }
+            at: { type: string, format: date-time }
+operations:
+  send:
+    action: send
+    channel: { $ref: "#/channels/c" }
+"##;
+
+fn field_types(m: &Model) -> Vec<(String, TypeRef)> {
+    let TypeBody::Struct { fields, .. } = def(m, "M") else {
+        panic!()
+    };
+    fields
+        .iter()
+        .map(|f| (f.name.clone(), f.ty.clone()))
+        .collect()
+}
+
+#[test]
+fn formats_map_to_tighter_types() {
+    let loaded = gna_asyncapi::load::load_str(FORMATS).unwrap();
+    let ir = gna_ir::normalize(&loaded, Default::default()).unwrap();
+    let plain = field_types(&model::build(&ir).unwrap());
+    let typed = field_types(
+        &model::build_with(
+            &ir,
+            model::ModelOptions {
+                typed_formats: true,
+            },
+        )
+        .unwrap(),
+    );
+    let ty = |fields: &[(String, TypeRef)], name: &str| {
+        fields.iter().find(|(n, _)| n == name).unwrap().1.clone()
+    };
+    assert_eq!(
+        ty(&plain, "count"),
+        TypeRef::Integer {
+            bits32: false,
+            unsigned: true
+        }
+    );
+    assert_eq!(
+        ty(&plain, "small"),
+        TypeRef::Integer {
+            bits32: true,
+            unsigned: true
+        }
+    );
+    assert_eq!(
+        ty(&plain, "signed"),
+        TypeRef::Integer {
+            bits32: false,
+            unsigned: false
+        }
+    );
+    assert_eq!(ty(&plain, "raw"), TypeRef::Bytes { base64: false });
+    assert_eq!(ty(&plain, "blob"), TypeRef::Bytes { base64: true });
+    assert_eq!(ty(&plain, "id"), TypeRef::String);
+    assert_eq!(ty(&typed, "id"), TypeRef::Uuid);
+    assert_eq!(ty(&typed, "at"), TypeRef::DateTime);
+}

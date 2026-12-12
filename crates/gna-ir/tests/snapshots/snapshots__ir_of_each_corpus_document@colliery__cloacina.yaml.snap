@@ -5,7 +5,7 @@ expression: ir
 input_file: corpus/colliery/cloacina.yaml
 ---
 {
-  "ir_version": 5,
+  "ir_version": 6,
   "source_version": "3.0.0",
   "document_describes": "server",
   "info": {
@@ -486,7 +486,9 @@ input_file: corpus/colliery/cloacina.yaml
       "schema": {
         "kind": "array",
         "items": {
-          "kind": "integer"
+          "kind": "integer",
+          "minimum": 0.0,
+          "maximum": 255.0
         },
         "description": "A Rust `Vec<u8>`, which serde_json writes as an array of numbers."
       }
@@ -584,7 +586,8 @@ input_file: corpus/colliery/cloacina.yaml
             "required": true,
             "schema": {
               "kind": "string",
-              "description": "Base64 of the raw bytes of `delivery_outbox.payload`."
+              "description": "Base64 of the raw bytes of `delivery_outbox.payload`.",
+              "content_encoding": "base64"
             }
           },
           {
@@ -666,7 +669,8 @@ input_file: corpus/colliery/cloacina.yaml
             "required": true,
             "schema": {
               "kind": "string",
-              "description": "Base64 of the state of the reactor and its accumulators."
+              "description": "Base64 of the state of the reactor and its accumulators.",
+              "content_encoding": "base64"
             }
           },
           {
@@ -683,7 +687,8 @@ input_file: corpus/colliery/cloacina.yaml
             "schema": {
               "kind": "integer",
               "description": "The agent's count of this checkpoint (u64); it rises with each one.",
-              "format": "int64"
+              "format": "int64",
+              "minimum": 0.0
             }
           }
         ]
@@ -770,7 +775,8 @@ input_file: corpus/colliery/cloacina.yaml
             "schema": {
               "kind": "integer",
               "description": "The version that is stored now (u64).",
-              "format": "int64"
+              "format": "int64",
+              "minimum": 0.0
             }
           }
         ]
@@ -908,7 +914,8 @@ input_file: corpus/colliery/cloacina.yaml
       "schema": {
         "kind": "integer",
         "description": "The substrate protocol version (u32). This server speaks 1.",
-        "format": "int32"
+        "format": "int32",
+        "minimum": 0.0
       }
     },
     {
@@ -1000,7 +1007,9 @@ input_file: corpus/colliery/cloacina.yaml
             "schema": {
               "kind": "array",
               "items": {
-                "kind": "integer"
+                "kind": "integer",
+                "minimum": 0.0,
+                "maximum": 255.0
               },
               "nullable": true,
               "description": "The inputs of the firing (`Option<Vec<u8>>`). Left out when None (`skip_serializing_if = \"Option::is_none\"`, `default`); serde also reads null as None."

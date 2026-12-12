@@ -5,7 +5,7 @@ expression: ir
 input_file: corpus/asyncapi-spec/3.1/application-headers-asyncapi.yml
 ---
 {
-  "ir_version": 5,
+  "ir_version": 6,
   "source_version": "3.1.0",
   "document_describes": "server",
   "info": {
@@ -113,7 +113,8 @@ input_file: corpus/asyncapi-spec/3.1/application-headers-asyncapi.yml
             "required": false,
             "schema": {
               "kind": "integer",
-              "description": "Light intensity measured in lumens."
+              "description": "Light intensity measured in lumens.",
+              "minimum": 0.0
             }
           },
           {

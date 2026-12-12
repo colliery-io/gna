@@ -15,7 +15,7 @@ pub type ApplicationInstanceId = String;
 pub struct LightMeasuredPayload {
     /// Light intensity measured in lumens.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub lumens: Option<i64>,
+    pub lumens: Option<u64>,
     #[serde(rename = "sentAt")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sent_at: Option<SentAt>,

@@ -5,7 +5,7 @@ expression: ir
 input_file: corpus/gna/mixed-frames.yaml
 ---
 {
-  "ir_version": 5,
+  "ir_version": 6,
   "source_version": "3.1.0",
   "document_describes": "server",
   "info": {

@@ -5,7 +5,7 @@ expression: ir
 input_file: corpus/asyncapi-spec/3.0/streetlights-mqtt-asyncapi.yml
 ---
 {
-  "ir_version": 5,
+  "ir_version": 6,
   "source_version": "3.0.0",
   "document_describes": "server",
   "info": {
@@ -210,7 +210,9 @@ input_file: corpus/asyncapi-spec/3.0/streetlights-mqtt-asyncapi.yml
             "required": false,
             "schema": {
               "kind": "integer",
-              "description": "Percentage to which the light should be dimmed to."
+              "description": "Percentage to which the light should be dimmed to.",
+              "minimum": 0.0,
+              "maximum": 100.0
             }
           },
           {
@@ -234,7 +236,8 @@ input_file: corpus/asyncapi-spec/3.0/streetlights-mqtt-asyncapi.yml
             "required": false,
             "schema": {
               "kind": "integer",
-              "description": "Light intensity measured in lumens."
+              "description": "Light intensity measured in lumens.",
+              "minimum": 0.0
             }
           },
           {

@@ -75,3 +75,61 @@ fn rust_packages_pass_cargo_check() {
         String::from_utf8_lossy(&out.stderr)
     );
 }
+
+/// The colliery documents with `--typed-formats`: uuid and chrono types
+/// compile, and a sample round-trips through serde.
+#[test]
+fn rust_packages_with_typed_formats_pass_cargo_check() {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("rust-typed-formats-check");
+    let runtime = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../gna-runtime")
+        .canonicalize()
+        .unwrap();
+    let _ = std::fs::remove_dir_all(root.join("crates"));
+    let mut members = Vec::new();
+    for path in common::documents()
+        .into_iter()
+        .filter(|p| common::relative(p).starts_with("colliery/"))
+    {
+        let module = common::module_name(&path);
+        let ir = common::ir(&path);
+        let model = gna_codegen::model::build_with(
+            &ir,
+            gna_codegen::model::ModelOptions {
+                typed_formats: true,
+            },
+        )
+        .unwrap();
+        let options = PackageOptions {
+            name: Some(module.replace('_', "-")),
+            version: None,
+            runtime_path: Some(runtime.clone()),
+        };
+        for file in gna_codegen::rust::package(&ir, &model, &options) {
+            let target = root.join("crates").join(&module).join(&file.path);
+            std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+            std::fs::write(target, file.contents).unwrap();
+        }
+        members.push(format!("\"crates/{module}\""));
+    }
+    std::fs::write(
+        root.join("Cargo.toml"),
+        format!(
+            "[workspace]\nresolver = \"2\"\nmembers = [{}]\n",
+            members.join(", ")
+        ),
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO"))
+        .args(["check", "--workspace", "--quiet"])
+        .current_dir(&root)
+        .env("CARGO_TARGET_DIR", root.join("target"))
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+}

@@ -12,7 +12,7 @@ input_file: corpus/asyncapi-spec/2.6/streetlights-mqtt.yml
 pub struct DimLightPayload {
     /// Percentage to which the light should be dimmed to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub percentage: Option<i64>,
+    pub percentage: Option<u64>,
     #[serde(rename = "sentAt")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sent_at: Option<SentAt>,
@@ -22,7 +22,7 @@ pub struct DimLightPayload {
 pub struct LightMeasuredPayload {
     /// Light intensity measured in lumens.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub lumens: Option<i64>,
+    pub lumens: Option<u64>,
     #[serde(rename = "sentAt")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sent_at: Option<SentAt>,

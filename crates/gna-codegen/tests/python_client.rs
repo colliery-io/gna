@@ -112,3 +112,84 @@ fn python_packages_pass_ty_and_import() {
         .args(["-W", "error", "-c", &imports])
         .current_dir(&pkgs));
 }
+
+/// The colliery documents with `--typed-formats`: UUID and datetime types
+/// pass ty, import, and decode a brokkr sample.
+#[test]
+fn python_packages_with_typed_formats_pass_ty_and_import() {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("python-typed-formats-check");
+    let pkgs = root.join("pkgs");
+    let _ = std::fs::remove_dir_all(&pkgs);
+    std::fs::create_dir_all(&pkgs).unwrap();
+    let runtime = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../runtimes/python")
+        .canonicalize()
+        .unwrap();
+    let mut modules = Vec::new();
+    for path in common::documents()
+        .into_iter()
+        .filter(|p| common::relative(p).starts_with("colliery/"))
+    {
+        let module = common::module_name(&path);
+        let ir = common::ir(&path);
+        let model = gna_codegen::model::build_with(
+            &ir,
+            gna_codegen::model::ModelOptions {
+                typed_formats: true,
+            },
+        )
+        .unwrap();
+        let options = PackageOptions {
+            name: Some(module.clone()),
+            version: None,
+            runtime_path: None,
+        };
+        for file in gna_codegen::python::package(&ir, &model, &options) {
+            let Some(rel) = file.path.strip_prefix("src/") else {
+                continue;
+            };
+            let target = pkgs.join(rel);
+            std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+            std::fs::write(target, file.contents).unwrap();
+        }
+        modules.push(module);
+    }
+    let uv = uv();
+    let venv = root.join(".venv");
+    if !venv.join("bin/python").exists() {
+        run(Command::new(&uv).args(["venv", "--quiet"]).arg(&venv));
+    }
+    run(Command::new(&uv)
+        .args(["pip", "install", "--quiet", "--python"])
+        .arg(venv.join("bin/python"))
+        .arg("pydantic>=2.11")
+        .arg("-e")
+        .arg(&runtime));
+    run(Command::new(&uv)
+        .args([
+            "tool",
+            "run",
+            "--from",
+            "ty==1.4.0",
+            "ty",
+            "check",
+            "--python",
+        ])
+        .arg(&venv)
+        .arg(".")
+        .current_dir(&pkgs));
+    let mut script: String = modules
+        .iter()
+        .map(|m| format!("import {m}.client\n"))
+        .collect();
+    script.push_str(
+        "import uuid, datetime\n\
+         from pydantic import TypeAdapter\n\
+         from d_colliery_brokkr_yaml.types import Heartbeat\n\
+         hb = TypeAdapter(Heartbeat).validate_python({'agent_id': '00000000-0000-4000-8000-000000000000', 'sent_at': '2026-01-01T00:00:00Z'})\n\
+         assert isinstance(hb.agent_id, uuid.UUID), hb\n",
+    );
+    run(Command::new(venv.join("bin/python"))
+        .args(["-W", "error", "-c", &script])
+        .current_dir(&pkgs));
+}

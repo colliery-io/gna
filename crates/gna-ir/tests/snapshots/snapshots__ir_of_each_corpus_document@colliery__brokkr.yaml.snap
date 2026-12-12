@@ -5,7 +5,7 @@ expression: ir
 input_file: corpus/colliery/brokkr.yaml
 ---
 {
-  "ir_version": 5,
+  "ir_version": 6,
   "source_version": "3.0.0",
   "document_describes": "server",
   "info": {
@@ -929,7 +929,8 @@ input_file: corpus/colliery/brokkr.yaml
             "required": true,
             "schema": {
               "kind": "integer",
-              "description": "u64 in the code."
+              "description": "u64 in the code.",
+              "minimum": 0.0
             }
           },
           {

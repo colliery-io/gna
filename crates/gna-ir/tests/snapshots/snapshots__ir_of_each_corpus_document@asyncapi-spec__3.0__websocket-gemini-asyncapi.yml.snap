@@ -5,7 +5,7 @@ expression: ir
 input_file: corpus/asyncapi-spec/3.0/websocket-gemini-asyncapi.yml
 ---
 {
-  "ir_version": 5,
+  "ir_version": 6,
   "source_version": "3.0.0",
   "document_describes": "server",
   "info": {

@@ -64,6 +64,9 @@ fn value(schema: &Schema, ir: &Ir, depth: usize) -> Value {
             Some(items) => json!([value(items, ir, depth + 1)]),
             None => json!([]),
         },
+        SchemaKind::String if schema.content_encoding.as_deref() == Some("base64") => {
+            Value::String("dGV4dA==".into())
+        }
         SchemaKind::String => Value::String(match schema.format.as_deref() {
             Some("date-time") => "2026-01-01T00:00:00Z".into(),
             Some("date") => "2026-01-01".into(),

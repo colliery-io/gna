@@ -66,6 +66,9 @@ impl<'d, 'a> SchemaBuilder<'d, 'a> {
             .get("deprecated")
             .and_then(Value::as_bool)
             .unwrap_or(false);
+        schema.minimum = object.get("minimum").and_then(Value::as_f64);
+        schema.maximum = object.get("maximum").and_then(Value::as_f64);
+        schema.content_encoding = string(object, "contentEncoding");
         schema.nullable = matches!(object.get("type"), Some(Value::Array(types)) if types.iter().any(|t| t == "null"))
             || object
                 .get("nullable")

@@ -88,7 +88,17 @@ pub enum TypeRef {
     String,
     Integer {
         bits32: bool,
+        /// `minimum: 0` or a `uint` format.
+        unsigned: bool,
     },
+    /// Bytes: an array of integers 0..255 in JSON, or a base64 string.
+    Bytes {
+        base64: bool,
+    },
+    /// A UUID string (`format: uuid`), with the `typed_formats` option.
+    Uuid,
+    /// A date-time string (`format: date-time`), with the `typed_formats` option.
+    DateTime,
     Number,
     Boolean,
     /// Any JSON value.
@@ -135,7 +145,9 @@ impl std::error::Error for Error {}
 const RESERVED: &[&str] = &[
     "any",
     "array",
+    "base64bytes",
     "basemodel",
+    "bytelist",
     "bool",
     "boolean",
     "box",
@@ -174,10 +186,24 @@ const RESERVED: &[&str] = &[
     "vec",
 ];
 
+/// Options of the type model.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ModelOptions {
+    /// `format: uuid` and `date-time` become UUID and date-time types, not
+    /// strings.
+    pub typed_formats: bool,
+}
+
 /// Build the type model of an IR.
 pub fn build(ir: &Ir) -> Result<Model, Error> {
+    build_with(ir, ModelOptions::default())
+}
+
+/// Build the type model of an IR with options.
+pub fn build_with(ir: &Ir, options: ModelOptions) -> Result<Model, Error> {
     let mut builder = Builder {
         ir,
+        options,
         types: Vec::new(),
         used: HashSet::new(),
         components: BTreeMap::new(),
@@ -200,6 +226,7 @@ pub fn build(ir: &Ir) -> Result<Model, Error> {
 
 struct Builder<'a> {
     ir: &'a Ir,
+    options: ModelOptions,
     types: Vec<TypeDef>,
     /// Folded names in use.
     used: HashSet<String>,
@@ -445,10 +472,25 @@ impl Builder<'_> {
     /// A type that needs no name of its own.
     fn inline_ref(&mut self, schema: &Schema, hint: &str) -> Result<TypeRef, Error> {
         let base = match &schema.kind {
-            SchemaKind::String => TypeRef::String,
+            SchemaKind::String => {
+                match (schema.content_encoding.as_deref(), schema.format.as_deref()) {
+                    (Some("base64"), _) => TypeRef::Bytes { base64: true },
+                    (_, Some("uuid")) if self.options.typed_formats => TypeRef::Uuid,
+                    (_, Some("date-time")) if self.options.typed_formats => TypeRef::DateTime,
+                    _ => TypeRef::String,
+                }
+            }
             SchemaKind::Integer => TypeRef::Integer {
-                bits32: schema.format.as_deref() == Some("int32"),
+                bits32: matches!(schema.format.as_deref(), Some("int32" | "uint32")),
+                unsigned: schema.minimum.is_some_and(|m| m >= 0.0)
+                    || schema
+                        .format
+                        .as_deref()
+                        .is_some_and(|f| f.starts_with("uint")),
             },
+            SchemaKind::Array { items: Some(items) } if is_byte(items) => {
+                TypeRef::Bytes { base64: false }
+            }
             SchemaKind::Number => TypeRef::Number,
             SchemaKind::Boolean => TypeRef::Boolean,
             SchemaKind::Null => TypeRef::Null,
@@ -594,6 +636,14 @@ impl Builder<'_> {
     }
 }
 
+/// An integer from 0 to 255: a byte.
+fn is_byte(schema: &Schema) -> bool {
+    matches!(schema.kind, SchemaKind::Integer)
+        && schema.minimum.is_some_and(|m| m >= 0.0)
+        && schema.maximum.is_some_and(|m| m <= 255.0)
+        && !schema.nullable
+}
+
 fn is_map(schema: &Schema) -> bool {
     matches!(&schema.kind, SchemaKind::Object { properties, .. } if properties.is_empty())
 }
@@ -678,4 +728,29 @@ pub(crate) fn fold(name: &str) -> String {
         .filter(|c| c.is_alphanumeric())
         .flat_map(char::to_lowercase)
         .collect()
+}
+
+impl Model {
+    /// True when some type reference of the model holds a reference that
+    /// `pred` accepts, at any depth.
+    pub fn uses(&self, pred: impl Fn(&TypeRef) -> bool + Copy) -> bool {
+        fn walk(t: &TypeRef, pred: &impl Fn(&TypeRef) -> bool) -> bool {
+            pred(t)
+                || match t {
+                    TypeRef::List(i) | TypeRef::Map(i) | TypeRef::Nullable(i) => walk(i, pred),
+                    _ => false,
+                }
+        }
+        self.types.iter().any(|def| match &def.body {
+            TypeBody::Struct { fields, extra } => {
+                fields.iter().any(|f| walk(&f.ty, &pred))
+                    || extra.as_ref().is_some_and(|e| walk(e, &pred))
+            }
+            TypeBody::Tagged { variants, .. } | TypeBody::Untagged { variants } => variants
+                .iter()
+                .any(|v| v.ty.as_ref().is_some_and(|t| walk(t, &pred))),
+            TypeBody::Alias { target } => walk(target, &pred),
+            TypeBody::StringEnum { .. } => false,
+        })
+    }
 }

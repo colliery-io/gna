@@ -46,6 +46,8 @@ pub fn types(model: &Model, title: &str, version: &str) -> String {
             aliases,
             class_names,
             unknown_tag => py_str(UNKNOWN_TAG),
+            byte_list => model.uses(|t| matches!(t, TypeRef::Bytes { base64: false })),
+            base64 => model.uses(|t| matches!(t, TypeRef::Bytes { base64: true })),
         })
         .expect("the template renders")
 }
@@ -340,6 +342,10 @@ fn annotation(t: &TypeRef) -> String {
     match t {
         TypeRef::String => "str".into(),
         TypeRef::Integer { .. } => "int".into(),
+        TypeRef::Bytes { base64: false } => "ByteList".into(),
+        TypeRef::Bytes { base64: true } => "Base64Bytes".into(),
+        TypeRef::Uuid => "_uuid.UUID".into(),
+        TypeRef::DateTime => "_dt.datetime".into(),
         TypeRef::Number => "float".into(),
         TypeRef::Boolean => "bool".into(),
         TypeRef::Any => "Any".into(),

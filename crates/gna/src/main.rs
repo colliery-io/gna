@@ -35,6 +35,10 @@ enum Command {
         /// Depend on the gna runtime at this path, not on a published version.
         #[arg(long)]
         runtime_path: Option<PathBuf>,
+        /// Map `format: uuid` and `date-time` to UUID and date-time types
+        /// (Rust uuid/chrono, Python UUID/datetime), not strings.
+        #[arg(long)]
+        typed_formats: bool,
     },
     /// Print the intermediate representation of an AsyncAPI document as JSON.
     Ir {
@@ -90,6 +94,7 @@ fn main() -> ExitCode {
             name,
             package_version,
             runtime_path,
+            typed_formats,
         } => generate(
             &document,
             lang,
@@ -100,6 +105,7 @@ fn main() -> ExitCode {
                 version: package_version,
                 runtime_path,
             },
+            gna_codegen::model::ModelOptions { typed_formats },
         ),
         Command::Ir {
             document,
@@ -143,12 +149,13 @@ fn generate(
     out: &Path,
     document_describes: gna_ir::Side,
     options: gna_codegen::package::PackageOptions,
+    model_options: gna_codegen::model::ModelOptions,
 ) -> ExitCode {
     let ir = match load(document, document_describes) {
         Ok(ir) => ir,
         Err(code) => return code,
     };
-    let model = match gna_codegen::model::build(&ir) {
+    let model = match gna_codegen::model::build_with(&ir, model_options) {
         Ok(m) => m,
         Err(e) => return fail(document, &e),
     };

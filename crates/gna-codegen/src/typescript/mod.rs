@@ -158,6 +158,9 @@ fn ty(t: &TypeRef) -> String {
     match t {
         TypeRef::String => "string".into(),
         TypeRef::Integer { .. } | TypeRef::Number => "number".into(),
+        // Plain types: the JSON form, with no conversion.
+        TypeRef::Bytes { base64: false } => "Array<number>".into(),
+        TypeRef::Bytes { base64: true } | TypeRef::Uuid | TypeRef::DateTime => "string".into(),
         TypeRef::Boolean => "boolean".into(),
         TypeRef::Any => "unknown".into(),
         TypeRef::Null => "null".into(),

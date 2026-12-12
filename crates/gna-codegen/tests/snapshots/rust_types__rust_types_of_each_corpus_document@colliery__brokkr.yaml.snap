@@ -151,7 +151,7 @@ pub struct K8sEventMessage {
 pub struct LogGap {
     pub agent_id: String,
     /// u64 in the code.
-    pub dropped_count: i64,
+    pub dropped_count: u64,
     pub reason: GapReason,
     pub since_ts: String,
     pub stack_id: String,

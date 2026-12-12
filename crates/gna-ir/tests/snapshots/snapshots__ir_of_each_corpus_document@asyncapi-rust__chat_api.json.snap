@@ -5,7 +5,7 @@ expression: ir
 input_file: corpus/asyncapi-rust/chat_api.json
 ---
 {
-  "ir_version": 5,
+  "ir_version": 6,
   "source_version": "3.0.0",
   "document_describes": "server",
   "info": {
@@ -58,7 +58,8 @@ input_file: corpus/asyncapi-rust/chat_api.json
                 "schema": {
                   "kind": "integer",
                   "description": "Unix timestamp",
-                  "format": "uint64"
+                  "format": "uint64",
+                  "minimum": 0.0
                 }
               },
               {
