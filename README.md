@@ -34,6 +34,8 @@ gna generate api.yaml --lang python --out ./api-sdk --templates ./my-templates
 
 A file in the folder replaces the built-in entry with the same name, for example `client.py.j2` or `_runtime/_client.py`. The other entries stay built in. A name that is not in the set stops generation, and the error lists the names. Files whose names start with a dot are skipped.
 
+The variables that each template gets, and how they are versioned, are in [docs/templates.md](docs/templates.md).
+
 ## Build
 
 ```sh

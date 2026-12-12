@@ -6,8 +6,9 @@
 //! written as it is. `gna generate --templates <dir>` replaces entries by
 //! name; the others stay built in.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 
@@ -140,7 +141,12 @@ impl std::error::Error for TemplateError {}
 pub struct Templates {
     lang: Lang,
     overrides: BTreeMap<String, String>,
+    record: Option<Arc<Mutex<Contract>>>,
 }
+
+/// The variables that each rendered entry got: by entry name, each path
+/// (`clients[].name`) with the kinds of value seen there.
+pub type Contract = BTreeMap<String, BTreeMap<String, BTreeSet<String>>>;
 
 impl Templates {
     /// The built-in set.
@@ -148,7 +154,23 @@ impl Templates {
         Self {
             lang,
             overrides: BTreeMap::new(),
+            record: None,
         }
+    }
+
+    /// Record the variables that each render gets, for the contract test
+    /// (GNA-T-0048). [`Templates::recorded`] gives them.
+    pub fn recording(mut self) -> Self {
+        self.record = Some(Arc::default());
+        self
+    }
+
+    /// What [`Templates::recording`] has recorded so far.
+    pub fn recorded(&self) -> Contract {
+        self.record
+            .as_ref()
+            .map(|r| r.lock().expect("not poisoned").clone())
+            .unwrap_or_default()
     }
 
     /// The built-in set with `overrides` (name to text). A name that is not
@@ -166,7 +188,11 @@ impl Templates {
                 )));
             }
         }
-        Ok(Self { lang, overrides })
+        Ok(Self {
+            lang,
+            overrides,
+            record: None,
+        })
     }
 
     /// The text of an entry: the override, or the built-in text.
@@ -183,8 +209,18 @@ impl Templates {
         }
     }
 
-    /// Render a rendered entry with `context`.
+    /// Render a rendered entry with `context`, plus `ir_version`: the version
+    /// of the template contract (docs/templates.md).
     pub fn render(&self, name: &str, context: impl Serialize) -> Result<String, TemplateError> {
+        let context = minijinja::context! {
+            ir_version => gna_ir::IR_VERSION,
+            ..minijinja::Value::from_serialize(&context)
+        };
+        if let Some(record) = &self.record {
+            let mut contract = record.lock().expect("not poisoned");
+            let paths = contract.entry(name.to_owned()).or_default();
+            walk(&context, "", paths);
+        }
         let mut env = minijinja::Environment::new();
         env.set_trim_blocks(true);
         env.set_lstrip_blocks(true);
@@ -196,5 +232,51 @@ impl Templates {
             .map_err(error)?
             .render(context)
             .map_err(error)
+    }
+}
+
+/// Record the path and the kind of each value under `value`.
+fn walk(value: &minijinja::Value, path: &str, out: &mut BTreeMap<String, BTreeSet<String>>) {
+    use minijinja::value::ValueKind;
+    if !path.is_empty() {
+        let kind = match value.kind() {
+            ValueKind::Undefined | ValueKind::None => "none",
+            ValueKind::Bool => "bool",
+            ValueKind::Number => "number",
+            ValueKind::String => "string",
+            ValueKind::Seq | ValueKind::Iterable => "list",
+            ValueKind::Map => "map",
+            _ => "other",
+        };
+        out.entry(path.to_owned())
+            .or_default()
+            .insert(kind.to_owned());
+    }
+    match value.kind() {
+        ValueKind::Map => {
+            if let Ok(keys) = value.try_iter() {
+                for key in keys {
+                    let child = value.get_item(&key).unwrap_or_default();
+                    let key = key
+                        .as_str()
+                        .map(str::to_owned)
+                        .unwrap_or_else(|| key.to_string());
+                    let child_path = if path.is_empty() {
+                        key
+                    } else {
+                        format!("{path}.{key}")
+                    };
+                    walk(&child, &child_path, out);
+                }
+            }
+        }
+        ValueKind::Seq | ValueKind::Iterable => {
+            if let Ok(items) = value.try_iter() {
+                for item in items {
+                    walk(&item, &format!("{path}[]"), out);
+                }
+            }
+        }
+        _ => {}
     }
 }
