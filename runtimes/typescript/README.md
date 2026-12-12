@@ -2,6 +2,8 @@
 
 The runtime of the TypeScript SDKs that [Gná](https://github.com/colliery-io/gna) generates. It holds one WebSocket connection with the global `WebSocket` (Node 22+ and browsers) and keeps it up: reconnect with backoff and jitter, an idle timeout, and auth on each handshake. Where there is no global, such as on Node 20, give a constructor in `Config.webSocket` (for example from the `ws` package).
 
+It is not published: gna copies this source into each generated package as `src/runtime.ts` (GNA-A-0004). The examples import it by its package name; in a generated SDK, import from the SDK.
+
 ```ts
 import { WebSocket } from "ws";
 import { Client } from "@colliery-io/gna-runtime";

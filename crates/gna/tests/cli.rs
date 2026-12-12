@@ -159,22 +159,3 @@ fn generate_writes_a_typescript_package() {
     }
     let _ = std::fs::remove_dir_all(&out);
 }
-
-#[test]
-fn a_runtime_path_that_does_not_exist_fails() {
-    let out = std::env::temp_dir().join(format!("gna-cli-runtime-missing-{}", std::process::id()));
-    let result = gna(&[
-        "generate",
-        &corpus("asyncapi-rust/chat_api.json"),
-        "--lang",
-        "python",
-        "--out",
-        out.to_str().unwrap(),
-        "--runtime-path",
-        "no/such/runtime",
-    ]);
-    assert!(!result.status.success());
-    let stderr = String::from_utf8_lossy(&result.stderr);
-    assert!(stderr.contains("no/such/runtime"), "{stderr}");
-    assert!(!out.exists());
-}

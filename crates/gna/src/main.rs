@@ -32,9 +32,6 @@ enum Command {
         /// The package version. Default: 0.1.0.
         #[arg(long)]
         package_version: Option<String>,
-        /// Depend on the gna runtime at this path, not on a published version.
-        #[arg(long)]
-        runtime_path: Option<PathBuf>,
         /// Map `format: uuid` and `date-time` to UUID and date-time types
         /// (Rust uuid/chrono, Python UUID/datetime), not strings.
         #[arg(long)]
@@ -100,39 +97,22 @@ fn main() -> ExitCode {
             document_describes,
             name,
             package_version,
-            runtime_path,
             typed_formats,
             types_only,
             rust_dependencies,
-        } => {
-            // A manifest needs an absolute path: a relative one is read from
-            // wherever the package is installed (GNA-T-0041).
-            let runtime_path = match runtime_path.map(|p| p.canonicalize().map_err(|e| (p, e))) {
-                None => None,
-                Some(Ok(path)) => Some(path),
-                Some(Err((path, e))) => {
-                    eprintln!(
-                        "error: the runtime path {} does not open: {e}",
-                        path.display()
-                    );
-                    return ExitCode::FAILURE;
-                }
-            };
-            generate(
-                &document,
-                lang,
-                &out,
-                document_describes.into(),
-                gna_codegen::package::PackageOptions {
-                    name,
-                    version: package_version,
-                    runtime_path,
-                    types_only,
-                    rust_dependencies,
-                },
-                gna_codegen::model::ModelOptions { typed_formats },
-            )
-        }
+        } => generate(
+            &document,
+            lang,
+            &out,
+            document_describes.into(),
+            gna_codegen::package::PackageOptions {
+                name,
+                version: package_version,
+                types_only,
+                rust_dependencies,
+            },
+            gna_codegen::model::ModelOptions { typed_formats },
+        ),
         Command::Ir {
             document,
             document_describes,

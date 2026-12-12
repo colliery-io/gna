@@ -6,6 +6,9 @@ readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.10"
 dependencies = ["websockets>=14"]
+# Not published: gna copies this source into each generated package
+# (GNA-A-0004). PyPI refuses an upload with this classifier.
+classifiers = ["Private :: Do Not Upload"]
 
 [project.urls]
 Repository = "https://github.com/colliery-io/gna"

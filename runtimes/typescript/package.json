@@ -1,6 +1,7 @@
 {
   "name": "@colliery-io/gna-runtime",
   "version": "0.0.0",
+  "private": true,
   "description": "The runtime of the TypeScript SDKs that Gná generates: WebSocket connection, reconnect, heartbeat and auth",
   "license": "Apache-2.0",
   "repository": {

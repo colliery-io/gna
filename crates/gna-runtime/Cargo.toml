@@ -6,6 +6,8 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
+# Not published: gna copies this source into each generated crate (GNA-A-0004).
+publish = false
 
 [dependencies]
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }

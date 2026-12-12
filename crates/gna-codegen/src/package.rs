@@ -1,7 +1,5 @@
 //! What every package emitter shares: options and output files.
 
-use std::path::PathBuf;
-
 use gna_ir::Ir;
 
 /// Options of a generated package.
@@ -11,9 +9,7 @@ pub struct PackageOptions {
     pub name: Option<String>,
     /// The package version. Default: 0.1.0.
     pub version: Option<String>,
-    /// Depend on the runtime at this path instead of a published version.
-    pub runtime_path: Option<PathBuf>,
-    /// Write the types only: no client and no runtime dependency, for a
+    /// Write the types only: no client and no runtime, for a
     /// program that brings its own transport (for example in a browser).
     pub types_only: bool,
     /// More `Cargo.toml` dependency lines for the Rust crate, such as the
