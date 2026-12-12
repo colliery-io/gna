@@ -351,7 +351,21 @@ fn field(f: &Field, py_name: &str) -> PyField {
         (TypeRef::Nullable(_), false) => (annotation(&f.ty), Some("None".to_owned())),
         (t, true) => (annotation(t), None),
         (TypeRef::Null, false) => ("None".to_owned(), Some("None".to_owned())),
-        (t, false) => (format!("{} | None", annotation(t)), Some("None".to_owned())),
+        // Optional and not nullable: None means "absent", so the field is
+        // left out of the JSON, not sent as null (GNA-T-0030).
+        (t, false) => {
+            let alias = if py_name != f.name {
+                format!(", alias={}", py_str(&f.name))
+            } else {
+                String::new()
+            };
+            return PyField {
+                name: py_name.to_owned(),
+                annotation: format!("{} | None", annotation(t)),
+                default: Some(format!("Field(None{alias}, exclude_if=_is_none)")),
+                doc,
+            };
+        }
     };
     let default = match default {
         Some(d) => Some(with_alias(&d, &f.name, py_name)),
@@ -531,9 +545,9 @@ pub fn package(
         "Client SDK"
     };
     let deps = if options.types_only {
-        "\"pydantic>=2.11\"".to_owned()
+        "\"pydantic>=2.12\"".to_owned()
     } else {
-        format!("{}, \"pydantic>=2.11\"", py_str(&runtime))
+        format!("{}, \"pydantic>=2.12\"", py_str(&runtime))
     };
     let pyproject = format!(
         "[project]\nname = {name}\nversion = {version}\ndescription = {desc}\nrequires-python = \">=3.10\"\n\

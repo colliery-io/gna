@@ -20,22 +20,27 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Discriminator, Field, PlainSerializer, Tag
 
 
+def _is_none(value: Any) -> bool:
+    """An optional field that is not nullable is left out when None."""
+    return value is None
+
+
 class DimLightPayload(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
-    percentage: int | None = None
+    percentage: int | None = Field(None, exclude_if=_is_none)
     """Percentage to which the light should be dimmed to."""
 
-    sent_at: SentAt | None = Field(None, alias="sentAt")
+    sent_at: SentAt | None = Field(None, alias="sentAt", exclude_if=_is_none)
 
 
 class LightMeasuredPayload(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
-    lumens: int | None = None
+    lumens: int | None = Field(None, exclude_if=_is_none)
     """Light intensity measured in lumens."""
 
-    sent_at: SentAt | None = Field(None, alias="sentAt")
+    sent_at: SentAt | None = Field(None, alias="sentAt", exclude_if=_is_none)
 
 
 class LightingMeasuredOutboundUnknown(BaseModel):

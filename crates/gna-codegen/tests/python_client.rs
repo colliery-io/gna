@@ -89,7 +89,7 @@ fn python_packages_pass_ty_and_import() {
     run(Command::new(&uv)
         .args(["pip", "install", "--quiet", "--python"])
         .arg(venv.join("bin/python"))
-        .arg("pydantic>=2.11")
+        .arg("pydantic>=2.12")
         .arg("-e")
         .arg(&runtime));
     run(Command::new(&uv)
@@ -105,10 +105,20 @@ fn python_packages_pass_ty_and_import() {
         .arg(&venv)
         .arg(".")
         .current_dir(&pkgs));
-    let imports: String = modules
+    let mut imports: String = modules
         .iter()
         .map(|m| format!("import {m}.client\n"))
         .collect();
+    // GNA-T-0030: an optional field that is not nullable is left out when
+    // None; a required nullable field is sent as null.
+    imports.push_str(
+        "from d_colliery_cloacina_yaml.types import DeliveryReactorCheckpoint, DeliveryPush\n\
+         cp = DeliveryReactorCheckpoint(epoch=1, protocol_version=1, reactor_name='r', state=b'x', version=1)\n\
+         dumped = cp.model_dump(mode='json')\n\
+         assert 'firings' not in dumped, dumped\n\
+         push = DeliveryPush(id=1, kind='k', payload_b64=b'x', protocol_version=1, recipient='r', tenant_id=None)\n\
+         assert push.model_dump(mode='json')['tenant_id'] is None\n",
+    );
     run(Command::new(venv.join("bin/python"))
         .args(["-W", "error", "-c", &imports])
         .current_dir(&pkgs));
@@ -164,7 +174,7 @@ fn python_packages_with_typed_formats_pass_ty_and_import() {
     run(Command::new(&uv)
         .args(["pip", "install", "--quiet", "--python"])
         .arg(venv.join("bin/python"))
-        .arg("pydantic>=2.11")
+        .arg("pydantic>=2.12")
         .arg("-e")
         .arg(&runtime));
     run(Command::new(&uv)

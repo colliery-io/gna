@@ -20,6 +20,11 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Discriminator, Field, PlainSerializer, Tag
 
 
+def _is_none(value: Any) -> bool:
+    """An optional field that is not nullable is left out when None."""
+    return value is None
+
+
 class QueueOutboundUnknown(BaseModel):
     """A message of `QueueOutbound` that this SDK does not know. Its fields are kept as they came."""
 
@@ -29,7 +34,7 @@ class QueueOutboundUnknown(BaseModel):
 class ReceiveSumResult(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
-    result: float | None = None
+    result: float | None = Field(None, exclude_if=_is_none)
 
 
 class RpcQueueInboundUnknown(BaseModel):
@@ -41,7 +46,7 @@ class RpcQueueInboundUnknown(BaseModel):
 class RequestSum(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
-    numbers: list[float] | None = None
+    numbers: list[float] | None = Field(None, exclude_if=_is_none)
 
 QueueOutbound = Annotated[ReceiveSumResult | QueueOutboundUnknown, Field(union_mode="left_to_right")]
 """The messages that the client sends on channel `queue`."""

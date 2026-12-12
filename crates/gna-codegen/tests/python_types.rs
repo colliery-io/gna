@@ -87,7 +87,7 @@ fn python_types_pass_ty_and_import() {
     run(Command::new(&uv)
         .args(["pip", "install", "--quiet", "--python"])
         .arg(venv.join("bin/python"))
-        .arg("pydantic>=2.11"));
+        .arg("pydantic>=2.12"));
     run(Command::new(&uv)
         .args([
             "tool",

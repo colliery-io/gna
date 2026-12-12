@@ -20,6 +20,11 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Discriminator, Field, PlainSerializer, Tag
 
 
+def _is_none(value: Any) -> bool:
+    """An optional field that is not nullable is left out when None."""
+    return value is None
+
+
 class HttpsExampleComBooksIdInboundUnknown(BaseModel):
     """A message of `HttpsExampleComBooksIdInbound` that this SDK does not know. Its fields are kept as they came."""
 
@@ -29,15 +34,15 @@ class HttpsExampleComBooksIdInboundUnknown(BaseModel):
 class Book2(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
-    id: str | None = Field(None, alias="@id")
+    id: str | None = Field(None, alias="@id", exclude_if=_is_none)
 
-    type: str | None = Field(None, alias="@type")
+    type: str | None = Field(None, alias="@type", exclude_if=_is_none)
 
-    abstract: str | None = None
+    abstract: str | None = Field(None, exclude_if=_is_none)
 
-    isbn: str | None = None
+    isbn: str | None = Field(None, exclude_if=_is_none)
 
-    name: str | None = None
+    name: str | None = Field(None, exclude_if=_is_none)
 
 
 class HttpsExampleComBooksIdOutboundUnknown(BaseModel):
@@ -49,15 +54,15 @@ class HttpsExampleComBooksIdOutboundUnknown(BaseModel):
 class Book(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
-    id: str | None = Field(None, alias="@id")
+    id: str | None = Field(None, alias="@id", exclude_if=_is_none)
 
-    type: str | None = Field(None, alias="@type")
+    type: str | None = Field(None, alias="@type", exclude_if=_is_none)
 
-    abstract: str | None = None
+    abstract: str | None = Field(None, exclude_if=_is_none)
 
-    isbn: str | None = None
+    isbn: str | None = Field(None, exclude_if=_is_none)
 
-    name: str | None = None
+    name: str | None = Field(None, exclude_if=_is_none)
 
 HttpsExampleComBooksIdInbound = Annotated[Book2 | HttpsExampleComBooksIdInboundUnknown, Field(union_mode="left_to_right")]
 """The messages that the client receives on channel `https___example.com_books__id_`."""

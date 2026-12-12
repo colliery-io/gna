@@ -20,10 +20,15 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Discriminator, Field, PlainSerializer, Tag
 
 
+def _is_none(value: Any) -> bool:
+    """An optional field that is not nullable is left out when None."""
+    return value is None
+
+
 class Heartbeat(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
-    event: str | None = None
+    event: str | None = Field(None, exclude_if=_is_none)
 
 
 class Ping(BaseModel):
@@ -31,15 +36,15 @@ class Ping(BaseModel):
 
     event: Literal["ping"] = "ping"
 
-    reqid: Reqid | None = None
+    reqid: Reqid | None = Field(None, exclude_if=_is_none)
 
 
 class Pong(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
-    event: str | None = None
+    event: str | None = Field(None, exclude_if=_is_none)
 
-    reqid: Reqid | None = None
+    reqid: Reqid | None = Field(None, exclude_if=_is_none)
 
 
 class Subscribe(BaseModel):
@@ -47,27 +52,27 @@ class Subscribe(BaseModel):
 
     event: Literal["subscribe"] = "subscribe"
 
-    pair: Pair | None = None
+    pair: Pair | None = Field(None, exclude_if=_is_none)
 
-    reqid: Reqid | None = None
+    reqid: Reqid | None = Field(None, exclude_if=_is_none)
 
-    subscription: SubscribeSubscription | None = None
+    subscription: SubscribeSubscription | None = Field(None, exclude_if=_is_none)
 
 
 class SubscribeSubscription(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
-    depth: Depth | None = None
+    depth: Depth | None = Field(None, exclude_if=_is_none)
 
-    interval: Interval | None = None
+    interval: Interval | None = Field(None, exclude_if=_is_none)
 
     name: Name
 
-    ratecounter: Ratecounter | None = None
+    ratecounter: Ratecounter | None = Field(None, exclude_if=_is_none)
 
-    snapshot: Snapshot | None = None
+    snapshot: Snapshot | None = Field(None, exclude_if=_is_none)
 
-    token: Token | None = None
+    token: Token | None = Field(None, exclude_if=_is_none)
 
 
 class SubscriptionStatusCommon(BaseModel):
@@ -75,27 +80,27 @@ class SubscriptionStatusCommon(BaseModel):
 
     event: Literal["subscriptionStatus"] = "subscriptionStatus"
 
-    pair: Pair | None = None
+    pair: Pair | None = Field(None, exclude_if=_is_none)
 
-    reqid: Reqid | None = None
+    reqid: Reqid | None = Field(None, exclude_if=_is_none)
 
-    status: Status | None = None
+    status: Status | None = Field(None, exclude_if=_is_none)
 
-    subscription: SubscriptionStatusCommonSubscription | None = None
+    subscription: SubscriptionStatusCommonSubscription | None = Field(None, exclude_if=_is_none)
 
 
 class SubscriptionStatusCommonSubscription(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
-    depth: Depth | None = None
+    depth: Depth | None = Field(None, exclude_if=_is_none)
 
-    interval: Interval | None = None
+    interval: Interval | None = Field(None, exclude_if=_is_none)
 
-    maxratecount: Maxratecount | None = None
+    maxratecount: Maxratecount | None = Field(None, exclude_if=_is_none)
 
     name: Name
 
-    token: Token | None = None
+    token: Token | None = Field(None, exclude_if=_is_none)
 
 
 class SubscriptionStatusError(BaseModel):
@@ -105,27 +110,27 @@ class SubscriptionStatusError(BaseModel):
 
     event: Literal["subscriptionStatus"] = "subscriptionStatus"
 
-    pair: Pair | None = None
+    pair: Pair | None = Field(None, exclude_if=_is_none)
 
-    reqid: Reqid | None = None
+    reqid: Reqid | None = Field(None, exclude_if=_is_none)
 
-    status: Status | None = None
+    status: Status | None = Field(None, exclude_if=_is_none)
 
-    subscription: SubscriptionStatusErrorSubscription | None = None
+    subscription: SubscriptionStatusErrorSubscription | None = Field(None, exclude_if=_is_none)
 
 
 class SubscriptionStatusErrorSubscription(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
-    depth: Depth | None = None
+    depth: Depth | None = Field(None, exclude_if=_is_none)
 
-    interval: Interval | None = None
+    interval: Interval | None = Field(None, exclude_if=_is_none)
 
-    maxratecount: Maxratecount | None = None
+    maxratecount: Maxratecount | None = Field(None, exclude_if=_is_none)
 
     name: Name
 
-    token: Token | None = None
+    token: Token | None = Field(None, exclude_if=_is_none)
 
 
 class SubscriptionStatusSuccess(BaseModel):
@@ -139,40 +144,40 @@ class SubscriptionStatusSuccess(BaseModel):
 
     event: Literal["subscriptionStatus"] = "subscriptionStatus"
 
-    pair: Pair | None = None
+    pair: Pair | None = Field(None, exclude_if=_is_none)
 
-    reqid: Reqid | None = None
+    reqid: Reqid | None = Field(None, exclude_if=_is_none)
 
-    status: Status | None = None
+    status: Status | None = Field(None, exclude_if=_is_none)
 
-    subscription: SubscriptionStatusSuccessSubscription | None = None
+    subscription: SubscriptionStatusSuccessSubscription | None = Field(None, exclude_if=_is_none)
 
 
 class SubscriptionStatusSuccessSubscription(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
-    depth: Depth | None = None
+    depth: Depth | None = Field(None, exclude_if=_is_none)
 
-    interval: Interval | None = None
+    interval: Interval | None = Field(None, exclude_if=_is_none)
 
-    maxratecount: Maxratecount | None = None
+    maxratecount: Maxratecount | None = Field(None, exclude_if=_is_none)
 
     name: Name
 
-    token: Token | None = None
+    token: Token | None = Field(None, exclude_if=_is_none)
 
 
 class SystemStatus(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
-    connection_id: int | None = Field(None, alias="connectionID")
+    connection_id: int | None = Field(None, alias="connectionID", exclude_if=_is_none)
     """The ID of the connection"""
 
-    event: str | None = None
+    event: str | None = Field(None, exclude_if=_is_none)
 
-    status: Status | None = None
+    status: Status | None = Field(None, exclude_if=_is_none)
 
-    version: str | None = None
+    version: str | None = Field(None, exclude_if=_is_none)
 
 
 class Unsubscribe(BaseModel):
@@ -180,23 +185,23 @@ class Unsubscribe(BaseModel):
 
     event: Literal["unsubscribe"] = "unsubscribe"
 
-    pair: Pair | None = None
+    pair: Pair | None = Field(None, exclude_if=_is_none)
 
-    reqid: Reqid | None = None
+    reqid: Reqid | None = Field(None, exclude_if=_is_none)
 
-    subscription: UnsubscribeSubscription | None = None
+    subscription: UnsubscribeSubscription | None = Field(None, exclude_if=_is_none)
 
 
 class UnsubscribeSubscription(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
-    depth: Depth | None = None
+    depth: Depth | None = Field(None, exclude_if=_is_none)
 
-    interval: Interval | None = None
+    interval: Interval | None = Field(None, exclude_if=_is_none)
 
     name: Name
 
-    token: Token | None = None
+    token: Token | None = Field(None, exclude_if=_is_none)
 
 
 class HeartbeatInboundUnknown(BaseModel):

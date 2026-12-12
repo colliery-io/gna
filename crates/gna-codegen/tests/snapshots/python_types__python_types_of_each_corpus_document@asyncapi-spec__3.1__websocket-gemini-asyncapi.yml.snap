@@ -20,6 +20,11 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Discriminator, Field, PlainSerializer, Tag
 
 
+def _is_none(value: Any) -> bool:
+    """An optional field that is not nullable is left out when None."""
+    return value is None
+
+
 class Default(BaseModel):
     """This object is always part of the payload. In case of type=heartbeat, these are the only fields."""
 
@@ -32,21 +37,21 @@ class Default(BaseModel):
 class EventsItem(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
-    delta: float | None = None
+    delta: float | None = Field(None, exclude_if=_is_none)
     """The quantity changed. May be negative, if an order is filled or canceled. For initial messages, delta will equal remaining."""
 
-    price: float | None = None
+    price: float | None = Field(None, exclude_if=_is_none)
     """The price of this order book entry."""
 
-    reason: EventsItemReason | None = None
+    reason: EventsItemReason | None = Field(None, exclude_if=_is_none)
     """Indicates why the change has occurred. initial is for the initial response message, which will show the entire existing state of the order book."""
 
-    remaining: float | None = None
+    remaining: float | None = Field(None, exclude_if=_is_none)
     """The quantity remaining at that price level after this change occurred. May be zero if all orders at this price level have been filled or canceled."""
 
-    side: EventsItemSide | None = None
+    side: EventsItemSide | None = Field(None, exclude_if=_is_none)
 
-    type: EventsItemType | None = None
+    type: EventsItemType | None = Field(None, exclude_if=_is_none)
 
 
 class Heartbeat(BaseModel):

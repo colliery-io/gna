@@ -20,6 +20,11 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Discriminator, Field, PlainSerializer, Tag
 
 
+def _is_none(value: Any) -> bool:
+    """An optional field that is not nullable is left out when None."""
+    return value is None
+
+
 class UserSignedupInboundUnknown(BaseModel):
     """A message of `UserSignedupInbound` that this SDK does not know. Its fields are kept as they came."""
 
@@ -29,10 +34,10 @@ class UserSignedupInboundUnknown(BaseModel):
 class UserSignedUp(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
-    display_name: str | None = Field(None, alias="displayName")
+    display_name: str | None = Field(None, alias="displayName", exclude_if=_is_none)
     """Name of the user"""
 
-    email: str | None = None
+    email: str | None = Field(None, exclude_if=_is_none)
     """Email of the user"""
 
 UserSignedupInbound = Annotated[UserSignedUp | UserSignedupInboundUnknown, Field(union_mode="left_to_right")]

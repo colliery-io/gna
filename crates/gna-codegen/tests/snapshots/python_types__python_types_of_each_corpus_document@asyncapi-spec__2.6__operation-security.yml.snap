@@ -20,55 +20,60 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Discriminator, Field, PlainSerializer, Tag
 
 
+def _is_none(value: Any) -> bool:
+    """An optional field that is not nullable is left out when None."""
+    return value is None
+
+
 class AuthorizationRevocationData(BaseModel):
     """The Authorization Revocation payload."""
 
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
-    eias_token: str | None = Field(None, alias="eiasToken")
+    eias_token: str | None = Field(None, alias="eiasToken", exclude_if=_is_none)
     """The legacy eiasToken specific to the user"""
 
-    revocation_date: str | None = Field(None, alias="revocationDate")
+    revocation_date: str | None = Field(None, alias="revocationDate", exclude_if=_is_none)
     """Date and time when the authorization was revoked"""
 
-    revoke_reason: AuthorizationRevocationDataRevokeReason | None = Field(None, alias="revokeReason")
+    revoke_reason: AuthorizationRevocationDataRevokeReason | None = Field(None, alias="revokeReason", exclude_if=_is_none)
     """The reason for authorization revocation"""
 
-    user_id: str | None = Field(None, alias="userId")
+    user_id: str | None = Field(None, alias="userId", exclude_if=_is_none)
     """The immutable public userId for the user"""
 
-    username: str | None = None
+    username: str | None = Field(None, exclude_if=_is_none)
     """The username for the user."""
 
 
 class MetaData(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
-    deprecated: bool | None = None
+    deprecated: bool | None = Field(None, exclude_if=_is_none)
     """If this is a deprecated schema or topic."""
 
-    schema_version: str | None = Field(None, alias="schemaVersion")
+    schema_version: str | None = Field(None, alias="schemaVersion", exclude_if=_is_none)
     """The schema for this topic."""
 
-    topic: str | None = None
+    topic: str | None = Field(None, exclude_if=_is_none)
     """Topic subscribed to."""
 
 
 class Notification(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
-    data: AuthorizationRevocationData | None = None
+    data: AuthorizationRevocationData | None = Field(None, exclude_if=_is_none)
 
-    event_date: str | None = Field(None, alias="eventDate")
+    event_date: str | None = Field(None, alias="eventDate", exclude_if=_is_none)
     """The event date associated with this notification in UTC."""
 
-    notification_id: str | None = Field(None, alias="notificationId")
+    notification_id: str | None = Field(None, alias="notificationId", exclude_if=_is_none)
     """The notification Id."""
 
-    publish_attempt_count: int | None = Field(None, alias="publishAttemptCount")
+    publish_attempt_count: int | None = Field(None, alias="publishAttemptCount", exclude_if=_is_none)
     """The number of attempts made to publish this message."""
 
-    publish_date: str | None = Field(None, alias="publishDate")
+    publish_date: str | None = Field(None, alias="publishDate", exclude_if=_is_none)
     """The message publish date in UTC."""
 
 
@@ -81,9 +86,9 @@ class AuthorizationRevocationInboundUnknown(BaseModel):
 class Message(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
-    metadata: MetaData | None = None
+    metadata: MetaData | None = Field(None, exclude_if=_is_none)
 
-    notification: Notification | None = None
+    notification: Notification | None = Field(None, exclude_if=_is_none)
 
 AuthorizationRevocationDataRevokeReason = Literal["REVOKED_BY_APP", "REVOKED_BY_USER", "REVOKED_BY_ADMIN", "PASSWORD_CHANGE"]
 """The reason for authorization revocation"""

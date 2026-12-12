@@ -20,6 +20,11 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Discriminator, Field, PlainSerializer, Tag
 
 
+def _is_none(value: Any) -> bool:
+    """An optional field that is not nullable is left out when None."""
+    return value is None
+
+
 def _bytes_from_list(value: Any) -> Any:
     return bytes(value) if isinstance(value, list) else value
 
@@ -87,7 +92,7 @@ class DeliveryReactorCheckpoint(BaseModel):
 
     epoch: int
 
-    firings: list[ReactorFiring] | None = None
+    firings: list[ReactorFiring] | None = Field(None, exclude_if=_is_none)
     """Left out when empty (`skip_serializing_if = "Vec::is_empty"`, `default`)."""
 
     protocol_version: ProtocolVersion

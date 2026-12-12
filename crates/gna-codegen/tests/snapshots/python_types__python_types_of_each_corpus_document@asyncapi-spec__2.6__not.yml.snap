@@ -20,10 +20,15 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Discriminator, Field, PlainSerializer, Tag
 
 
+def _is_none(value: Any) -> bool:
+    """An optional field that is not nullable is left out when None."""
+    return value is None
+
+
 class TestSchema(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
-    key: Any | None = None
+    key: Any | None = Field(None, exclude_if=_is_none)
 
 
 class TestOutboundUnknown(BaseModel):

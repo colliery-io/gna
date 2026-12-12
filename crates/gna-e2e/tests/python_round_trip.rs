@@ -94,7 +94,7 @@ async fn every_corpus_channel_round_trips_in_python() {
         Command::new(&uv)
             .args(["pip", "install", "--quiet", "--python"])
             .arg(venv.join("bin/python"))
-            .arg("pydantic>=2.11")
+            .arg("pydantic>=2.12")
             .arg("-e")
             .arg(&runtime),
     );
