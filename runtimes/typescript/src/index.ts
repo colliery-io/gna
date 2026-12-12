@@ -210,7 +210,7 @@ export class Client {
         socket =
           Object.keys(init).length === 0
             ? new WebSocket(this.url())
-            : typeof process !== "undefined"
+            : (globalThis as { process?: unknown }).process !== undefined
               ? new WebSocket(this.url(), init as unknown as string[])
               : new WebSocket(this.url(), this.config.protocols);
       } catch (e) {

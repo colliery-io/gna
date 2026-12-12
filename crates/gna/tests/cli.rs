@@ -130,3 +130,32 @@ fn generate_writes_a_python_package() {
     }
     let _ = std::fs::remove_dir_all(&out);
 }
+
+#[test]
+fn generate_writes_a_typescript_package() {
+    let out = std::env::temp_dir().join(format!("gna-cli-generate-ts-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out);
+    let result = gna(&[
+        "generate",
+        &corpus("asyncapi-rust/chat_api.json"),
+        "--lang",
+        "typescript",
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    for file in [
+        "package.json",
+        "tsconfig.json",
+        "src/index.ts",
+        "src/types.ts",
+        "src/client.ts",
+    ] {
+        assert!(out.join(file).is_file(), "{file}");
+    }
+    let _ = std::fs::remove_dir_all(&out);
+}

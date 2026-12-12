@@ -155,10 +155,7 @@ fn generate(
     let files = match lang {
         Lang::Rust => gna_codegen::rust::package(&ir, &model, &options),
         Lang::Python => gna_codegen::python::package(&ir, &model, &options),
-        Lang::Typescript => {
-            eprintln!("error: `--lang {}` is not implemented yet", lang.name());
-            return ExitCode::FAILURE;
-        }
+        Lang::Typescript => gna_codegen::typescript::package(&ir, &model, &options),
     };
     for file in files {
         let path = out.join(&file.path);
