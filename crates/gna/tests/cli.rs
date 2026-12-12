@@ -99,3 +99,34 @@ fn ir_takes_the_document_side() {
     let ir: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(ir["document_describes"], "client");
 }
+
+#[test]
+fn generate_writes_a_python_package() {
+    let out = std::env::temp_dir().join(format!("gna-cli-generate-py-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out);
+    let result = gna(&[
+        "generate",
+        &corpus("asyncapi-rust/chat_api.json"),
+        "--lang",
+        "python",
+        "--out",
+        out.to_str().unwrap(),
+        "--name",
+        "chat-sdk",
+    ]);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    for file in [
+        "pyproject.toml",
+        "src/chat_sdk/__init__.py",
+        "src/chat_sdk/py.typed",
+        "src/chat_sdk/types.py",
+        "src/chat_sdk/client.py",
+    ] {
+        assert!(out.join(file).is_file(), "{file}");
+    }
+    let _ = std::fs::remove_dir_all(&out);
+}

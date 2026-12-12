@@ -154,7 +154,8 @@ fn generate(
     };
     let files = match lang {
         Lang::Rust => gna_codegen::rust::package(&ir, &model, &options),
-        Lang::Python | Lang::Typescript => {
+        Lang::Python => gna_codegen::python::package(&ir, &model, &options),
+        Lang::Typescript => {
             eprintln!("error: `--lang {}` is not implemented yet", lang.name());
             return ExitCode::FAILURE;
         }
