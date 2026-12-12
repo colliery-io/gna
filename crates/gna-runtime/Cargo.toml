@@ -11,23 +11,40 @@ rust-version.workspace = true
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 serde.workspace = true
 serde_json.workspace = true
+# Logs. They cost nothing until the program installs a subscriber.
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+
+# Native: tokio and tungstenite, with rustls for wss://.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 tokio = { version = "1", features = ["rt", "net", "macros", "time", "sync"] }
 tokio-tungstenite = { version = "0.30", features = ["connect"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12", "prefer-post-quantum"], optional = true }
 webpki-roots = { version = "1", optional = true }
-# Logs. They cost nothing until the program installs a subscriber.
-tracing = { version = "0.1", default-features = false, features = ["std"] }
+
+# wasm32 (browser): the browser's WebSocket (GNA-T-0039).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+tokio = { version = "1", default-features = false, features = ["macros", "sync"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = ["WebSocket", "MessageEvent", "CloseEvent", "Event", "BinaryType"] }
+gloo-timers = { version = "0.3", features = ["futures"] }
+futures-channel = "0.3"
 
 [features]
 default = ["tls"]
-# wss:// with rustls: the webpki roots plus any CA from the config.
+# wss:// with rustls: the webpki roots plus any CA from the config. On wasm32
+# the browser does TLS, and this feature does nothing.
 tls = ["dep:rustls", "dep:webpki-roots", "tokio-tungstenite/__rustls-tls"]
 
-[dev-dependencies]
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
 rcgen = "0.14"
 tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }
 gna-asyncapi.workspace = true
 gna-ir.workspace = true
 gna-mock = { path = "../gna-mock" }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "process"] }
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "0.3"

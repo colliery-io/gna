@@ -1,4 +1,5 @@
 //! The Rust runtime against the mock server (GNA-T-0011).
+#![cfg(not(target_arch = "wasm32"))]
 
 use std::path::Path;
 use std::time::Duration;

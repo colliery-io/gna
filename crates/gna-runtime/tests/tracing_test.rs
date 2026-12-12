@@ -1,5 +1,6 @@
 //! Logs with the `tracing` feature (GNA-T-0025): they show what happened and
 //! never a token.
+#![cfg(not(target_arch = "wasm32"))]
 
 use std::io::Write;
 use std::sync::{Arc, Mutex};

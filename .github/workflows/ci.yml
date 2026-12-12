@@ -39,7 +39,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          # A types-only crate is checked for wasm (GNA-T-0028).
+          # A types-only crate and the generated clients are checked for wasm
+          # (GNA-T-0028, GNA-T-0039).
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
       # The emitter tests run ty and tsc, and the round trips (crates/gna-e2e)
@@ -48,6 +49,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      # The runtime's wasm32 test runs with wasm-pack under Node (GNA-T-0039).
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
       - run: cargo test --workspace
 
   python-runtime:

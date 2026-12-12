@@ -1,6 +1,6 @@
 //! wss:// with the `tls` feature (GNA-T-0019): a server whose certificate
 //! comes from a private CA is trusted only through `Config::ca_pem`.
-
+#![cfg(not(target_arch = "wasm32"))]
 #![cfg(feature = "tls")]
 
 use std::sync::Arc;

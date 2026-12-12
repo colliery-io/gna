@@ -20,6 +20,13 @@
 //! Options amend these rules, with the defaults above kept (GNA-A-0004):
 //! close codes that stop the client, a refusal limit, a retry of the first
 //! connect, and handshake redirects.
+//!
+//! On wasm32 (a browser, or Node 22+) the runtime uses the global
+//! WebSocket (GNA-T-0039). The API is the same, but a browser cannot set
+//! handshake headers (they fail the connect: put a credential in the query
+//! or a subprotocol), send pings (the heartbeat is ignored), or show the
+//! handshake status and response headers (a refused handshake is a failed
+//! attempt). The browser does TLS and redirects itself; `ca_pem` is ignored.
 
 use std::collections::VecDeque;
 use std::fmt;
@@ -30,14 +37,39 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use futures_util::{SinkExt, Stream, StreamExt};
+use futures_util::Stream;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tokio::sync::{Notify, mpsc, oneshot, watch};
-use tokio::time::Instant;
-use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-use tokio_tungstenite::tungstenite::http::{HeaderName, HeaderValue};
-use tokio_tungstenite::tungstenite::{self, Message};
+
+// The transport: tokio-tungstenite natively, the browser's WebSocket on
+// wasm32 (GNA-T-0039). Both give the same small interface.
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "native.rs"]
+mod transport;
+#[cfg(target_arch = "wasm32")]
+#[path = "browser.rs"]
+mod transport;
+
+use transport::{Conn, ConnSink, Opened, Tls, handshake, tls};
+
+/// A frame to send.
+pub(crate) enum Frame {
+    Text(String),
+    Binary(Vec<u8>),
+    Ping,
+    Close,
+}
+
+/// A frame that came in.
+pub(crate) enum Incoming {
+    Text(String),
+    Binary(Vec<u8>),
+    /// A close frame, with its code when it has one.
+    Close(Option<Close>),
+    /// A ping, a pong or another control frame.
+    Other,
+}
 
 /// How to connect.
 #[derive(Debug, Clone)]
@@ -516,11 +548,11 @@ struct Outgoing {
 }
 
 impl Outgoing {
-    fn message(&self) -> Message {
+    fn frame(&self) -> Frame {
         if self.binary {
-            Message::binary(self.text.clone().into_bytes())
+            Frame::Binary(self.text.clone().into_bytes())
         } else {
-            Message::text(self.text.clone())
+            Frame::Text(self.text.clone())
         }
     }
 }
@@ -579,7 +611,7 @@ where
         let (handshake_tx, handshake_rx) = watch::channel(None);
         let (close_tx, close_rx) = watch::channel(None);
         let (first_tx, first_rx) = oneshot::channel();
-        tokio::spawn(run::<In>(
+        transport::spawn(run::<In>(
             config,
             shared.clone(),
             inbound_tx,
@@ -818,53 +850,7 @@ impl<In> Drop for Receiver<In> {
     }
 }
 
-type Ws =
-    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
-
-/// The TLS connector of a client: the webpki roots plus the config's CAs.
-#[cfg(feature = "tls")]
-type Tls = Option<tokio_tungstenite::Connector>;
-#[cfg(not(feature = "tls"))]
-type Tls = ();
-
-#[cfg(feature = "tls")]
-fn tls(config: &Config) -> Result<Tls, Error> {
-    use rustls::pki_types::CertificateDer;
-    use rustls::pki_types::pem::PemObject;
-
-    let mut roots = rustls::RootCertStore::empty();
-    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    for pem in &config.ca_pem {
-        for cert in CertificateDer::pem_slice_iter(pem) {
-            let cert =
-                cert.map_err(|e| Error::Connect(format!("a CA certificate does not read: {e}")))?;
-            roots
-                .add(cert)
-                .map_err(|e| Error::Connect(format!("a CA certificate is not valid: {e}")))?;
-        }
-    }
-    let provider = std::sync::Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    let client = rustls::ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .map_err(|e| Error::Connect(e.to_string()))?
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    Ok(Some(tokio_tungstenite::Connector::Rustls(
-        std::sync::Arc::new(client),
-    )))
-}
-
-#[cfg(not(feature = "tls"))]
-fn tls(config: &Config) -> Result<Tls, Error> {
-    if config.url.starts_with("wss:") || !config.ca_pem.is_empty() {
-        return Err(Error::Connect(
-            "wss:// needs the `tls` feature of gna-runtime".into(),
-        ));
-    }
-    Ok(())
-}
-
-async fn open(config: &Config, tls: &Tls) -> Result<(Ws, Handshake), Error> {
+async fn open(config: &Config, tls: &Tls) -> Result<(Conn, Handshake), Error> {
     let auth = match &config.auth {
         Some(hook) => (hook.0)().await.map_err(|e| {
             if e.stop {
@@ -892,7 +878,7 @@ async fn open(config: &Config, tls: &Tls) -> Result<(Ws, Handshake), Error> {
     for _ in 0..4 {
         tracing::debug!(target: "gna_runtime", url = %redact(&url), "connecting");
         match handshake(config, tls, &auth, &url).await? {
-            Opened::Done(ws, handshake) => return Ok((*ws, handshake)),
+            Opened::Done(conn, handshake) => return Ok((conn, handshake)),
             Opened::Redirect(location) => {
                 url = resolve(&url, &location);
                 tracing::info!(target: "gna_runtime", url = %redact(&url), "redirected");
@@ -900,78 +886,6 @@ async fn open(config: &Config, tls: &Tls) -> Result<(Ws, Handshake), Error> {
         }
     }
     Err(Error::Connect("too many redirects".into()))
-}
-
-enum Opened {
-    Done(Box<Ws>, Handshake),
-    Redirect(String),
-}
-
-async fn handshake(config: &Config, tls: &Tls, auth: &Auth, url: &str) -> Result<Opened, Error> {
-    let mut request = url
-        .into_client_request()
-        .map_err(|e| Error::Connect(e.to_string()))?;
-    for (k, v) in config.headers.iter().chain(&auth.headers) {
-        let name =
-            HeaderName::from_bytes(k.as_bytes()).map_err(|e| Error::Connect(e.to_string()))?;
-        let value = HeaderValue::from_str(v).map_err(|e| Error::Connect(e.to_string()))?;
-        request.headers_mut().append(name, value);
-    }
-    let protocols: Vec<&str> = config
-        .protocols
-        .iter()
-        .chain(&auth.protocols)
-        .map(String::as_str)
-        .collect();
-    if !protocols.is_empty() {
-        let value = HeaderValue::from_str(&protocols.join(", "))
-            .map_err(|e| Error::Connect(e.to_string()))?;
-        request
-            .headers_mut()
-            .insert("sec-websocket-protocol", value);
-    }
-    #[cfg(feature = "tls")]
-    let connected =
-        tokio_tungstenite::connect_async_tls_with_config(request, None, false, tls.clone()).await;
-    #[cfg(not(feature = "tls"))]
-    let connected = {
-        let () = tls;
-        tokio_tungstenite::connect_async(request).await
-    };
-    match connected {
-        Ok((ws, response)) => {
-            let headers = response
-                .headers()
-                .iter()
-                .map(|(k, v)| (k.as_str().to_owned(), v.to_str().unwrap_or("").to_owned()))
-                .collect::<Vec<_>>();
-            let protocol = response
-                .headers()
-                .get("sec-websocket-protocol")
-                .and_then(|v| v.to_str().ok())
-                .map(str::to_owned);
-            Ok(Opened::Done(Box::new(ws), Handshake { headers, protocol }))
-        }
-        Err(tungstenite::Error::Http(response)) if response.status().is_redirection() => {
-            match response
-                .headers()
-                .get("location")
-                .and_then(|v| v.to_str().ok())
-            {
-                Some(location) => Ok(Opened::Redirect(location.to_owned())),
-                None => Err(Error::Connect(format!(
-                    "HTTP {} with no Location",
-                    response.status()
-                ))),
-            }
-        }
-        Err(tungstenite::Error::Http(response)) if response.status().is_client_error() => {
-            Err(Error::Refused {
-                status: response.status().as_u16(),
-            })
-        }
-        Err(e) => Err(Error::Connect(e.to_string())),
-    }
 }
 
 /// A redirect target: absolute, or a path on the same server.
@@ -1181,7 +1095,7 @@ async fn wait<In>(
         "reconnecting"
     );
     tokio::select! {
-        () = tokio::time::sleep(delay) => {}
+        () = transport::sleep(delay) => {}
         () = shared.shutdown.notified() => {}
     }
     if shared.closed.load(Ordering::SeqCst) {
@@ -1219,7 +1133,7 @@ async fn finish<In>(
 
 /// One open connection, until it ends.
 async fn session<In: DeserializeOwned>(
-    ws: Ws,
+    ws: Conn,
     opening: Vec<String>,
     config: &Config,
     shared: &Shared,
@@ -1233,21 +1147,24 @@ async fn session<In: DeserializeOwned>(
     }
     // The on-open messages go first, before those that wait.
     for text in opening {
-        if sink.send(Message::text(text)).await.is_err() {
+        if sink.send(Frame::Text(text)).await.is_err() {
             return None;
         }
     }
-    let mut last_seen = Instant::now();
-    let mut ticker = config.heartbeat.map(|h| tokio::time::interval(h.interval));
-    if let Some(t) = &mut ticker {
-        t.reset();
-    }
+    // A browser cannot send pings: no heartbeat there.
+    let heartbeat = if transport::PINGS {
+        config.heartbeat
+    } else {
+        None
+    };
+    let mut last_seen = transport::Instant::now();
+    let mut ticker = heartbeat.map(|h| transport::Ticker::new(h.interval));
     loop {
         // Send what waits, in order.
         loop {
             let next = shared.queue.lock().unwrap().pop_front();
             let Some(out) = next else { break };
-            if sink.send(out.message()).await.is_err() {
+            if sink.send(out.frame()).await.is_err() {
                 shared.queue.lock().unwrap().push_front(out);
                 return None;
             }
@@ -1267,47 +1184,42 @@ async fn session<In: DeserializeOwned>(
                 loop {
                     let next = shared.queue.lock().unwrap().pop_front();
                     let Some(out) = next else { break };
-                    if sink.send(out.message()).await.is_err() {
+                    if sink.send(out.frame()).await.is_err() {
                         return None;
                     }
                 }
-                let _ = sink.send(Message::Close(None)).await;
+                let _ = sink.send(Frame::Close).await;
                 return None;
             }
             () = tick => {
-                let heartbeat = config.heartbeat.expect("a ticker means a heartbeat");
+                let heartbeat = heartbeat.expect("a ticker means a heartbeat");
                 if last_seen.elapsed() > heartbeat.interval + heartbeat.timeout {
                     return None;
                 }
-                if sink.send(Message::Ping(Vec::new().into())).await.is_err() {
+                if sink.send(Frame::Ping).await.is_err() {
                     return None;
                 }
             }
             next = stream.next() => {
-                last_seen = Instant::now();
+                last_seen = transport::Instant::now();
                 match next {
-                    Some(Ok(Message::Text(text))) => {
+                    Some(Incoming::Text(text)) => {
                         let item = serde_json::from_str::<In>(&text).map_err(|e| Error::Decode(e.to_string()));
                         if let Some(item) = deliver(inbound, item, config, shared, &mut sink).await {
                             *overflow = Some(item);
                             return None;
                         }
                     }
-                    Some(Ok(Message::Binary(bytes))) => {
+                    Some(Incoming::Binary(bytes)) => {
                         let item = serde_json::from_slice::<In>(&bytes).map_err(|e| Error::Decode(e.to_string()));
                         if let Some(item) = deliver(inbound, item, config, shared, &mut sink).await {
                             *overflow = Some(item);
                             return None;
                         }
                     }
-                    Some(Ok(Message::Close(frame))) => {
-                        return frame.map(|f| Close {
-                            code: u16::from(f.code),
-                            reason: f.reason.to_string(),
-                        });
-                    }
-                    None | Some(Err(_)) => return None,
-                    Some(Ok(_)) => {}
+                    Some(Incoming::Close(close)) => return close,
+                    None => return None,
+                    Some(Incoming::Other) => {}
                 }
             }
         }
@@ -1323,7 +1235,7 @@ async fn deliver<In>(
     item: Result<In, Error>,
     config: &Config,
     shared: &Shared,
-    sink: &mut WsSink,
+    sink: &mut ConnSink,
 ) -> Option<Result<In, Error>> {
     if config.skip_undecodable && item.is_err() {
         shared.undecodable.fetch_add(1, Ordering::SeqCst);
@@ -1337,7 +1249,7 @@ async fn deliver<In>(
         Ok(()) | Err(mpsc::error::TrySendError::Closed(_)) => None,
         Err(mpsc::error::TrySendError::Full(item)) if config.reconnect_when_inbound_full => {
             tracing::info!(target: "gna_runtime", "the receiver is full: reconnecting");
-            let _ = sink.send(Message::Close(None)).await;
+            let _ = sink.send(Frame::Close).await;
             Some(item)
         }
         Err(mpsc::error::TrySendError::Full(_)) => {
@@ -1346,8 +1258,6 @@ async fn deliver<In>(
         }
     }
 }
-
-type WsSink = futures_util::stream::SplitSink<Ws, Message>;
 
 /// A URL for a log: each query value is replaced by `***`, so a token or a
 /// ticket never reaches the logs.
@@ -1370,11 +1280,7 @@ struct Random(u64);
 
 impl Random {
     fn new() -> Self {
-        let seed = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos() as u64)
-            .unwrap_or(0x9E37_79B9_7F4A_7C15);
-        Self(seed | 1)
+        Self(transport::seed() | 1)
     }
 
     /// A value in 0..1.
