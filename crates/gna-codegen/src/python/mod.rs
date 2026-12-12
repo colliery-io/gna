@@ -559,22 +559,15 @@ struct SendView {
 
 /// The `client.py` module of the Python SDK.
 pub fn client(ir: &gna_ir::Ir, model: &Model) -> String {
-    let mut used_types: HashSet<String> = model
-        .types
-        .iter()
-        .map(|d| crate::model::fold(&d.name))
-        .collect();
     let mut clients = Vec::new();
     for channel in &model.channels {
         if channel.inbound.is_none() && channel.outbound.is_none() {
             continue;
         }
-        let mut name = format!("{}Client", channel.type_name);
-        let mut n = 2;
-        while !used_types.insert(crate::model::fold(&name)) {
-            name = format!("{}Client{n}", channel.type_name);
-            n += 1;
-        }
+        let name = channel
+            .client_name
+            .clone()
+            .expect("a channel with messages has a client");
         let mut used_params: HashSet<String> = ["server", "cls", "options", "config"]
             .into_iter()
             .map(String::from)

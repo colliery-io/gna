@@ -184,3 +184,16 @@ def test_close_stops_the_client() -> None:
         asyncio.run(main())
         assert mock.wait_for(lambda e: any(x["event"] == "disconnected" for x in e))
         assert connections(mock.events) == 1
+
+
+def test_close_sends_what_waits_first() -> None:
+    with Mock() as mock:
+
+        async def main() -> None:
+            client = await Client.connect(Config(mock.channel_url()))
+            for name in ["a", "b", "c"]:
+                await client.send(join(name))
+            await client.close()
+
+        asyncio.run(main())
+        assert mock.wait_for(lambda e: len(received(e)) == 3)

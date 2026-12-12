@@ -513,9 +513,36 @@ fn accept(unions: &[&Union], message: &Value) -> Result<Option<Value>, String> {
 
 /// One sample of each message that the client receives on a channel.
 pub fn inbound_samples(channel: &gna_ir::Channel, ir: &Ir) -> Vec<Value> {
-    let Some(union) = &channel.inbound else {
-        return Vec::new();
-    };
+    channel
+        .inbound
+        .as_ref()
+        .map(|u| union_samples(u, channel, ir))
+        .unwrap_or_default()
+}
+
+/// One sample of each message that the client sends on a channel.
+pub fn outbound_samples(channel: &gna_ir::Channel, ir: &Ir) -> Vec<Value> {
+    channel
+        .outbound
+        .as_ref()
+        .map(|u| union_samples(u, channel, ir))
+        .unwrap_or_default()
+}
+
+/// A message with a tag value that the union does not name, or `None` for a
+/// union with no tag.
+pub fn unknown_sample(union: &Union) -> Option<Value> {
+    let tag = union.tag.as_ref()?;
+    let mut map = serde_json::Map::new();
+    map.insert(tag.clone(), Value::String("__gna_unknown__".into()));
+    map.insert(
+        "note".into(),
+        Value::String("a message the document does not name".into()),
+    );
+    Some(Value::Object(map))
+}
+
+fn union_samples(union: &Union, channel: &gna_ir::Channel, ir: &Ir) -> Vec<Value> {
     union
         .members
         .iter()

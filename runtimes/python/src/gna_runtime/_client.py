@@ -319,6 +319,12 @@ class Client:
                 )
                 wake.cancel()
                 if shutdown in done:
+                    # Send what waits before the close frame.
+                    try:
+                        while self._outbox:
+                            await ws.send(self._outbox.popleft())
+                    except ConnectionClosed:
+                        return
                     await ws.close()
                     return
                 if reader in done:

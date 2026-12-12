@@ -560,6 +560,14 @@ async fn session<In: DeserializeOwned>(
         tokio::select! {
             () = shared.wake.notified() => {}
             () = shared.shutdown.notified() => {
+                // Send what waits before the close frame.
+                loop {
+                    let next = shared.queue.lock().unwrap().pop_front();
+                    let Some(text) = next else { break };
+                    if sink.send(Message::text(text)).await.is_err() {
+                        return;
+                    }
+                }
                 let _ = sink.send(Message::Close(None)).await;
                 return;
             }

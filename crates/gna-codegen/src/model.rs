@@ -110,6 +110,9 @@ pub struct ChannelModel {
     pub inbound: Option<String>,
     /// The name of the outbound union type.
     pub outbound: Option<String>,
+    /// The name of the channel's client class in every SDK. `None` when the
+    /// channel has no messages.
+    pub client_name: Option<String>,
 }
 
 /// Why the model cannot be built.
@@ -539,6 +542,8 @@ impl Builder<'_> {
                 unions[slot] = Some(name);
             }
             let [inbound, outbound] = unions;
+            let client_name = (inbound.is_some() || outbound.is_some())
+                .then(|| self.unique(&format!("{type_name}Client")));
             out.push(ChannelModel {
                 name: channel.name.clone(),
                 type_name,
@@ -546,6 +551,7 @@ impl Builder<'_> {
                 parameters: channel.parameters.iter().map(|p| p.name.clone()).collect(),
                 inbound,
                 outbound,
+                client_name,
             });
         }
         Ok(out)

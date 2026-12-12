@@ -313,3 +313,24 @@ async fn close_stops_the_client() {
     );
     assert_eq!(connections(&mock), 1);
 }
+
+#[tokio::test]
+async fn close_sends_what_waits_first() {
+    let mock = Mock::start(chat_ir(), Script::default()).await.unwrap();
+    let client: Client<Value, Value> =
+        Client::connect(Config::new(mock.channel_url("chat").unwrap()))
+            .await
+            .unwrap();
+    for name in ["a", "b", "c"] {
+        client.send(&join(name)).unwrap();
+    }
+    client.close();
+    assert!(
+        mock.wait_for(WAIT, |e| e
+            .iter()
+            .filter(|e| matches!(e, Event::Received { .. }))
+            .count()
+            == 3)
+            .await
+    );
+}
