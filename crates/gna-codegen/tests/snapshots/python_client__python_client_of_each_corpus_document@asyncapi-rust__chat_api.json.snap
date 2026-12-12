@@ -36,7 +36,7 @@ from urllib.parse import quote
 
 from pydantic import TypeAdapter, ValidationError
 
-from gna_runtime import Client, Config, DecodeError, Handshake, State
+from gna_runtime import Client, Config, DecodeError, Dropped, Handshake, State
 
 from .types import *  # noqa: F403
 
@@ -84,6 +84,11 @@ class ChatClient:
         return self._client.state
 
     @property
+    def dropped(self) -> Dropped:
+        """Counts of dropped messages."""
+        return self._client.dropped
+
+    @property
     def handshake(self) -> Handshake | None:
         """What the server answered to the current connection's handshake."""
         return self._client.handshake
@@ -91,6 +96,10 @@ class ChatClient:
     async def send(self, message: ChatOutbound) -> None:
         """Send a message."""
         await self._client.send(_chat_outbound.dump_python(message, mode="json"))
+
+    async def try_send(self, message: ChatOutbound) -> bool:
+        """Send only when connected. False when not connected."""
+        return await self._client.try_send(_chat_outbound.dump_python(message, mode="json"))
 
     async def send_user_join(self, payload: UserJoin) -> None:
         """Send `UserJoin`."""

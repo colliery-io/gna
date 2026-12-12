@@ -75,6 +75,23 @@ export interface Config {
    * handshake counts as a failed attempt toward `maxAttempts`.
    */
   retryFirstConnect?: boolean;
+  /**
+   * Send what waits across a reconnect (default, GNA-A-0003). `false`: no
+   * message crosses a reconnect; what waited is dropped and counted.
+   */
+  replay?: boolean;
+  /**
+   * Keep at most `inboundCapacity` unread messages, and drop and count the
+   * rest. Off by default: unread messages are kept.
+   */
+  dropInboundWhenFull?: boolean;
+  inboundCapacity?: number;
+}
+
+/** Counts of dropped messages. */
+export interface Dropped {
+  outbound: number;
+  inbound: number;
 }
 
 /** A close frame from the server. */
@@ -154,6 +171,8 @@ export class Client {
   private generation = 0;
   private _handshake: Handshake | null = null;
   private _lastClose: Close | null = null;
+  private droppedOutbound = 0;
+  private droppedInbound = 0;
   /** The `connect` call that waits for the first connection. */
   private first: { resolve: () => void; reject: (e: GnaError) => void } | null = null;
 
@@ -218,6 +237,21 @@ export class Client {
     this.flush();
   }
 
+  /**
+   * Send only when connected. `false` when not connected: the caller can send
+   * the message another way.
+   */
+  trySend(message: unknown): boolean {
+    if (!this.connected) return false;
+    this.send(message);
+    return true;
+  }
+
+  /** Messages dropped: outbound with `replay` off, inbound with `dropInboundWhenFull`. */
+  get dropped(): Dropped {
+    return { outbound: this.droppedOutbound, inbound: this.droppedInbound };
+  }
+
   /** The next JSON value. Rejects with `ClosedError` when the client stopped. */
   recv(): Promise<unknown> {
     return new Promise((resolve, reject) => {
@@ -264,8 +298,19 @@ export class Client {
 
   private push(item: Item): void {
     const waiter = this.waiters.shift();
-    if (waiter) waiter(item);
-    else this.inbox.push(item);
+    if (waiter) {
+      waiter(item);
+      return;
+    }
+    if (
+      "value" in item &&
+      this.config.dropInboundWhenFull &&
+      this.inbox.length >= (this.config.inboundCapacity ?? 256)
+    ) {
+      this.droppedInbound += 1;
+      return;
+    }
+    this.inbox.push(item);
   }
 
   private end(): void {
@@ -334,6 +379,11 @@ export class Client {
           this.push({ error: new GnaError(`onOpen failed: ${e}`) });
         }
         if (!current() || socket.readyState !== WebSocket.OPEN) return;
+        if (this.config.replay === false && !first) {
+          // No message crosses a reconnect: drop and count what waited.
+          this.droppedOutbound += this.outbox.length;
+          this.outbox.length = 0;
+        }
         for (const message of opening) socket.send(JSON.stringify(message));
         this.connected = true;
         this._state = "open";

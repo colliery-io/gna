@@ -346,3 +346,70 @@ def test_a_redirect_is_followed() -> None:
         asyncio.run(main())
         connected = next(e for e in mock.events if e["event"] == "connected")
         assert connected["query"] == "replica=2"
+
+
+def test_try_send_gives_false_when_not_connected() -> None:
+    with Mock({"connections": [{"on_connect": ["drop"]}]}) as mock:
+
+        async def main() -> None:
+            config = Config(mock.channel_url(), backoff=Backoff(initial=10, max=10, factor=1))
+            client = await Client.connect(config)
+            await until(client, State.RECONNECTING)
+            assert await client.try_send(join("rest")) is False
+            await client.close()
+
+        asyncio.run(main())
+
+
+def test_try_send_sends_when_connected() -> None:
+    with Mock() as mock:
+
+        async def main() -> None:
+            async with await Client.connect(Config(mock.channel_url())) as client:
+                assert await client.try_send(join("now")) is True
+                assert await asyncio.to_thread(mock.wait_for, lambda e: len(received(e)) == 1)
+
+        asyncio.run(main())
+
+
+def test_with_replay_off_no_message_crosses_a_reconnect() -> None:
+    script = {"connections": [{"on_connect": ["drop"]}, {"on_connect": [{"send": join("after")}]}]}
+    with Mock(script) as mock:
+
+        async def main() -> None:
+            config = Config(mock.channel_url(), backoff=Backoff(initial=0.3, max=0.3, factor=1), replay=False)
+            async with await Client.connect(config) as client:
+                await until(client, State.RECONNECTING)
+                await client.send(join("stale"))
+                assert (await asyncio.wait_for(client.recv(), WAIT))["username"] == "after"
+                await asyncio.sleep(0.1)
+                assert client.dropped.outbound == 1
+            assert received(mock.events) == []
+
+        asyncio.run(main())
+
+
+def test_the_open_queue_limit_applies_while_connected() -> None:
+    with Mock() as mock:
+
+        async def main() -> None:
+            async with await Client.connect(Config(mock.channel_url(), open_queue_limit=0)) as client:
+                with pytest.raises(BufferFullError):
+                    await client.send(join("x"))
+
+        asyncio.run(main())
+
+
+def test_a_full_receiver_drops_inbound_messages_when_asked() -> None:
+    flood = [{"send": join(f"m{i}")} for i in range(400)]
+    with Mock({"connections": [{"on_connect": flood}]}) as mock:
+
+        async def main() -> None:
+            config = Config(mock.channel_url(), drop_inbound_when_full=True, inbound_capacity=100)
+            async with await Client.connect(config) as client:
+                assert await asyncio.to_thread(mock.wait_for, lambda e: sum(x["event"] == "sent" for x in e) == 400)
+                await asyncio.sleep(0.3)
+                assert client.dropped.inbound == 300
+                assert (await client.recv())["username"] == "m0"
+
+        asyncio.run(main())

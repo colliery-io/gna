@@ -36,7 +36,7 @@ from urllib.parse import quote
 
 from pydantic import TypeAdapter, ValidationError
 
-from gna_runtime import Client, Config, DecodeError, Handshake, State
+from gna_runtime import Client, Config, DecodeError, Dropped, Handshake, State
 
 from .types import *  # noqa: F403
 
@@ -76,6 +76,11 @@ class AuthorizationRevocationClient:
     @property
     def state(self) -> State:
         return self._client.state
+
+    @property
+    def dropped(self) -> Dropped:
+        """Counts of dropped messages."""
+        return self._client.dropped
 
     @property
     def handshake(self) -> Handshake | None:

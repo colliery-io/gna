@@ -63,6 +63,11 @@ impl HeartbeatClient {
         self.inner.state()
     }
 
+    /// Counts of dropped messages.
+    pub fn dropped(&self) -> gna_runtime::Dropped {
+        self.inner.dropped()
+    }
+
     /// What the server answered to the current connection's handshake.
     pub fn handshake(&self) -> gna_runtime::HandshakeWatch {
         self.inner.handshake()
@@ -103,6 +108,11 @@ impl PingClient {
         self.inner.send(message)
     }
 
+    /// Send only when connected; else give the message back.
+    pub fn try_send(&self, message: PingOutbound) -> Result<(), (Error, PingOutbound)> {
+        self.inner.try_send(message)
+    }
+
     /// Send `Ping`.
     pub fn send_ping(&self, payload: Ping) -> Result<(), Error> {
         self.inner.send(&PingOutbound::Ping(payload))
@@ -115,6 +125,11 @@ impl PingClient {
 
     pub fn state(&self) -> StateWatch {
         self.inner.state()
+    }
+
+    /// Counts of dropped messages.
+    pub fn dropped(&self) -> gna_runtime::Dropped {
+        self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.
@@ -157,6 +172,11 @@ impl SubscribeClient {
         self.inner.send(message)
     }
 
+    /// Send only when connected; else give the message back.
+    pub fn try_send(&self, message: SubscribeOutbound) -> Result<(), (Error, SubscribeOutbound)> {
+        self.inner.try_send(message)
+    }
+
     /// Send `Subscribe`.
     pub fn send_subscribe(&self, payload: Subscribe) -> Result<(), Error> {
         self.inner.send(&SubscribeOutbound::Subscribe(payload))
@@ -169,6 +189,11 @@ impl SubscribeClient {
 
     pub fn state(&self) -> StateWatch {
         self.inner.state()
+    }
+
+    /// Counts of dropped messages.
+    pub fn dropped(&self) -> gna_runtime::Dropped {
+        self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.
@@ -220,6 +245,11 @@ impl SystemStatusClient {
         self.inner.state()
     }
 
+    /// Counts of dropped messages.
+    pub fn dropped(&self) -> gna_runtime::Dropped {
+        self.inner.dropped()
+    }
+
     /// What the server answered to the current connection's handshake.
     pub fn handshake(&self) -> gna_runtime::HandshakeWatch {
         self.inner.handshake()
@@ -260,6 +290,11 @@ impl UnsubscribeClient {
         self.inner.send(message)
     }
 
+    /// Send only when connected; else give the message back.
+    pub fn try_send(&self, message: UnsubscribeOutbound) -> Result<(), (Error, UnsubscribeOutbound)> {
+        self.inner.try_send(message)
+    }
+
     /// Send `Unsubscribe`.
     pub fn send_unsubscribe(&self, payload: Unsubscribe) -> Result<(), Error> {
         self.inner.send(&UnsubscribeOutbound::Unsubscribe(payload))
@@ -272,6 +307,11 @@ impl UnsubscribeClient {
 
     pub fn state(&self) -> StateWatch {
         self.inner.state()
+    }
+
+    /// Counts of dropped messages.
+    pub fn dropped(&self) -> gna_runtime::Dropped {
+        self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.

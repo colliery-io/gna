@@ -645,3 +645,126 @@ async fn a_redirect_is_followed() {
     };
     assert_eq!(query.as_deref(), Some("replica=2"));
 }
+
+#[tokio::test]
+async fn try_send_gives_the_message_back_when_not_connected() {
+    let script = Script {
+        connections: vec![ConnectionScript {
+            on_connect: vec![Step::Drop],
+            ..Default::default()
+        }],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let config = Config::new(mock.channel_url("chat").unwrap()).backoff(Backoff {
+        initial: Duration::from_secs(10),
+        max: Duration::from_secs(10),
+        factor: 1.0,
+    });
+    let client: Client<Value, Value> = Client::connect(config).await.unwrap();
+    let mut state = client.state();
+    tokio::time::timeout(
+        WAIT,
+        state.wait_for(|s| matches!(s, State::Reconnecting { .. })),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let (error, back) = client.try_send(join("rest")).unwrap_err();
+    assert_eq!(error, Error::NotConnected);
+    assert_eq!(back, join("rest"));
+}
+
+#[tokio::test]
+async fn try_send_sends_when_connected() {
+    let mock = Mock::start(chat_ir(), Script::default()).await.unwrap();
+    let client: Client<Value, Value> =
+        Client::connect(Config::new(mock.channel_url("chat").unwrap()))
+            .await
+            .unwrap();
+    client.try_send(join("now")).unwrap();
+    assert!(
+        mock.wait_for(WAIT, |e| e
+            .iter()
+            .any(|e| matches!(e, Event::Received { .. })))
+            .await
+    );
+}
+
+#[tokio::test]
+async fn with_replay_off_no_message_crosses_a_reconnect() {
+    let script = Script {
+        connections: vec![
+            ConnectionScript {
+                on_connect: vec![Step::Drop],
+                ..Default::default()
+            },
+            ConnectionScript {
+                on_connect: vec![Step::Send(join("after"))],
+                ..Default::default()
+            },
+        ],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let config = Config::new(mock.channel_url("chat").unwrap())
+        .backoff(Backoff {
+            initial: Duration::from_millis(300),
+            max: Duration::from_millis(300),
+            factor: 1.0,
+        })
+        .replay(false);
+    let mut client: Client<Value, Value> = Client::connect(config).await.unwrap();
+    let mut state = client.state();
+    tokio::time::timeout(
+        WAIT,
+        state.wait_for(|s| matches!(s, State::Reconnecting { .. })),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    client.send(&join("stale")).unwrap();
+    assert_eq!(next(&mut client).await["username"], "after");
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(
+        !mock
+            .events()
+            .iter()
+            .any(|e| matches!(e, Event::Received { .. }))
+    );
+    assert_eq!(client.dropped().outbound, 1);
+}
+
+#[tokio::test]
+async fn the_open_queue_limit_applies_while_connected() {
+    let mock = Mock::start(chat_ir(), Script::default()).await.unwrap();
+    let config = Config::new(mock.channel_url("chat").unwrap()).open_queue_limit(0);
+    let client: Client<Value, Value> = Client::connect(config).await.unwrap();
+    assert_eq!(client.send(&join("x")), Err(Error::BufferFull));
+}
+
+#[tokio::test]
+async fn a_full_receiver_drops_inbound_messages_when_asked() {
+    let flood: Vec<Step> = (0..400)
+        .map(|i| Step::Send(join(&format!("m{i}"))))
+        .collect();
+    let script = Script {
+        connections: vec![ConnectionScript {
+            on_connect: flood,
+            ..Default::default()
+        }],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let config = Config::new(mock.channel_url("chat").unwrap()).drop_inbound_when_full(true);
+    let mut client: Client<Value, Value> = Client::connect(config).await.unwrap();
+    assert!(
+        mock.wait_for(WAIT, |e| e
+            .iter()
+            .filter(|e| matches!(e, Event::Sent { .. }))
+            .count()
+            == 400)
+            .await
+    );
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let dropped = client.dropped().inbound;
+    assert!(dropped > 0, "no message was dropped");
+    assert_eq!(next(&mut client).await["username"], "m0");
+}

@@ -67,6 +67,16 @@ pub struct Config {
     /// Retry the first connect too, like a reconnect. Off by default
     /// (GNA-A-0003): a bad URL or bad auth then fails `connect` at once.
     pub retry_first_connect: bool,
+    /// Send what waits across a reconnect. On by default (GNA-A-0003). Off:
+    /// no message crosses a reconnect; what waited is dropped and counted,
+    /// for a caller that resends another way.
+    pub replay: bool,
+    /// The most messages that wait while the client is connected (a stuck
+    /// socket). `None` by default: no limit.
+    pub open_queue_limit: Option<usize>,
+    /// Drop an inbound message, and count it, when the receiver is full,
+    /// so pings and sends go on. Off by default: the session waits.
+    pub drop_inbound_when_full: bool,
 }
 
 /// A close frame from the server.
@@ -175,7 +185,28 @@ impl Config {
             stop_on_close: Vec::new(),
             max_refusals: 1,
             retry_first_connect: false,
+            replay: true,
+            open_queue_limit: None,
+            drop_inbound_when_full: false,
         }
+    }
+
+    /// Send what waited after a reconnect (default), or drop it.
+    pub fn replay(mut self, replay: bool) -> Self {
+        self.replay = replay;
+        self
+    }
+
+    /// Limit the messages that wait while connected.
+    pub fn open_queue_limit(mut self, messages: usize) -> Self {
+        self.open_queue_limit = Some(messages);
+        self
+    }
+
+    /// Drop inbound messages when the receiver is full.
+    pub fn drop_inbound_when_full(mut self, drop: bool) -> Self {
+        self.drop_inbound_when_full = drop;
+        self
     }
 
     /// Stop the client when the server closes with one of these codes.
@@ -354,6 +385,8 @@ pub enum Error {
     GaveUp { attempts: u32 },
     /// The server closed with a code of `Config::stop_on_close`.
     ClosedByServer { code: u16, reason: String },
+    /// `try_send` found no open connection.
+    NotConnected,
 }
 
 impl fmt::Display for Error {
@@ -370,6 +403,7 @@ impl fmt::Display for Error {
             Self::GaveUp { attempts } => {
                 write!(f, "the client stopped after {attempts} failed attempts")
             }
+            Self::NotConnected => f.write_str("the client is not connected"),
             Self::ClosedByServer { code, reason } => {
                 write!(
                     f,
@@ -385,13 +419,30 @@ impl std::error::Error for Error {}
 struct Shared {
     queue: Mutex<VecDeque<String>>,
     limit: usize,
+    open_limit: Option<usize>,
+    dropped_outbound: std::sync::atomic::AtomicU64,
+    dropped_inbound: std::sync::atomic::AtomicU64,
     connected: AtomicBool,
     closed: AtomicBool,
     wake: Notify,
     shutdown: Notify,
 }
 
+/// Counts of dropped messages.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Dropped {
+    pub outbound: u64,
+    pub inbound: u64,
+}
+
 impl Shared {
+    fn dropped(&self) -> Dropped {
+        Dropped {
+            outbound: self.dropped_outbound.load(Ordering::SeqCst),
+            inbound: self.dropped_inbound.load(Ordering::SeqCst),
+        }
+    }
+
     fn close(&self) {
         self.closed.store(true, Ordering::SeqCst);
         self.shutdown.notify_one();
@@ -414,6 +465,9 @@ where
         let shared = Arc::new(Shared {
             queue: Mutex::new(VecDeque::new()),
             limit: config.send_buffer,
+            open_limit: config.open_queue_limit,
+            dropped_outbound: Default::default(),
+            dropped_inbound: Default::default(),
             connected: AtomicBool::new(false),
             closed: AtomicBool::new(false),
             wake: Notify::new(),
@@ -468,6 +522,16 @@ where
         self.sender.send(message)
     }
 
+    /// Send only when connected. See [`Sender::try_send`].
+    pub fn try_send(&self, message: Out) -> Result<(), (Error, Out)> {
+        self.sender.try_send(message)
+    }
+
+    /// Counts of dropped messages. See [`Sender::dropped`].
+    pub fn dropped(&self) -> Dropped {
+        self.sender.dropped()
+    }
+
     /// The next message, or `None` when the client stopped.
     pub async fn recv(&mut self) -> Option<Result<In, Error>> {
         self.receiver.recv().await
@@ -514,12 +578,37 @@ impl<Out: Serialize> Sender<Out> {
         self.send_text(text)
     }
 
+    /// Send only when connected; else give the message back, so the caller
+    /// can send it another way.
+    pub fn try_send(&self, message: Out) -> Result<(), (Error, Out)> {
+        if !self.shared.connected.load(Ordering::SeqCst) {
+            return Err((Error::NotConnected, message));
+        }
+        let text = match serde_json::to_string(&message) {
+            Ok(text) => text,
+            Err(e) => return Err((Error::Encode(e.to_string()), message)),
+        };
+        self.send_text(text).map_err(|e| (e, message))
+    }
+
+    /// Messages dropped: outbound with `replay` off, inbound with
+    /// `drop_inbound_when_full`.
+    pub fn dropped(&self) -> Dropped {
+        self.shared.dropped()
+    }
+
     fn send_text(&self, text: String) -> Result<(), Error> {
         if self.shared.closed.load(Ordering::SeqCst) {
             return Err(Error::Closed);
         }
         let mut queue = self.shared.queue.lock().unwrap();
-        if !self.shared.connected.load(Ordering::SeqCst) && queue.len() >= self.shared.limit {
+        let connected = self.shared.connected.load(Ordering::SeqCst);
+        let limit = if connected {
+            self.shared.open_limit
+        } else {
+            Some(self.shared.limit)
+        };
+        if limit.is_some_and(|l| queue.len() >= l) {
             return Err(Error::BufferFull);
         }
         queue.push_back(text);
@@ -851,6 +940,7 @@ async fn run<In: DeserializeOwned + Send + 'static>(
         };
         attempt = 0;
         refusals = 0;
+        let is_first = first.is_some();
         let opening: Vec<String> = config
             .on_open
             .as_ref()
@@ -860,6 +950,14 @@ async fn run<In: DeserializeOwned + Send + 'static>(
             .map(|v| v.to_string())
             .collect();
         let _ = watches.handshake.send(Some(Arc::new(handshake)));
+        if !config.replay && !is_first {
+            // No message crosses a reconnect: drop and count what waited.
+            let mut queue = shared.queue.lock().unwrap();
+            shared
+                .dropped_outbound
+                .fetch_add(queue.len() as u64, Ordering::SeqCst);
+            queue.clear();
+        }
         shared.connected.store(true, Ordering::SeqCst);
         let _ = state.send(State::Open);
         if let Some(first) = first.take() {
@@ -1028,11 +1126,11 @@ async fn session<In: DeserializeOwned>(
                 match next {
                     Some(Ok(Message::Text(text))) => {
                         let item = serde_json::from_str::<In>(&text).map_err(|e| Error::Decode(e.to_string()));
-                        let _ = inbound.send(item).await;
+                        deliver(inbound, item, config, shared).await;
                     }
                     Some(Ok(Message::Binary(bytes))) => {
                         let item = serde_json::from_slice::<In>(&bytes).map_err(|e| Error::Decode(e.to_string()));
-                        let _ = inbound.send(item).await;
+                        deliver(inbound, item, config, shared).await;
                     }
                     Some(Ok(Message::Close(frame))) => {
                         return frame.map(|f| Close {
@@ -1045,6 +1143,23 @@ async fn session<In: DeserializeOwned>(
                 }
             }
         }
+    }
+}
+
+/// Give an inbound message to the receiver: wait for room, or drop it and
+/// count it when `drop_inbound_when_full` is on.
+async fn deliver<In>(
+    inbound: &mpsc::Sender<Result<In, Error>>,
+    item: Result<In, Error>,
+    config: &Config,
+    shared: &Shared,
+) {
+    if config.drop_inbound_when_full {
+        if let Err(mpsc::error::TrySendError::Full(_)) = inbound.try_send(item) {
+            shared.dropped_inbound.fetch_add(1, Ordering::SeqCst);
+        }
+    } else {
+        let _ = inbound.send(item).await;
     }
 }
 

@@ -36,7 +36,7 @@ from urllib.parse import quote
 
 from pydantic import TypeAdapter, ValidationError
 
-from gna_runtime import Client, Config, DecodeError, Handshake, State
+from gna_runtime import Client, Config, DecodeError, Dropped, Handshake, State
 
 from .types import *  # noqa: F403
 
@@ -108,6 +108,11 @@ class AccumulatorClient:
         return self._client.state
 
     @property
+    def dropped(self) -> Dropped:
+        """Counts of dropped messages."""
+        return self._client.dropped
+
+    @property
     def handshake(self) -> Handshake | None:
         """What the server answered to the current connection's handshake."""
         return self._client.handshake
@@ -115,6 +120,10 @@ class AccumulatorClient:
     async def send(self, message: AccumulatorOutbound) -> None:
         """Send a message."""
         await self._client.send(_accumulator_outbound.dump_python(message, mode="json"))
+
+    async def try_send(self, message: AccumulatorOutbound) -> bool:
+        """Send only when connected. False when not connected."""
+        return await self._client.try_send(_accumulator_outbound.dump_python(message, mode="json"))
 
     async def send_accumulator_event(self, payload: AccumulatorEvent) -> None:
         """Send `AccumulatorEvent`."""
@@ -166,6 +175,11 @@ class DeliveryClient:
         return self._client.state
 
     @property
+    def dropped(self) -> Dropped:
+        """Counts of dropped messages."""
+        return self._client.dropped
+
+    @property
     def handshake(self) -> Handshake | None:
         """What the server answered to the current connection's handshake."""
         return self._client.handshake
@@ -173,6 +187,10 @@ class DeliveryClient:
     async def send(self, message: DeliveryOutbound) -> None:
         """Send a message."""
         await self._client.send(_delivery_outbound.dump_python(message, mode="json"))
+
+    async def try_send(self, message: DeliveryOutbound) -> bool:
+        """Send only when connected. False when not connected."""
+        return await self._client.try_send(_delivery_outbound.dump_python(message, mode="json"))
 
     async def send_hello(self, payload: DeliveryHello) -> None:
         """Send `Hello`."""
@@ -258,6 +276,11 @@ class ReactorClient:
         return self._client.state
 
     @property
+    def dropped(self) -> Dropped:
+        """Counts of dropped messages."""
+        return self._client.dropped
+
+    @property
     def handshake(self) -> Handshake | None:
         """What the server answered to the current connection's handshake."""
         return self._client.handshake
@@ -265,6 +288,10 @@ class ReactorClient:
     async def send(self, message: ReactorOutbound) -> None:
         """Send a message."""
         await self._client.send(_reactor_outbound.dump_python(message, mode="json"))
+
+    async def try_send(self, message: ReactorOutbound) -> bool:
+        """Send only when connected. False when not connected."""
+        return await self._client.try_send(_reactor_outbound.dump_python(message, mode="json"))
 
     async def send_force_fire(self, payload: ReactorForceFire) -> None:
         """Send `ForceFire`."""

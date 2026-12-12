@@ -59,6 +59,11 @@ impl ChatClient {
         self.inner.send(message)
     }
 
+    /// Send only when connected; else give the message back.
+    pub fn try_send(&self, message: ChatOutbound) -> Result<(), (Error, ChatOutbound)> {
+        self.inner.try_send(message)
+    }
+
     /// Send `ChatMessage`.
     pub fn send_chat_message(&self, payload: ChatMessage) -> Result<(), Error> {
         self.inner.send(&ChatOutbound::ChatMessage(payload))
@@ -86,6 +91,11 @@ impl ChatClient {
 
     pub fn state(&self) -> StateWatch {
         self.inner.state()
+    }
+
+    /// Counts of dropped messages.
+    pub fn dropped(&self) -> gna_runtime::Dropped {
+        self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.
@@ -128,6 +138,11 @@ impl RoomTopicClient {
         self.inner.send(message)
     }
 
+    /// Send only when connected; else give the message back.
+    pub fn try_send(&self, message: RoomTopicOutbound) -> Result<(), (Error, RoomTopicOutbound)> {
+        self.inner.try_send(message)
+    }
+
     /// Send `EchoMessage`.
     pub fn send_echo_message(&self, payload: EchoMessage) -> Result<(), Error> {
         self.inner.send(&RoomTopicOutbound::EchoMessage(payload))
@@ -150,6 +165,11 @@ impl RoomTopicClient {
 
     pub fn state(&self) -> StateWatch {
         self.inner.state()
+    }
+
+    /// Counts of dropped messages.
+    pub fn dropped(&self) -> gna_runtime::Dropped {
+        self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.
@@ -192,6 +212,11 @@ impl TopicHubClient {
         self.inner.send(message)
     }
 
+    /// Send only when connected; else give the message back.
+    pub fn try_send(&self, message: TopicHubOutbound) -> Result<(), (Error, TopicHubOutbound)> {
+        self.inner.try_send(message)
+    }
+
     /// Send `PingMessage`.
     pub fn send_ping_message(&self, payload: PingMessage) -> Result<(), Error> {
         self.inner.send(&TopicHubOutbound::PingMessage(payload))
@@ -204,6 +229,11 @@ impl TopicHubClient {
 
     pub fn state(&self) -> StateWatch {
         self.inner.state()
+    }
+
+    /// Counts of dropped messages.
+    pub fn dropped(&self) -> gna_runtime::Dropped {
+        self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.
@@ -246,6 +276,11 @@ impl TopicHubRoomTopicClient {
         self.inner.send(message)
     }
 
+    /// Send only when connected; else give the message back.
+    pub fn try_send(&self, message: TopicHubRoomTopicOutbound) -> Result<(), (Error, TopicHubRoomTopicOutbound)> {
+        self.inner.try_send(message)
+    }
+
     /// Send `EchoMessage`.
     pub fn send_echo_message(&self, payload: EchoMessage) -> Result<(), Error> {
         self.inner.send(&TopicHubRoomTopicOutbound::EchoMessage(payload))
@@ -268,6 +303,11 @@ impl TopicHubRoomTopicClient {
 
     pub fn state(&self) -> StateWatch {
         self.inner.state()
+    }
+
+    /// Counts of dropped messages.
+    pub fn dropped(&self) -> gna_runtime::Dropped {
+        self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.

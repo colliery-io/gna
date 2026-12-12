@@ -73,6 +73,11 @@ impl AgentClient {
         self.inner.send(message)
     }
 
+    /// Send only when connected; else give the message back.
+    pub fn try_send(&self, message: AgentOutbound) -> Result<(), (Error, AgentOutbound)> {
+        self.inner.try_send(message)
+    }
+
     /// Send `Heartbeat`.
     pub fn send_heartbeat(&self, payload: HeartbeatMessage) -> Result<(), Error> {
         self.inner.send(&AgentOutbound::Heartbeat(payload))
@@ -115,6 +120,11 @@ impl AgentClient {
 
     pub fn state(&self) -> StateWatch {
         self.inner.state()
+    }
+
+    /// Counts of dropped messages.
+    pub fn dropped(&self) -> gna_runtime::Dropped {
+        self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.
@@ -168,6 +178,11 @@ impl FleetLiveClient {
         self.inner.state()
     }
 
+    /// Counts of dropped messages.
+    pub fn dropped(&self) -> gna_runtime::Dropped {
+        self.inner.dropped()
+    }
+
     /// What the server answered to the current connection's handshake.
     pub fn handshake(&self) -> gna_runtime::HandshakeWatch {
         self.inner.handshake()
@@ -217,6 +232,11 @@ impl StackLiveClient {
 
     pub fn state(&self) -> StateWatch {
         self.inner.state()
+    }
+
+    /// Counts of dropped messages.
+    pub fn dropped(&self) -> gna_runtime::Dropped {
+        self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.

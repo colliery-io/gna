@@ -54,6 +54,11 @@ impl TestClient {
         self.inner.send(message)
     }
 
+    /// Send only when connected; else give the message back.
+    pub fn try_send(&self, message: TestOutbound) -> Result<(), (Error, TestOutbound)> {
+        self.inner.try_send(message)
+    }
+
     /// Send `TestMessages`.
     pub fn send_test_messages(&self, payload: TestMessages) -> Result<(), Error> {
         self.inner.send(&TestOutbound::TestMessages(payload))
@@ -66,6 +71,11 @@ impl TestClient {
 
     pub fn state(&self) -> StateWatch {
         self.inner.state()
+    }
+
+    /// Counts of dropped messages.
+    pub fn dropped(&self) -> gna_runtime::Dropped {
+        self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.

@@ -63,6 +63,11 @@ impl LightTurnOffClient {
         self.inner.state()
     }
 
+    /// Counts of dropped messages.
+    pub fn dropped(&self) -> gna_runtime::Dropped {
+        self.inner.dropped()
+    }
+
     /// What the server answered to the current connection's handshake.
     pub fn handshake(&self) -> gna_runtime::HandshakeWatch {
         self.inner.handshake()
@@ -112,6 +117,11 @@ impl LightTurnOnClient {
         self.inner.state()
     }
 
+    /// Counts of dropped messages.
+    pub fn dropped(&self) -> gna_runtime::Dropped {
+        self.inner.dropped()
+    }
+
     /// What the server answered to the current connection's handshake.
     pub fn handshake(&self) -> gna_runtime::HandshakeWatch {
         self.inner.handshake()
@@ -154,6 +164,11 @@ impl LightingMeasuredClient {
         self.inner.send(message)
     }
 
+    /// Send only when connected; else give the message back.
+    pub fn try_send(&self, message: LightingMeasuredOutbound) -> Result<(), (Error, LightingMeasuredOutbound)> {
+        self.inner.try_send(message)
+    }
+
     /// Send `LightMeasured`.
     pub fn send_light_measured(&self, payload: LightMeasuredPayload) -> Result<(), Error> {
         self.inner.send(&LightingMeasuredOutbound::LightMeasured(payload))
@@ -166,6 +181,11 @@ impl LightingMeasuredClient {
 
     pub fn state(&self) -> StateWatch {
         self.inner.state()
+    }
+
+    /// Counts of dropped messages.
+    pub fn dropped(&self) -> gna_runtime::Dropped {
+        self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.
@@ -215,6 +235,11 @@ impl LightsDimClient {
 
     pub fn state(&self) -> StateWatch {
         self.inner.state()
+    }
+
+    /// Counts of dropped messages.
+    pub fn dropped(&self) -> gna_runtime::Dropped {
+        self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.

@@ -179,6 +179,15 @@ class Config:
     """Stop after this many refused handshakes (HTTP 4xx) in a row (GNA-A-0003)."""
     retry_first_connect: bool = False
     """Retry the first connect too, like a reconnect (off by default, GNA-A-0003)."""
+    replay: bool = True
+    """Send what waits across a reconnect (GNA-A-0003). Off: no message crosses a
+    reconnect; what waited is dropped and counted."""
+    open_queue_limit: int | None = None
+    """The most messages that wait while connected. No limit by default."""
+    drop_inbound_when_full: bool = False
+    """Keep at most `inbound_capacity` unread messages, and drop and count the
+    rest. Off by default: unread messages are kept."""
+    inbound_capacity: int = 256
 
     def bearer(self, token: str) -> Config:
         """A copy with `Authorization: Bearer <token>` on each handshake."""
@@ -188,6 +197,14 @@ class Config:
         """A copy with `Authorization: Basic <user:password>` on each handshake."""
         value = base64.b64encode(f"{user}:{password}".encode()).decode()
         return replace(self, headers={**self.headers, "Authorization": f"Basic {value}"})
+
+
+@dataclass(frozen=True)
+class Dropped:
+    """Counts of dropped messages."""
+
+    outbound: int
+    inbound: int
 
 
 class State(enum.Enum):
@@ -210,6 +227,8 @@ class Client:
         self._config = config
         self._outbox: deque[str] = deque()
         self._inbound: asyncio.Queue[object] = asyncio.Queue()
+        self._dropped_outbound = 0
+        self._dropped_inbound = 0
         self._wake = asyncio.Event()
         self._shutdown = asyncio.Event()
         self._connected = False
@@ -259,10 +278,25 @@ class Client:
             text = json.dumps(message)
         except (TypeError, ValueError) as e:
             raise EncodeError(str(e)) from e
-        if not self._connected and len(self._outbox) >= self._config.send_buffer:
-            raise BufferFullError("the send buffer is full while the client reconnects")
+        limit = self._config.open_queue_limit if self._connected else self._config.send_buffer
+        if limit is not None and len(self._outbox) >= limit:
+            raise BufferFullError("the send buffer is full")
         self._outbox.append(text)
         self._wake.set()
+
+    async def try_send(self, message: Any) -> bool:
+        """Send only when connected. False when not connected: the caller can
+        send the message another way."""
+        if not self._connected:
+            return False
+        await self.send(message)
+        return True
+
+    @property
+    def dropped(self) -> Dropped:
+        """Messages dropped: outbound with `replay` off, inbound with
+        `drop_inbound_when_full`."""
+        return Dropped(outbound=self._dropped_outbound, inbound=self._dropped_inbound)
 
     async def recv(self) -> Any:
         """The next JSON value. Raises `ClosedError` when the client stopped,
@@ -361,6 +395,10 @@ class Client:
                 if inspect.isawaitable(messages):
                     messages = await messages
                 opening = [json.dumps(m) for m in messages]
+            if not self._config.replay and first.done():
+                # No message crosses a reconnect: drop and count what waited.
+                self._dropped_outbound += len(self._outbox)
+                self._outbox.clear()
             self._connected = True
             self._set(State.OPEN)
             if not first.done():
@@ -458,10 +496,15 @@ class Client:
         try:
             async for data in ws:
                 try:
-                    value = json.loads(data)
+                    item: object = json.loads(data)
                 except ValueError as e:
-                    self._inbound.put_nowait(DecodeError(str(e)))
+                    item = DecodeError(str(e))
+                if (
+                    self._config.drop_inbound_when_full
+                    and self._inbound.qsize() >= self._config.inbound_capacity
+                ):
+                    self._dropped_inbound += 1
                     continue
-                self._inbound.put_nowait(value)
+                self._inbound.put_nowait(item)
         except ConnectionClosed:
             pass

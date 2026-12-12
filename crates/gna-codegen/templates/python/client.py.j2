@@ -11,7 +11,7 @@ from urllib.parse import quote
 
 from pydantic import TypeAdapter, ValidationError
 
-from gna_runtime import Client, Config, DecodeError, Handshake, State
+from gna_runtime import Client, Config, DecodeError, Dropped, Handshake, State
 
 from .types import *  # noqa: F403
 {% if servers %}
@@ -100,6 +100,11 @@ class {{ c.name }}:
         return self._client.state
 
     @property
+    def dropped(self) -> Dropped:
+        """Counts of dropped messages."""
+        return self._client.dropped
+
+    @property
     def handshake(self) -> Handshake | None:
         """What the server answered to the current connection's handshake."""
         return self._client.handshake
@@ -108,6 +113,10 @@ class {{ c.name }}:
     async def send(self, message: {{ c.outbound }}) -> None:
         """Send a message."""
         await self._client.send(_{{ c.snake }}_outbound.dump_python(message, mode="json"))
+
+    async def try_send(self, message: {{ c.outbound }}) -> bool:
+        """Send only when connected. False when not connected."""
+        return await self._client.try_send(_{{ c.snake }}_outbound.dump_python(message, mode="json"))
 {% for s in c.sends %}
 
     async def {{ s.method }}(self{% if s.ty %}, payload: {{ s.ty }}{% endif %}) -> None:

@@ -68,6 +68,11 @@ impl MarketDataV1Client {
         self.inner.state()
     }
 
+    /// Counts of dropped messages.
+    pub fn dropped(&self) -> gna_runtime::Dropped {
+        self.inner.dropped()
+    }
+
     /// What the server answered to the current connection's handshake.
     pub fn handshake(&self) -> gna_runtime::HandshakeWatch {
         self.inner.handshake()

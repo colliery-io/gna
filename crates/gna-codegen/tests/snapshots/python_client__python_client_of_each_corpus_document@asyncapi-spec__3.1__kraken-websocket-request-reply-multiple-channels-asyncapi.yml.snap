@@ -36,7 +36,7 @@ from urllib.parse import quote
 
 from pydantic import TypeAdapter, ValidationError
 
-from gna_runtime import Client, Config, DecodeError, Handshake, State
+from gna_runtime import Client, Config, DecodeError, Dropped, Handshake, State
 
 from .types import *  # noqa: F403
 
@@ -76,6 +76,11 @@ class HeartbeatClient:
     @property
     def state(self) -> State:
         return self._client.state
+
+    @property
+    def dropped(self) -> Dropped:
+        """Counts of dropped messages."""
+        return self._client.dropped
 
     @property
     def handshake(self) -> Handshake | None:
@@ -143,6 +148,11 @@ class PingClient:
         return self._client.state
 
     @property
+    def dropped(self) -> Dropped:
+        """Counts of dropped messages."""
+        return self._client.dropped
+
+    @property
     def handshake(self) -> Handshake | None:
         """What the server answered to the current connection's handshake."""
         return self._client.handshake
@@ -150,6 +160,10 @@ class PingClient:
     async def send(self, message: PingOutbound) -> None:
         """Send a message."""
         await self._client.send(_ping_outbound.dump_python(message, mode="json"))
+
+    async def try_send(self, message: PingOutbound) -> bool:
+        """Send only when connected. False when not connected."""
+        return await self._client.try_send(_ping_outbound.dump_python(message, mode="json"))
 
     async def send_ping(self, payload: Ping) -> None:
         """Send `Ping`."""
@@ -197,6 +211,11 @@ class SubscribeClient:
         return self._client.state
 
     @property
+    def dropped(self) -> Dropped:
+        """Counts of dropped messages."""
+        return self._client.dropped
+
+    @property
     def handshake(self) -> Handshake | None:
         """What the server answered to the current connection's handshake."""
         return self._client.handshake
@@ -204,6 +223,10 @@ class SubscribeClient:
     async def send(self, message: SubscribeOutbound) -> None:
         """Send a message."""
         await self._client.send(_subscribe_outbound.dump_python(message, mode="json"))
+
+    async def try_send(self, message: SubscribeOutbound) -> bool:
+        """Send only when connected. False when not connected."""
+        return await self._client.try_send(_subscribe_outbound.dump_python(message, mode="json"))
 
     async def send_subscribe(self, payload: Subscribe) -> None:
         """Send `Subscribe`."""
@@ -249,6 +272,11 @@ class SystemStatusClient:
     @property
     def state(self) -> State:
         return self._client.state
+
+    @property
+    def dropped(self) -> Dropped:
+        """Counts of dropped messages."""
+        return self._client.dropped
 
     @property
     def handshake(self) -> Handshake | None:
@@ -316,6 +344,11 @@ class UnsubscribeClient:
         return self._client.state
 
     @property
+    def dropped(self) -> Dropped:
+        """Counts of dropped messages."""
+        return self._client.dropped
+
+    @property
     def handshake(self) -> Handshake | None:
         """What the server answered to the current connection's handshake."""
         return self._client.handshake
@@ -323,6 +356,10 @@ class UnsubscribeClient:
     async def send(self, message: UnsubscribeOutbound) -> None:
         """Send a message."""
         await self._client.send(_unsubscribe_outbound.dump_python(message, mode="json"))
+
+    async def try_send(self, message: UnsubscribeOutbound) -> bool:
+        """Send only when connected. False when not connected."""
+        return await self._client.try_send(_unsubscribe_outbound.dump_python(message, mode="json"))
 
     async def send_unsubscribe(self, payload: Unsubscribe) -> None:
         """Send `Unsubscribe`."""

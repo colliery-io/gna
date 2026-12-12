@@ -56,6 +56,11 @@ impl HttpsExampleComBooksIdClient {
         self.inner.send(message)
     }
 
+    /// Send only when connected; else give the message back.
+    pub fn try_send(&self, message: HttpsExampleComBooksIdOutbound) -> Result<(), (Error, HttpsExampleComBooksIdOutbound)> {
+        self.inner.try_send(message)
+    }
+
     /// Send `Book`.
     pub fn send_book(&self, payload: Book) -> Result<(), Error> {
         self.inner.send(&HttpsExampleComBooksIdOutbound::Book(payload))
@@ -73,6 +78,11 @@ impl HttpsExampleComBooksIdClient {
 
     pub fn state(&self) -> StateWatch {
         self.inner.state()
+    }
+
+    /// Counts of dropped messages.
+    pub fn dropped(&self) -> gna_runtime::Dropped {
+        self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.

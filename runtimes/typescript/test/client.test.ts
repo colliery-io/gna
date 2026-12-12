@@ -275,3 +275,44 @@ test("a redirect is followed, or the attempt fails", async () => {
     mock.stop();
   }
 });
+
+test("trySend gives false when not connected and sends when connected", async () => {
+  const mock = await Mock.start({ connections: [{ on_connect: [{ sleep_ms: 100 }, "drop"] }] });
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: { initial: 10_000, max: 10_000, factor: 1 } });
+    assert.equal(client.trySend(join("now")), true);
+    await until(client, "reconnecting");
+    assert.equal(client.trySend(join("rest")), false);
+  } finally {
+    mock.stop();
+  }
+});
+
+test("with replay off no message crosses a reconnect", async () => {
+  const mock = await Mock.start({ connections: [{ on_connect: ["drop"] }, { on_connect: [{ send: join("after") }] }] });
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: { initial: 300, max: 300, factor: 1 }, replay: false });
+    await until(client, "reconnecting");
+    client.send(join("stale"));
+    assert.equal(((await within(client.recv())) as any).username, "after");
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(client.dropped.outbound, 1);
+    assert.deepEqual(received(mock.events), []);
+  } finally {
+    mock.stop();
+  }
+});
+
+test("a full receiver drops inbound messages when asked", async () => {
+  const flood = Array.from({ length: 400 }, (_, i) => ({ send: join(`m${i}`) }));
+  const mock = await Mock.start({ connections: [{ on_connect: flood }] });
+  try {
+    const client = await open({ url: mock.channelUrl(), dropInboundWhenFull: true, inboundCapacity: 100 });
+    assert.ok(await mock.waitFor((e) => e.filter((x) => x.event === "sent").length === 400));
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(client.dropped.inbound, 300);
+    assert.equal(((await within(client.recv())) as any).username, "m0");
+  } finally {
+    mock.stop();
+  }
+});

@@ -80,6 +80,11 @@ impl AccumulatorClient {
         self.inner.send(message)
     }
 
+    /// Send only when connected; else give the message back.
+    pub fn try_send(&self, message: AccumulatorOutbound) -> Result<(), (Error, AccumulatorOutbound)> {
+        self.inner.try_send(message)
+    }
+
     /// Send `AccumulatorEvent`.
     pub fn send_accumulator_event(&self, payload: AccumulatorEvent) -> Result<(), Error> {
         self.inner.send(&AccumulatorOutbound::AccumulatorEvent(payload))
@@ -92,6 +97,11 @@ impl AccumulatorClient {
 
     pub fn state(&self) -> StateWatch {
         self.inner.state()
+    }
+
+    /// Counts of dropped messages.
+    pub fn dropped(&self) -> gna_runtime::Dropped {
+        self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.
@@ -138,6 +148,11 @@ impl DeliveryClient {
         self.inner.send(message)
     }
 
+    /// Send only when connected; else give the message back.
+    pub fn try_send(&self, message: DeliveryOutbound) -> Result<(), (Error, DeliveryOutbound)> {
+        self.inner.try_send(message)
+    }
+
     /// Send `Hello`.
     pub fn send_hello(&self, payload: DeliveryHello) -> Result<(), Error> {
         self.inner.send(&DeliveryOutbound::Hello(payload))
@@ -175,6 +190,11 @@ impl DeliveryClient {
 
     pub fn state(&self) -> StateWatch {
         self.inner.state()
+    }
+
+    /// Counts of dropped messages.
+    pub fn dropped(&self) -> gna_runtime::Dropped {
+        self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.
@@ -219,6 +239,11 @@ impl ReactorClient {
         self.inner.send(message)
     }
 
+    /// Send only when connected; else give the message back.
+    pub fn try_send(&self, message: ReactorOutbound) -> Result<(), (Error, ReactorOutbound)> {
+        self.inner.try_send(message)
+    }
+
     /// Send `ForceFire`.
     pub fn send_force_fire(&self, payload: ReactorForceFire) -> Result<(), Error> {
         self.inner.send(&ReactorOutbound::ForceFire(payload))
@@ -256,6 +281,11 @@ impl ReactorClient {
 
     pub fn state(&self) -> StateWatch {
         self.inner.state()
+    }
+
+    /// Counts of dropped messages.
+    pub fn dropped(&self) -> gna_runtime::Dropped {
+        self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.
