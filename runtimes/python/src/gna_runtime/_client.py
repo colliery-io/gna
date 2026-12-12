@@ -1,0 +1,340 @@
+"""The WebSocket client of the Gná Python runtime.
+
+A `Client` holds one WebSocket connection and keeps it up: it reconnects
+with exponential backoff and jitter, checks the connection with a
+heartbeat, and sends auth on each handshake.
+
+Behaviour shared with the Rust and TypeScript runtimes (GNA-A-0003):
+
+- while the client reconnects, sends wait in a buffer (100 messages by
+  default) and go out in order after it reconnects; a full buffer fails the
+  send with `BufferFullError`;
+- the client stops reconnecting when it is closed, when the server refuses a
+  handshake with an HTTP 4xx status, or after the attempt limit;
+- the first connect does not retry: a bad URL or bad auth fails at once.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import enum
+import json
+import random
+import urllib.parse
+from collections import deque
+from dataclasses import dataclass, field, replace
+from typing import Any
+
+from websockets.asyncio.client import ClientConnection
+from websockets.asyncio.client import connect as ws_connect
+from websockets.exceptions import ConnectionClosed, InvalidStatus
+
+
+class GnaError(Exception):
+    """An error of the Gná runtime."""
+
+
+class ConnectError(GnaError):
+    """The connection could not open."""
+
+
+class RefusedError(GnaError):
+    """The server refused the handshake with an HTTP 4xx status."""
+
+    def __init__(self, status: int) -> None:
+        super().__init__(f"the server refused the handshake: HTTP {status}")
+        self.status = status
+
+
+class BufferFullError(GnaError):
+    """The send buffer is full while the client reconnects."""
+
+
+class ClosedError(GnaError):
+    """The client is closed."""
+
+
+class DecodeError(GnaError):
+    """A message from the server did not decode."""
+
+
+class EncodeError(GnaError):
+    """A message did not encode."""
+
+
+class GaveUpError(GnaError):
+    """The client stopped after the attempt limit."""
+
+    def __init__(self, attempts: int) -> None:
+        super().__init__(f"the client stopped after {attempts} failed attempts")
+        self.attempts = attempts
+
+
+@dataclass(frozen=True)
+class Backoff:
+    """The wait before a reconnect attempt, in seconds:
+    `initial * factor ** (attempt - 1)`, at most `max`, times a random value
+    from 0.5 to 1."""
+
+    initial: float = 0.25
+    max: float = 30.0
+    factor: float = 2.0
+
+    def delay(self, attempt: int, rnd: float) -> float:
+        base = self.initial * self.factor ** max(attempt - 1, 0)
+        return min(base, self.max) * (0.5 + 0.5 * min(max(rnd, 0.0), 1.0))
+
+
+@dataclass(frozen=True)
+class Heartbeat:
+    """The client sends a ping each `interval` seconds. With no pong within
+    `timeout` seconds, the connection is dead."""
+
+    interval: float = 15.0
+    timeout: float = 10.0
+
+
+@dataclass(frozen=True)
+class Config:
+    """How to connect."""
+
+    url: str
+    headers: dict[str, str] = field(default_factory=dict)
+    """Headers of each handshake, for example `Authorization`."""
+    query: dict[str, str] = field(default_factory=dict)
+    """Query parameters added to the URL of each handshake."""
+    backoff: Backoff = field(default_factory=Backoff)
+    heartbeat: Heartbeat | None = field(default_factory=Heartbeat)
+    """`None` turns the heartbeat off."""
+    send_buffer: int = 100
+    """The most messages that wait while the client reconnects."""
+    max_attempts: int | None = None
+    """Stop after this many failed reconnect attempts in a row."""
+
+    def bearer(self, token: str) -> Config:
+        """A copy with `Authorization: Bearer <token>` on each handshake."""
+        return replace(self, headers={**self.headers, "Authorization": f"Bearer {token}"})
+
+
+class State(enum.Enum):
+    CONNECTING = "connecting"
+    OPEN = "open"
+    RECONNECTING = "reconnecting"
+    CLOSED = "closed"
+
+
+_END = object()
+
+
+class Client:
+    """A connection that sends and receives JSON messages.
+
+    Use `await Client.connect(config)`, or `async with await Client.connect(config)`.
+    """
+
+    def __init__(self, config: Config) -> None:
+        self._config = config
+        self._outbox: deque[str] = deque()
+        self._inbound: asyncio.Queue[object] = asyncio.Queue()
+        self._wake = asyncio.Event()
+        self._shutdown = asyncio.Event()
+        self._connected = False
+        self._closed = False
+        self._state = State.CONNECTING
+        self._task: asyncio.Task[None] | None = None
+        self._random = random.Random()
+
+    @classmethod
+    async def connect(cls, config: Config) -> Client:
+        """Open the connection. Raises when the first connection fails."""
+        client = cls(config)
+        first: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        client._task = asyncio.create_task(client._run(first))
+        await first
+        return client
+
+    async def __aenter__(self) -> Client:
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        await self.close()
+
+    @property
+    def state(self) -> State:
+        return self._state
+
+    async def send(self, message: Any) -> None:
+        """Queue a JSON value. It goes out at once when the client is
+        connected, or after it reconnects (GNA-A-0003)."""
+        if self._closed:
+            raise ClosedError("the client is closed")
+        try:
+            text = json.dumps(message)
+        except (TypeError, ValueError) as e:
+            raise EncodeError(str(e)) from e
+        if not self._connected and len(self._outbox) >= self._config.send_buffer:
+            raise BufferFullError("the send buffer is full while the client reconnects")
+        self._outbox.append(text)
+        self._wake.set()
+
+    async def recv(self) -> Any:
+        """The next JSON value. Raises `ClosedError` when the client stopped,
+        or the error that stopped it."""
+        item = await self._inbound.get()
+        if item is _END:
+            self._inbound.put_nowait(_END)
+            raise ClosedError("the client is closed")
+        if isinstance(item, GnaError):
+            raise item
+        return item
+
+    def __aiter__(self) -> Client:
+        return self
+
+    async def __anext__(self) -> Any:
+        try:
+            return await self.recv()
+        except ClosedError:
+            raise StopAsyncIteration from None
+
+    async def close(self) -> None:
+        """Close the connection. It does not reconnect."""
+        self._closed = True
+        self._shutdown.set()
+        if self._task is not None:
+            await self._task
+
+    def _set(self, state: State) -> None:
+        self._state = state
+
+    def _url(self) -> str:
+        url = self._config.url
+        if self._config.query:
+            sep = "&" if "?" in url else "?"
+            url += sep + urllib.parse.urlencode(self._config.query, quote_via=urllib.parse.quote)
+        return url
+
+    async def _open(self) -> ClientConnection:
+        hb = self._config.heartbeat
+        try:
+            return await ws_connect(
+                self._url(),
+                additional_headers=self._config.headers,
+                ping_interval=hb.interval if hb else None,
+                ping_timeout=hb.timeout if hb else None,
+                # A dead server sends no close frame: do not wait long for it.
+                close_timeout=hb.timeout if hb else 10,
+                open_timeout=10,
+            )
+        except InvalidStatus as e:
+            status = e.response.status_code
+            if 400 <= status < 500:
+                raise RefusedError(status) from e
+            raise ConnectError(str(e)) from e
+        except Exception as e:
+            raise ConnectError(str(e)) from e
+
+    async def _run(self, first: asyncio.Future[None]) -> None:
+        attempt = 0
+        while True:
+            try:
+                ws = await self._open()
+            except RefusedError as e:
+                if not first.done():
+                    self._closed = True
+                    self._set(State.CLOSED)
+                    first.set_exception(e)
+                else:
+                    self._finish(e)
+                return
+            except ConnectError as e:
+                if not first.done():
+                    self._closed = True
+                    self._set(State.CLOSED)
+                    first.set_exception(e)
+                    return
+                attempt += 1
+                if not await self._wait(attempt):
+                    return
+                continue
+            attempt = 0
+            self._connected = True
+            self._set(State.OPEN)
+            if not first.done():
+                first.set_result(None)
+            await self._session(ws)
+            self._connected = False
+            if self._closed:
+                self._set(State.CLOSED)
+                self._inbound.put_nowait(_END)
+                return
+            attempt += 1
+            if not await self._wait(attempt):
+                return
+
+    async def _wait(self, attempt: int) -> bool:
+        """Wait before reconnect attempt `attempt`. False when the client stops."""
+        limit = self._config.max_attempts
+        if limit is not None and attempt > limit:
+            self._finish(GaveUpError(limit))
+            return False
+        self._set(State.RECONNECTING)
+        delay = self._config.backoff.delay(attempt, self._random.random())
+        try:
+            await asyncio.wait_for(self._shutdown.wait(), timeout=delay)
+        except asyncio.TimeoutError:
+            pass
+        if self._closed:
+            self._set(State.CLOSED)
+            self._inbound.put_nowait(_END)
+            return False
+        self._set(State.CONNECTING)
+        return True
+
+    def _finish(self, error: GnaError) -> None:
+        self._closed = True
+        self._set(State.CLOSED)
+        self._inbound.put_nowait(error)
+        self._inbound.put_nowait(_END)
+
+    async def _session(self, ws: ClientConnection) -> None:
+        """One open connection, until it ends."""
+        reader = asyncio.create_task(self._read(ws))
+        shutdown = asyncio.create_task(self._shutdown.wait())
+        try:
+            while True:
+                # Send what waits, in order.
+                while self._outbox:
+                    try:
+                        await ws.send(self._outbox[0])
+                    except ConnectionClosed:
+                        return
+                    self._outbox.popleft()
+                self._wake.clear()
+                if self._outbox:
+                    continue
+                wake = asyncio.create_task(self._wake.wait())
+                done, _ = await asyncio.wait(
+                    {wake, shutdown, reader}, return_when=asyncio.FIRST_COMPLETED
+                )
+                wake.cancel()
+                if shutdown in done:
+                    await ws.close()
+                    return
+                if reader in done:
+                    return
+        finally:
+            shutdown.cancel()
+            reader.cancel()
+
+    async def _read(self, ws: ClientConnection) -> None:
+        try:
+            async for data in ws:
+                try:
+                    value = json.loads(data)
+                except ValueError as e:
+                    self._inbound.put_nowait(DecodeError(str(e)))
+                    continue
+                self._inbound.put_nowait(value)
+        except ConnectionClosed:
+            pass

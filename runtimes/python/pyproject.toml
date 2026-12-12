@@ -1,0 +1,21 @@
+[project]
+name = "gna-runtime"
+version = "0.0.0"
+description = "The runtime of the Python SDKs that Gná generates: WebSocket connection, reconnect, heartbeat and auth"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+dependencies = ["websockets>=14"]
+
+[project.urls]
+Repository = "https://github.com/colliery-io/gna"
+
+[dependency-groups]
+dev = ["pytest>=8", "pydantic>=2.11"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/gna_runtime"]

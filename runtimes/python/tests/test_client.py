@@ -1,0 +1,186 @@
+"""The Python runtime against the mock server (GNA-T-0012)."""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+
+import pytest
+from mock import Mock, connections
+
+from gna_runtime import (
+    Backoff,
+    BufferFullError,
+    Client,
+    ClosedError,
+    Config,
+    GaveUpError,
+    Heartbeat,
+    RefusedError,
+    State,
+)
+
+FAST = Backoff(initial=0.02, max=0.1, factor=2.0)
+WAIT = 5.0
+
+
+def join(name: str) -> dict[str, Any]:
+    return {"type": "user.join", "username": name, "room": "lobby"}
+
+
+def received(events: list[dict[str, Any]]) -> list[Any]:
+    return [e["message"] for e in events if e["event"] == "received"]
+
+
+async def until(client: Client, state: State) -> None:
+    async def poll() -> None:
+        while client.state != state:
+            await asyncio.sleep(0.005)
+
+    await asyncio.wait_for(poll(), WAIT)
+
+
+def test_it_connects_sends_and_receives() -> None:
+    with Mock({"connections": [{"on_connect": [{"send": join("sam")}]}]}) as mock:
+
+        async def main() -> None:
+            async with await Client.connect(Config(mock.channel_url())) as client:
+                assert (await asyncio.wait_for(client.recv(), WAIT))["username"] == "sam"
+                await client.send(join("robin"))
+                assert await asyncio.to_thread(mock.wait_for, lambda e: join("robin") in received(e))
+
+        asyncio.run(main())
+
+
+def test_it_reconnects_after_a_drop() -> None:
+    script = {
+        "connections": [
+            {"on_connect": [{"sleep_ms": 50}, "drop"]},
+            {"on_connect": [{"send": join("again")}]},
+        ]
+    }
+    with Mock(script) as mock:
+
+        async def main() -> None:
+            async with await Client.connect(Config(mock.channel_url(), backoff=FAST)) as client:
+                assert (await asyncio.wait_for(client.recv(), WAIT))["username"] == "again"
+            assert connections(mock.events) == 2
+
+        asyncio.run(main())
+
+
+def test_the_heartbeat_finds_a_dead_connection() -> None:
+    script = {
+        "connections": [
+            {"stall_after_ms": 0},
+            {"on_connect": [{"send": join("alive")}]},
+        ]
+    }
+    with Mock(script) as mock:
+
+        async def main() -> None:
+            config = Config(mock.channel_url(), backoff=FAST, heartbeat=Heartbeat(interval=0.1, timeout=0.1))
+            async with await Client.connect(config) as client:
+                assert (await asyncio.wait_for(client.recv(), WAIT))["username"] == "alive"
+
+        asyncio.run(main())
+
+
+def test_auth_goes_on_the_handshake() -> None:
+    with Mock() as mock:
+
+        async def main() -> None:
+            config = Config(mock.channel_url(), query={"key": "a b"}).bearer("t0ken")
+            async with await Client.connect(config):
+                assert await asyncio.to_thread(mock.wait_for, lambda e: connections(e) == 1)
+
+        asyncio.run(main())
+        connected = next(e for e in mock.events if e["event"] == "connected")
+        assert connected["headers"]["authorization"] == "Bearer t0ken"
+        assert connected["query"] == "key=a%20b"
+
+
+def test_a_refused_first_handshake_fails_connect() -> None:
+    with Mock({"connections": [{"refuse_handshake": 401}]}) as mock:
+
+        async def main() -> None:
+            with pytest.raises(RefusedError) as err:
+                await Client.connect(Config(mock.channel_url()))
+            assert err.value.status == 401
+
+        asyncio.run(main())
+
+
+def test_a_refused_reconnect_stops_the_client() -> None:
+    script = {"connections": [{"on_connect": ["drop"]}, {"refuse_handshake": 403}]}
+    with Mock(script) as mock:
+
+        async def main() -> None:
+            client = await Client.connect(Config(mock.channel_url(), backoff=FAST))
+            with pytest.raises(RefusedError):
+                await asyncio.wait_for(client.recv(), WAIT)
+            with pytest.raises(ClosedError):
+                await asyncio.wait_for(client.recv(), WAIT)
+            assert client.state == State.CLOSED
+
+        asyncio.run(main())
+
+
+def test_sends_wait_while_reconnecting_and_go_out_in_order() -> None:
+    script = {"connections": [{"on_connect": ["drop"]}, {}]}
+    with Mock(script) as mock:
+
+        async def main() -> None:
+            config = Config(mock.channel_url(), backoff=Backoff(initial=0.3, max=0.3, factor=1.0))
+            async with await Client.connect(config) as client:
+                await until(client, State.RECONNECTING)
+                await client.send(join("one"))
+                await client.send(join("two"))
+                assert await asyncio.to_thread(mock.wait_for, lambda e: len(received(e)) == 2)
+            assert [m["username"] for m in received(mock.events)] == ["one", "two"]
+
+        asyncio.run(main())
+
+
+def test_a_full_buffer_fails_the_send() -> None:
+    with Mock({"connections": [{"on_connect": ["drop"]}]}) as mock:
+
+        async def main() -> None:
+            config = Config(mock.channel_url(), send_buffer=1, backoff=Backoff(initial=10, max=10, factor=1))
+            client = await Client.connect(config)
+            await until(client, State.RECONNECTING)
+            await client.send(join("one"))
+            with pytest.raises(BufferFullError):
+                await client.send(join("two"))
+            await client.close()
+
+        asyncio.run(main())
+
+
+def test_it_gives_up_after_the_attempt_limit() -> None:
+    mock = Mock()
+
+    async def main() -> None:
+        client = await Client.connect(Config(mock.channel_url(), backoff=FAST, max_attempts=2))
+        mock.stop()  # Nothing listens any more: every reconnect fails.
+        with pytest.raises(GaveUpError) as err:
+            await asyncio.wait_for(client.recv(), WAIT)
+        assert err.value.attempts == 2
+
+    asyncio.run(main())
+
+
+def test_close_stops_the_client() -> None:
+    with Mock() as mock:
+
+        async def main() -> None:
+            client = await Client.connect(Config(mock.channel_url()))
+            await client.close()
+            messages = [m async for m in client]
+            assert messages == []
+            with pytest.raises(ClosedError):
+                await client.send(join("late"))
+
+        asyncio.run(main())
+        assert mock.wait_for(lambda e: any(x["event"] == "disconnected" for x in e))
+        assert connections(mock.events) == 1
