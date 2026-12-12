@@ -12,7 +12,6 @@ import asyncio, importlib, json, sys
 
 from pydantic import TypeAdapter
 
-from gna_runtime import Config
 
 WAIT = 5.0
 
@@ -20,7 +19,8 @@ WAIT = 5.0
 async def run(spec):
     client_mod = importlib.import_module(f"{spec['module']}.client")
     types_mod = importlib.import_module(f"{spec['module']}.types")
-    client = await getattr(client_mod, spec["client"]).connect_with(Config(spec["url"]))
+    package = importlib.import_module(spec["module"])
+    client = await getattr(client_mod, spec["client"]).connect_with(package.Config(spec["url"]))
     try:
         if spec["inbound_union"]:
             unknown = getattr(types_mod, spec["inbound_union"] + spec["inbound_unknown"])
@@ -68,7 +68,6 @@ async fn every_corpus_channel_round_trips_in_python() {
     let pkgs = root.join("pkgs");
     let _ = std::fs::remove_dir_all(&pkgs);
     std::fs::create_dir_all(&pkgs).unwrap();
-    let runtime = common::root().join("runtimes/python");
     for doc in &docs {
         let options = PackageOptions {
             name: Some(doc.module.clone()),
@@ -96,8 +95,7 @@ async fn every_corpus_channel_round_trips_in_python() {
             .args(["pip", "install", "--quiet", "--python"])
             .arg(venv.join("bin/python"))
             .arg("pydantic>=2.12")
-            .arg("-e")
-            .arg(&runtime),
+            .arg("websockets>=14"),
     );
 
     let mut mocks = Vec::new();

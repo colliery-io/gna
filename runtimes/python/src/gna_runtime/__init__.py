@@ -1,6 +1,6 @@
 """The runtime of the Python SDKs that Gná generates."""
 
-from gna_runtime._client import (
+from ._client import (
     Auth,
     AuthHook,
     AuthStopError,

@@ -49,25 +49,20 @@ fn run(cmd: &mut Command) -> String {
     text
 }
 
-/// Every generated package passes ty and imports, with the runtime of this
-/// repository and pydantic.
+/// Every generated package passes ty and imports on its own: it carries its
+/// runtime (GNA-A-0004), with pydantic and websockets installed.
 #[test]
 fn python_packages_pass_ty_and_import() {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("python-packages-check");
     let pkgs = root.join("pkgs");
     let _ = std::fs::remove_dir_all(&pkgs);
     std::fs::create_dir_all(&pkgs).unwrap();
-    let runtime = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../runtimes/python")
-        .canonicalize()
-        .unwrap();
     let mut modules = Vec::new();
     for path in common::documents() {
         let module = common::module_name(&path);
         let options = PackageOptions {
             name: Some(module.clone()),
             version: None,
-            runtime_path: Some(runtime.clone()),
             ..Default::default()
         };
         for file in package(&path, &options) {
@@ -91,8 +86,7 @@ fn python_packages_pass_ty_and_import() {
         .args(["pip", "install", "--quiet", "--python"])
         .arg(venv.join("bin/python"))
         .arg("pydantic>=2.12")
-        .arg("-e")
-        .arg(&runtime));
+        .arg("websockets>=14"));
     run(Command::new(&uv)
         .args([
             "tool",
@@ -120,7 +114,7 @@ fn python_packages_pass_ty_and_import() {
          push = DeliveryPush(id=1, kind='k', payload_b64=b'x', protocol_version=1, recipient='r', tenant_id=None)\n\
          assert push.model_dump(mode='json')['tenant_id'] is None\n\
          import asyncio\n\
-         from gna_runtime import DecodeError\n\
+         from d_gna_mixed_frames_yaml._runtime import DecodeError\n\
          from d_gna_mixed_frames_yaml.client import FeedClient\n\
          class Fake:\n\
          \x20   def __init__(self, skip):\n\
@@ -154,10 +148,6 @@ fn python_packages_with_typed_formats_pass_ty_and_import() {
     let pkgs = root.join("pkgs");
     let _ = std::fs::remove_dir_all(&pkgs);
     std::fs::create_dir_all(&pkgs).unwrap();
-    let runtime = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../runtimes/python")
-        .canonicalize()
-        .unwrap();
     let mut modules = Vec::new();
     for path in common::documents()
         .into_iter()
@@ -175,7 +165,6 @@ fn python_packages_with_typed_formats_pass_ty_and_import() {
         let options = PackageOptions {
             name: Some(module.clone()),
             version: None,
-            runtime_path: None,
             ..Default::default()
         };
         for file in gna_codegen::python::package(&ir, &model, &options) {
@@ -198,8 +187,7 @@ fn python_packages_with_typed_formats_pass_ty_and_import() {
         .args(["pip", "install", "--quiet", "--python"])
         .arg(venv.join("bin/python"))
         .arg("pydantic>=2.12")
-        .arg("-e")
-        .arg(&runtime));
+        .arg("websockets>=14"));
     run(Command::new(&uv)
         .args([
             "tool",

@@ -11,7 +11,7 @@ from urllib.parse import quote
 
 from pydantic import TypeAdapter, ValidationError
 
-from gna_runtime import Client, Config, DecodeError, Dropped, Handshake, State
+from ._runtime import Client, Config, DecodeError, Dropped, Handshake, State
 
 from .types import *  # noqa: F403
 {% if servers %}
@@ -34,7 +34,7 @@ def {{ a.name }}(config: Config, {% if a.kind == "basic" %}user: str, password: 
 {% endif %}
 
     For a value that changes per handshake, such as a single-use ticket, use
-    `Config.auth` with a `gna_runtime.Auth`.
+    `Config.auth` with an `Auth`.
     """
 {% if a.kind == "basic" %}
     return config.basic(user, password)
@@ -143,7 +143,7 @@ class {{ c.name }}:
         return self
 
     async def __anext__(self) -> {{ c.inbound }}:
-        from gna_runtime import ClosedError
+        from ._runtime import ClosedError
 
         try:
             return await self.recv()

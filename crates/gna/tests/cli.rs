@@ -168,10 +168,7 @@ fn a_relative_runtime_path_becomes_absolute() {
         .join("../..")
         .canonicalize()
         .unwrap();
-    for (lang, runtime, manifest) in [
-        ("python", "runtimes/python", "pyproject.toml"),
-        ("rust", "crates/gna-runtime", "Cargo.toml"),
-    ] {
+    for (lang, runtime, manifest) in [("rust", "crates/gna-runtime", "Cargo.toml")] {
         let out = std::env::temp_dir().join(format!(
             "gna-cli-runtime-path-{lang}-{}",
             std::process::id()
