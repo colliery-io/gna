@@ -3,19 +3,34 @@
   "version": "0.0.0",
   "description": "The runtime of the TypeScript SDKs that Gná generates: WebSocket connection, reconnect, heartbeat and auth",
   "license": "Apache-2.0",
-  "repository": { "type": "git", "url": "git+https://github.com/colliery-io/gna.git", "directory": "runtimes/typescript" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/colliery-io/gna.git",
+    "directory": "runtimes/typescript"
+  },
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
-  "files": ["dist"],
-  "engines": { "node": ">=20" },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "tsc -p tsconfig.test.json && node --test --test-concurrency=1 build-test/test/*.test.js"
   },
   "devDependencies": {
     "@types/node": "^22",
-    "typescript": "^5"
+    "@types/ws": "^8.18.2",
+    "typescript": "^5",
+    "ws": "^8.23.2"
   }
 }

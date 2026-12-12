@@ -108,12 +108,26 @@ export interface Config {
   webSocket?: WebSocketConstructor;
 }
 
+/**
+ * The part of a WebSocket that the runtime uses. The global `WebSocket` and
+ * that of `ws` both have it.
+ */
+export interface WebSocketLike {
+  readonly readyState: number;
+  readonly protocol: string;
+  binaryType: string;
+  send(data: string | Uint8Array): void;
+  close(code?: number, reason?: string): void;
+  // A method, so that the overloads of `ws` and the DOM fit.
+  addEventListener(type: string, listener: (event: any) => void, options?: { once?: boolean }): void;
+}
+
 /** A WebSocket constructor, such as the global one or that of `ws`. */
 export type WebSocketConstructor = new (
   url: string,
   protocols?: string[],
   options?: { headers?: Record<string, string> },
-) => WebSocket;
+) => WebSocketLike;
 
 // The values of `WebSocket.readyState`, so that no global is needed.
 const OPEN = 1;
@@ -199,7 +213,7 @@ export class Client {
   private readonly outbox: Array<{ text: string; binary: boolean }> = [];
   private readonly inbox: Item[] = [];
   private waiters: Array<(item: Item) => void> = [];
-  private socket: WebSocket | null = null;
+  private socket: WebSocketLike | null = null;
   private connected = false;
   private closed = false;
   private _state: State = "connecting";
@@ -399,7 +413,7 @@ export class Client {
       if (protocols.length > 0) init.protocols = protocols;
       if (Object.keys(headers).length > 0) init.headers = headers;
       const url = this.url(auth.query);
-      let socket: WebSocket;
+      let socket: WebSocketLike;
       try {
         const custom = this.config.webSocket;
         // The init object is Node's (undici's) form; browsers take protocols.
@@ -450,7 +464,7 @@ export class Client {
         }
         resolve();
       });
-      socket.addEventListener("message", (event: MessageEvent) => {
+      socket.addEventListener("message", (event: { data: unknown }) => {
         if (!current()) return;
         this.touch();
         const data =
@@ -477,7 +491,7 @@ export class Client {
           if (!this.closed) this.retry();
         }
       });
-      socket.addEventListener("close", (event: CloseEvent) => {
+      socket.addEventListener("close", (event: { code: number; reason: string }) => {
         if (!current()) return;
         this.connected = false;
         this.clearIdle();
