@@ -34,10 +34,6 @@ fn rust_client_of_each_corpus_document() {
 #[test]
 fn rust_packages_pass_cargo_check() {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("rust-packages-check");
-    let runtime = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../gna-runtime")
-        .canonicalize()
-        .unwrap();
     let _ = std::fs::remove_dir_all(root.join("crates"));
     let mut members = Vec::new();
     for path in common::documents() {
@@ -45,7 +41,6 @@ fn rust_packages_pass_cargo_check() {
         let options = PackageOptions {
             name: Some(module.replace('_', "-")),
             version: None,
-            runtime_path: Some(runtime.clone()),
             ..Default::default()
         };
         for file in package(&path, &options) {
@@ -82,10 +77,6 @@ fn rust_packages_pass_cargo_check() {
 #[test]
 fn rust_packages_check_for_wasm32() {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("rust-packages-wasm32");
-    let runtime = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../gna-runtime")
-        .canonicalize()
-        .unwrap();
     let _ = std::fs::remove_dir_all(root.join("crates"));
     let mut members = Vec::new();
     for path in common::documents()
@@ -96,7 +87,6 @@ fn rust_packages_check_for_wasm32() {
         let options = PackageOptions {
             name: Some(module.replace('_', "-")),
             version: None,
-            runtime_path: Some(runtime.clone()),
             ..Default::default()
         };
         for file in package(&path, &options) {
@@ -140,10 +130,6 @@ fn rust_packages_check_for_wasm32() {
 #[test]
 fn rust_packages_with_typed_formats_pass_cargo_check() {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("rust-typed-formats-check");
-    let runtime = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../gna-runtime")
-        .canonicalize()
-        .unwrap();
     let _ = std::fs::remove_dir_all(root.join("crates"));
     let mut members = Vec::new();
     for path in common::documents()
@@ -162,7 +148,6 @@ fn rust_packages_with_typed_formats_pass_cargo_check() {
         let options = PackageOptions {
             name: Some(module.replace('_', "-")),
             version: None,
-            runtime_path: Some(runtime.clone()),
             ..Default::default()
         };
         for file in gna_codegen::rust::package(&ir, &model, &options) {

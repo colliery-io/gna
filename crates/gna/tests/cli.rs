@@ -160,48 +160,6 @@ fn generate_writes_a_typescript_package() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
-/// GNA-T-0041: a relative `--runtime-path` is written as an absolute path,
-/// so the package installs from anywhere.
-#[test]
-fn a_relative_runtime_path_becomes_absolute() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .unwrap();
-    // Python and TypeScript carry the runtime now; GNA-T-0049 removes the flag.
-    #[allow(clippy::single_element_loop)]
-    for (lang, runtime, manifest) in [("rust", "crates/gna-runtime", "Cargo.toml")] {
-        let out = std::env::temp_dir().join(format!(
-            "gna-cli-runtime-path-{lang}-{}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&out);
-        let result = Command::new(env!("CARGO_BIN_EXE_gna"))
-            .current_dir(&root)
-            .args([
-                "generate",
-                "corpus/asyncapi-rust/chat_api.json",
-                "--lang",
-                lang,
-                "--out",
-                out.to_str().unwrap(),
-                "--runtime-path",
-                runtime,
-            ])
-            .output()
-            .unwrap();
-        assert!(
-            result.status.success(),
-            "{}",
-            String::from_utf8_lossy(&result.stderr)
-        );
-        let text = std::fs::read_to_string(out.join(manifest)).unwrap();
-        let absolute = root.join(runtime);
-        assert!(text.contains(absolute.to_str().unwrap()), "{lang}: {text}");
-        let _ = std::fs::remove_dir_all(&out);
-    }
-}
-
 #[test]
 fn a_runtime_path_that_does_not_exist_fails() {
     let out = std::env::temp_dir().join(format!("gna-cli-runtime-missing-{}", std::process::id()));

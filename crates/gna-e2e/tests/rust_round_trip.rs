@@ -19,7 +19,7 @@ fn driver_case(doc: &Document, case: &Case) -> String {
          \x20   use crate::{module}::types::*;\n\
          \x20   let url = spec[\"url\"].as_str().unwrap();\n\
          \x20   #[allow(unused_mut)]\n\
-         \x20   let mut client = C::connect_with(gna_runtime::Config::new(url)).await.map_err(|e| format!(\"connect: {{e}}\"))?;\n",
+         \x20   let mut client = C::connect_with(crate::runtime::Config::new(url)).await.map_err(|e| format!(\"connect: {{e}}\"))?;\n",
         id = case.id,
         module = doc.module,
     );
@@ -55,7 +55,7 @@ fn driver_case(doc: &Document, case: &Case) -> String {
     body.push_str(
         "    let mut state = client.state();\n\
          \x20   client.close();\n\
-         \x20   let _ = tokio::time::timeout(WAIT, state.wait_for(|s| *s == gna_runtime::State::Closed)).await;\n\
+         \x20   let _ = tokio::time::timeout(WAIT, state.wait_for(|s| *s == crate::runtime::State::Closed)).await;\n\
          \x20   Ok(())\n\
          }\n",
     );
@@ -70,20 +70,26 @@ async fn every_corpus_channel_round_trips_in_rust() {
     let src = root.join("src");
     let _ = std::fs::remove_dir_all(&src);
     std::fs::create_dir_all(&src).unwrap();
-    let runtime = common::root().join("crates/gna-runtime");
+    // The copied runtime (GNA-A-0004), as in a generated crate.
+    let (runtime_deps, runtime_sections) = gna_codegen::rust::runtime_dependencies();
+    for file in gna_codegen::rust::runtime_files() {
+        let target = root.join(&file.path);
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::fs::write(target, file.contents).unwrap();
+    }
     std::fs::write(
         root.join("Cargo.toml"),
         format!(
             "[package]\nname = \"rust-round-trip\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n\
-             [dependencies]\ngna-runtime = {{ path = {:?} }}\nserde = {{ version = \"1\", features = [\"derive\"] }}\n\
-             serde_json = \"1\"\ntokio = {{ version = \"1\", features = [\"rt-multi-thread\", \"macros\", \"time\"] }}\n\n[workspace]\n",
-            runtime.display().to_string()
+             [dependencies]\n{runtime_deps}serde = {{ version = \"1\", features = [\"derive\"] }}\n\
+             serde_json = \"1\"\ntokio = {{ version = \"1\", features = [\"rt-multi-thread\", \"macros\", \"time\"] }}\n\
+             {runtime_sections}\n[workspace]\n"
         ),
     )
     .unwrap();
 
     let mut main = String::from(
-        "#![allow(dead_code)]\nuse serde_json::Value;\nuse std::time::Duration;\n\n\
+        "#![allow(dead_code)]\nmod runtime;\nuse serde_json::Value;\nuse std::time::Duration;\n\n\
          const WAIT: Duration = Duration::from_secs(5);\n\n",
     );
     for doc in &docs {

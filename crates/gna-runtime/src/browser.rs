@@ -16,7 +16,7 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 use web_sys::{BinaryType, CloseEvent, MessageEvent, WebSocket};
 
-use crate::{Auth, Close, Config, Error, Frame, Handshake, Incoming, redact};
+use super::{Auth, Close, Config, Error, Frame, Handshake, Incoming, redact};
 
 /// A browser cannot send pings.
 pub(crate) const PINGS: bool = false;

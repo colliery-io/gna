@@ -10,7 +10,7 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::{HeaderName, HeaderValue};
 use tokio_tungstenite::tungstenite::{self, Message};
 
-use crate::{Auth, Close, Config, Error, Frame, Handshake, Incoming};
+use super::{Auth, Close, Config, Error, Frame, Handshake, Incoming};
 
 /// The transport sends pings for the heartbeat.
 pub(crate) const PINGS: bool = true;

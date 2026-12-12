@@ -4,7 +4,7 @@
 
 #[allow(unused_imports)]
 use super::types::*;
-use gna_runtime::{Config, Error, Receiver, Sender, StateWatch};
+use crate::runtime::{Config, Error, Receiver, Sender, StateWatch};
 {% if servers %}
 
 /// The WebSocket servers of the document.
@@ -18,9 +18,9 @@ pub mod servers {
 
 /// Auth helpers, one per security scheme of the document. Each sets a fixed
 /// credential on a config. For a value that changes per handshake, such as a
-/// single-use ticket, use `Config::auth` with a `gna_runtime::Auth`.
+/// single-use ticket, use `Config::auth` with a `crate::runtime::Auth`.
 pub mod auth {
-    use gna_runtime::Config;
+    use crate::runtime::Config;
 {% for a in auth %}
 
     /// Scheme `{{ a.scheme }}`.
@@ -58,13 +58,13 @@ pub mod auth {
 {% endfor %}
 {% endif %}
 pub struct {{ c.name }} {
-    inner: gna_runtime::Client<{{ c.inbound }}, {{ c.outbound }}>,
+    inner: crate::runtime::Client<{{ c.inbound }}, {{ c.outbound }}>,
 }
 
 impl {{ c.name }} {
     /// The URL of the channel on a server, such as `ws://localhost:8000`.
     pub fn url(server: &str{% for p in c.params %}, {{ p.0 }}: &str{% endfor %}) -> String {
-        let path = String::from({{ c.path }}){% for p in c.params %}.replace({{ p.1 }}, &gna_runtime::encode({{ p.0 }})){% endfor %};
+        let path = String::from({{ c.path }}){% for p in c.params %}.replace({{ p.1 }}, &crate::runtime::encode({{ p.0 }})){% endfor %};
         format!("{}/{}", server.trim_end_matches('/'), path.trim_start_matches('/'))
     }
 
@@ -82,7 +82,7 @@ impl {{ c.name }} {
         let config = config.stop_on_close([{{ c.stop_codes | join(", ") }}]);
 {% endif %}
         Ok(Self {
-            inner: gna_runtime::Client::connect(config).await?,
+            inner: crate::runtime::Client::connect(config).await?,
         })
     }
 {% if c.has_outbound %}
@@ -141,12 +141,12 @@ impl {{ c.name }} {
     }
 
     /// Counts of dropped messages.
-    pub fn dropped(&self) -> gna_runtime::Dropped {
+    pub fn dropped(&self) -> crate::runtime::Dropped {
         self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.
-    pub fn handshake(&self) -> gna_runtime::HandshakeWatch {
+    pub fn handshake(&self) -> crate::runtime::HandshakeWatch {
         self.inner.handshake()
     }
 
