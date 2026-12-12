@@ -1,0 +1,169 @@
+// The TypeScript runtime against the mock server (GNA-T-0013).
+
+import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+
+import {
+  BufferFullError, Client, ClosedError, ConnectError, GaveUpError, backoffDelay, bearer, type Backoff, type State,
+} from "../src/index.js";
+import { Mock, connections, received } from "./mock.js";
+
+const FAST: Backoff = { initial: 20, max: 100, factor: 2 };
+const WAIT = 5000;
+
+const clients: Client[] = [];
+afterEach(async () => {
+  // A failed test must not leave a client that reconnects forever.
+  await Promise.all(clients.splice(0).map((c) => c.close()));
+});
+
+async function open(config: Parameters<typeof Client.connect>[0]): Promise<Client> {
+  const client = await Client.connect(config);
+  clients.push(client);
+  return client;
+}
+
+const join = (name: string) => ({ type: "user.join", username: name, room: "lobby" });
+
+function within<T>(p: Promise<T>, ms = WAIT): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<T>((_, no) => {
+    timer = setTimeout(() => no(new Error("timed out")), ms);
+  });
+  return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
+}
+
+async function until(client: Client, state: State): Promise<void> {
+  const deadline = Date.now() + WAIT;
+  while (client.state !== state) {
+    if (Date.now() > deadline) throw new Error(`state stayed ${client.state}`);
+    await new Promise((r) => setTimeout(r, 5));
+  }
+}
+
+test("backoff grows to its cap with jitter", () => {
+  const b = { initial: 100, max: 1000, factor: 2 };
+  assert.equal(backoffDelay(b, 1, 1), 100);
+  assert.equal(backoffDelay(b, 3, 1), 400);
+  assert.equal(backoffDelay(b, 10, 1), 1000);
+  assert.equal(backoffDelay(b, 3, 0), 200);
+});
+
+test("it connects, sends and receives", async () => {
+  const mock = await Mock.start({ connections: [{ on_connect: [{ send: join("sam") }] }] });
+  try {
+    const client = await open({ url: mock.channelUrl() });
+    assert.equal(((await within(client.recv())) as any).username, "sam");
+    client.send(join("robin"));
+    assert.ok(await mock.waitFor((e) => received(e).some((m) => m.username === "robin")));
+    await client.close();
+  } finally {
+    mock.stop();
+  }
+});
+
+test("it reconnects after a drop", async () => {
+  const mock = await Mock.start({
+    connections: [{ on_connect: [{ sleep_ms: 50 }, "drop"] }, { on_connect: [{ send: join("again") }] }],
+  });
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: FAST });
+    assert.equal(((await within(client.recv())) as any).username, "again");
+    assert.ok(await mock.waitFor((e) => connections(e) === 2));
+    await client.close();
+  } finally {
+    mock.stop();
+  }
+});
+
+test("the idle timeout finds a dead connection", async () => {
+  const mock = await Mock.start({
+    connections: [{ stall_after_ms: 0 }, { on_connect: [{ send: join("alive") }] }],
+  });
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: FAST, idleTimeout: 200 });
+    assert.equal(((await within(client.recv())) as any).username, "alive");
+    await client.close();
+  } finally {
+    mock.stop();
+  }
+});
+
+test("auth goes on the handshake", async () => {
+  const mock = await Mock.start();
+  try {
+    const config = bearer({ url: mock.channelUrl(), query: { key: "a b" }, protocols: ["token.t1"] }, "t0ken");
+    const client = await open(config);
+    assert.ok(await mock.waitFor((e) => connections(e) === 1));
+    const connected = mock.events.find((e) => e.event === "connected")!;
+    assert.equal(connected.headers.authorization, "Bearer t0ken");
+    assert.equal(connected.query, "key=a%20b");
+    assert.equal(connected.headers["sec-websocket-protocol"], "token.t1");
+    await client.close();
+  } finally {
+    mock.stop();
+  }
+});
+
+test("a failed first connect rejects", async () => {
+  const mock = await Mock.start({ connections: [{ refuse_handshake: 401 }] });
+  try {
+    await assert.rejects(Client.connect({ url: mock.channelUrl() }), ConnectError);
+  } finally {
+    mock.stop();
+  }
+});
+
+test("sends wait while reconnecting and go out in order", async () => {
+  const mock = await Mock.start({ connections: [{ on_connect: ["drop"] }, {}] });
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: { initial: 300, max: 300, factor: 1 } });
+    await until(client, "reconnecting");
+    client.send(join("one"));
+    client.send(join("two"));
+    assert.ok(await mock.waitFor((e) => received(e).length === 2));
+    assert.deepEqual(received(mock.events).map((m) => m.username), ["one", "two"]);
+    await client.close();
+  } finally {
+    mock.stop();
+  }
+});
+
+test("a full buffer fails the send", async () => {
+  const mock = await Mock.start({ connections: [{ on_connect: ["drop"] }] });
+  try {
+    const client = await open({
+      url: mock.channelUrl(), sendBuffer: 1, backoff: { initial: 10_000, max: 10_000, factor: 1 },
+    });
+    await until(client, "reconnecting");
+    client.send(join("one"));
+    assert.throws(() => client.send(join("two")), BufferFullError);
+    await client.close();
+  } finally {
+    mock.stop();
+  }
+});
+
+test("it gives up after the attempt limit", async () => {
+  const mock = await Mock.start();
+  const client = await open({ url: mock.channelUrl(), backoff: FAST, maxAttempts: 2 });
+  mock.stop(); // Nothing listens any more: every reconnect fails.
+  await assert.rejects(within(client.recv()), (e: unknown) => e instanceof GaveUpError && e.attempts === 2);
+  await assert.rejects(within(client.recv()), ClosedError);
+});
+
+test("close stops the client", async () => {
+  const mock = await Mock.start();
+  try {
+    const client = await open({ url: mock.channelUrl() });
+    await client.close();
+    const messages: unknown[] = [];
+    for await (const m of client) messages.push(m);
+    assert.deepEqual(messages, []);
+    assert.throws(() => client.send(join("late")), ClosedError);
+    assert.ok(await mock.waitFor((e) => e.some((x) => x.event === "disconnected")));
+    assert.equal(connections(mock.events), 1);
+  } finally {
+    mock.stop();
+  }
+});

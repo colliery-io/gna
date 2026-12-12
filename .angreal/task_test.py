@@ -13,6 +13,11 @@ def _uv():
     return found or os.path.expanduser("~/.local/bin/uv")
 
 
+def _npm():
+    found = shutil.which("npm")
+    return found or os.path.expanduser("~/.local/node/bin/npm")
+
+
 def _run(cmd, cwd=ROOT):
     print("+", " ".join(cmd), flush=True)
     result = subprocess.run(cmd, cwd=cwd)
@@ -20,9 +25,9 @@ def _run(cmd, cwd=ROOT):
         sys.exit(result.returncode)
 
 
-@angreal.command(name="test", about="Run the test suite: Rust, then the Python runtime")
+@angreal.command(name="test", about="Run the test suite: Rust, then the Python and TypeScript runtimes")
 def task_test():
-    """Run the cargo tests, then the tests and the type check of the Python runtime."""
+    """Run the cargo tests, then the tests of the Python and TypeScript runtimes."""
     _run(["cargo", "test", "--workspace"])
     _run(["cargo", "build", "-p", "gna-mock"])
     python = os.path.join(ROOT, "runtimes", "python")
@@ -31,3 +36,6 @@ def task_test():
         [_uv(), "run", "--quiet", "--group", "dev", "--with", "ty==1.4.0", "ty", "check", "src", "tests"],
         cwd=python,
     )
+    typescript = os.path.join(ROOT, "runtimes", "typescript")
+    _run([_npm(), "ci", "--silent", "--no-audit", "--no-fund"], cwd=typescript)
+    _run([_npm(), "test", "--silent"], cwd=typescript)

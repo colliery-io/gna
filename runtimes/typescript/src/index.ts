@@ -1,0 +1,307 @@
+// The runtime of the TypeScript SDKs that Gná generates.
+//
+// A `Client` holds one WebSocket connection with the global `WebSocket`
+// (Node 22+ and browsers) and keeps it up: it reconnects with exponential
+// backoff and jitter, and sends auth on each handshake.
+//
+// Behaviour shared with the Rust and Python runtimes (GNA-A-0003):
+// - while the client reconnects, sends wait in a buffer (100 messages by
+//   default) and go out in order after it reconnects; a full buffer fails the
+//   send with `BufferFullError`;
+// - the client stops reconnecting when it is closed or after `maxAttempts`;
+// - the first connect does not retry.
+//
+// Two limits of the standard WebSocket API:
+// - it cannot send pings and hides the server's pings, so the heartbeat is an
+//   idle timeout, off by default;
+// - it gives no handshake status, so a refused handshake looks like any other
+//   failure and counts toward `maxAttempts`.
+
+/** The wait before a reconnect attempt, in milliseconds. */
+export interface Backoff {
+  initial: number;
+  max: number;
+  factor: number;
+}
+
+export const defaultBackoff: Backoff = { initial: 250, max: 30_000, factor: 2 };
+
+/**
+ * The wait before reconnect attempt `attempt` (1 is the first):
+ * `initial * factor ** (attempt - 1)`, at most `max`, times a value from 0.5
+ * to 1.
+ */
+export function backoffDelay(backoff: Backoff, attempt: number, random: number): number {
+  const base = backoff.initial * backoff.factor ** Math.max(attempt - 1, 0);
+  const r = Math.min(Math.max(random, 0), 1);
+  return Math.min(base, backoff.max) * (0.5 + 0.5 * r);
+}
+
+export interface Config {
+  url: string;
+  /** Query parameters added to the URL of each handshake. */
+  query?: Record<string, string>;
+  /** Subprotocols of each handshake. A token can go here in a browser. */
+  protocols?: string[];
+  /** Headers of each handshake. Node only: browsers cannot set them. */
+  headers?: Record<string, string>;
+  backoff?: Backoff;
+  /**
+   * Reconnect when no message comes for this many milliseconds. Off by
+   * default: turn it on when the server sends regular messages.
+   */
+  idleTimeout?: number | null;
+  /** The most messages that wait while the client reconnects. */
+  sendBuffer?: number;
+  /** Stop after this many failed reconnect attempts in a row. */
+  maxAttempts?: number | null;
+}
+
+/** Add `Authorization: Bearer <token>` to the handshake headers (Node only). */
+export function bearer(config: Config, token: string): Config {
+  return { ...config, headers: { ...config.headers, Authorization: `Bearer ${token}` } };
+}
+
+export type State = "connecting" | "open" | "reconnecting" | "closed";
+
+export class GnaError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = new.target.name;
+  }
+}
+export class ConnectError extends GnaError {}
+export class BufferFullError extends GnaError {}
+export class ClosedError extends GnaError {}
+export class DecodeError extends GnaError {}
+export class EncodeError extends GnaError {}
+export class GaveUpError extends GnaError {
+  constructor(readonly attempts: number) {
+    super(`the client stopped after ${attempts} failed attempts`);
+  }
+}
+
+type Item = { value: unknown } | { error: GnaError } | { end: true };
+
+/** A connection that sends and receives JSON values. */
+export class Client {
+  private readonly config: Config;
+  private readonly outbox: string[] = [];
+  private readonly inbox: Item[] = [];
+  private waiters: Array<(item: Item) => void> = [];
+  private socket: WebSocket | null = null;
+  private connected = false;
+  private closed = false;
+  private _state: State = "connecting";
+  private attempt = 0;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private idle: ReturnType<typeof setTimeout> | null = null;
+  /** Events of an older socket are ignored. */
+  private generation = 0;
+
+  private constructor(config: Config) {
+    this.config = config;
+  }
+
+  /** Open the connection. Rejects when the first connection fails. */
+  static async connect(config: Config): Promise<Client> {
+    const client = new Client(config);
+    await client.open(true);
+    return client;
+  }
+
+  get state(): State {
+    return this._state;
+  }
+
+  /**
+   * Queue a JSON value. It goes out at once when the client is connected, or
+   * after it reconnects (GNA-A-0003).
+   */
+  send(message: unknown): void {
+    if (this.closed) throw new ClosedError("the client is closed");
+    let text: string;
+    try {
+      text = JSON.stringify(message);
+    } catch (e) {
+      throw new EncodeError(String(e));
+    }
+    if (!this.connected && this.outbox.length >= (this.config.sendBuffer ?? 100)) {
+      throw new BufferFullError("the send buffer is full while the client reconnects");
+    }
+    this.outbox.push(text);
+    this.flush();
+  }
+
+  /** The next JSON value. Rejects with `ClosedError` when the client stopped. */
+  recv(): Promise<unknown> {
+    return new Promise((resolve, reject) => {
+      const take = (item: Item) => {
+        if ("value" in item) resolve(item.value);
+        else if ("error" in item) reject(item.error);
+        else {
+          this.inbox.unshift(item);
+          reject(new ClosedError("the client is closed"));
+        }
+      };
+      const item = this.inbox.shift();
+      if (item) take(item);
+      else this.waiters.push(take);
+    });
+  }
+
+  async *[Symbol.asyncIterator](): AsyncIterator<unknown> {
+    while (true) {
+      try {
+        yield await this.recv();
+      } catch (e) {
+        if (e instanceof ClosedError) return;
+        throw e;
+      }
+    }
+  }
+
+  /** Close the connection. It does not reconnect. */
+  async close(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    if (this.timer) clearTimeout(this.timer);
+    this.clearIdle();
+    const socket = this.socket;
+    if (socket && socket.readyState !== WebSocket.CLOSED) {
+      await new Promise<void>((resolve) => {
+        socket.addEventListener("close", () => resolve(), { once: true });
+        socket.close(1000);
+      });
+    }
+    this.end();
+  }
+
+  private push(item: Item): void {
+    const waiter = this.waiters.shift();
+    if (waiter) waiter(item);
+    else this.inbox.push(item);
+  }
+
+  private end(): void {
+    this._state = "closed";
+    if (!this.inbox.some((i) => "end" in i)) this.push({ end: true });
+    // Every later `recv` sees the end too.
+    const rest = this.waiters;
+    this.waiters = [];
+    for (const w of rest) w({ end: true });
+  }
+
+  private url(): string {
+    const query = this.config.query;
+    if (!query || Object.keys(query).length === 0) return this.config.url;
+    const params = new URLSearchParams(query).toString().replace(/\+/g, "%20");
+    return this.config.url + (this.config.url.includes("?") ? "&" : "?") + params;
+  }
+
+  private open(first: boolean): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const init: Record<string, unknown> = {};
+      if (this.config.protocols) init.protocols = this.config.protocols;
+      if (this.config.headers) init.headers = this.config.headers;
+      let socket: WebSocket;
+      try {
+        // The init object is Node's (undici's) form; browsers take protocols.
+        socket =
+          Object.keys(init).length === 0
+            ? new WebSocket(this.url())
+            : typeof process !== "undefined"
+              ? new WebSocket(this.url(), init as unknown as string[])
+              : new WebSocket(this.url(), this.config.protocols);
+      } catch (e) {
+        reject(new ConnectError(String(e)));
+        return;
+      }
+      this.socket = socket;
+      const generation = ++this.generation;
+      const current = () => generation === this.generation;
+      let opened = false;
+      socket.addEventListener("open", () => {
+        if (!current()) return;
+        opened = true;
+        this.connected = true;
+        this.attempt = 0;
+        this._state = "open";
+        this.touch();
+        this.flush();
+        resolve();
+      });
+      socket.addEventListener("message", (event: MessageEvent) => {
+        if (!current()) return;
+        this.touch();
+        const data = typeof event.data === "string" ? event.data : String(event.data);
+        try {
+          this.push({ value: JSON.parse(data) });
+        } catch (e) {
+          this.push({ error: new DecodeError(String(e)) });
+        }
+      });
+      socket.addEventListener("close", () => {
+        if (!current()) return;
+        this.connected = false;
+        this.clearIdle();
+        if (!opened && first) {
+          this.closed = true;
+          this._state = "closed";
+          reject(new ConnectError(`cannot connect to ${this.config.url}`));
+          return;
+        }
+        if (this.closed) return;
+        this.retry();
+      });
+    });
+  }
+
+  private retry(): void {
+    this.attempt += 1;
+    const limit = this.config.maxAttempts ?? null;
+    if (limit !== null && this.attempt > limit) {
+      this.closed = true;
+      this.push({ error: new GaveUpError(limit) });
+      this.end();
+      return;
+    }
+    this._state = "reconnecting";
+    const delay = backoffDelay(this.config.backoff ?? defaultBackoff, this.attempt, Math.random());
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      if (this.closed) return;
+      this._state = "connecting";
+      this.open(false).catch(() => {});
+    }, delay);
+  }
+
+  private flush(): void {
+    const socket = this.socket;
+    if (!this.connected || !socket || socket.readyState !== WebSocket.OPEN) return;
+    while (this.outbox.length > 0) {
+      socket.send(this.outbox.shift() as string);
+    }
+  }
+
+  private touch(): void {
+    const timeout = this.config.idleTimeout ?? null;
+    if (timeout === null) return;
+    this.clearIdle();
+    this.idle = setTimeout(() => {
+      // Nothing came for too long: the connection is dead. A dead server
+      // answers no close frame, so leave the socket and reconnect now.
+      const socket = this.socket;
+      this.generation += 1;
+      this.connected = false;
+      this.idle = null;
+      socket?.close(4000, "idle timeout");
+      if (!this.closed) this.retry();
+    }, timeout);
+  }
+
+  private clearIdle(): void {
+    if (this.idle) clearTimeout(this.idle);
+    this.idle = null;
+  }
+}

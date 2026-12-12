@@ -54,3 +54,19 @@ jobs:
         working-directory: runtimes/python
       - run: uv run --group dev --with ty==1.4.0 ty check src tests
         working-directory: runtimes/python
+
+  typescript-runtime:
+    name: TypeScript runtime
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: cargo build -p gna-mock
+      - run: npm ci
+        working-directory: runtimes/typescript
+      - run: npm test
+        working-directory: runtimes/typescript

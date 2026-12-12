@@ -64,7 +64,7 @@ def test_it_reconnects_after_a_drop() -> None:
         async def main() -> None:
             async with await Client.connect(Config(mock.channel_url(), backoff=FAST)) as client:
                 assert (await asyncio.wait_for(client.recv(), WAIT))["username"] == "again"
-            assert connections(mock.events) == 2
+            assert await asyncio.to_thread(mock.wait_for, lambda e: connections(e) == 2)
 
         asyncio.run(main())
 

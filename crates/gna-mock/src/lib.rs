@@ -299,7 +299,23 @@ async fn serve(
                         StatusCode::from_u16(status).unwrap_or(StatusCode::UNAUTHORIZED);
                     Err(response)
                 }
-                None => Ok(resp),
+                None => {
+                    // Take the first subprotocol the client asks for, as a
+                    // server that reads a token from it does.
+                    let mut resp = resp;
+                    let first = req
+                        .headers()
+                        .get("sec-websocket-protocol")
+                        .and_then(|v| v.to_str().ok())
+                        .and_then(|v| v.split(',').next())
+                        .map(|p| p.trim().to_owned());
+                    if let Some(protocol) = first
+                        && let Ok(value) = protocol.parse()
+                    {
+                        resp.headers_mut().insert("sec-websocket-protocol", value);
+                    }
+                    Ok(resp)
+                }
             }
         }
     };
