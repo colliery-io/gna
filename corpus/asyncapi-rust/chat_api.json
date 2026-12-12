@@ -1,0 +1,198 @@
+{
+  "asyncapi": "3.0.0",
+  "info": {
+    "title": "Chat WebSocket API",
+    "version": "1.0.0",
+    "description": "Real-time chat application using WebSocket for bidirectional communication"
+  },
+  "servers": {
+    "production": {
+      "host": "api.example.com",
+      "protocol": "wss",
+      "description": "Production WebSocket server"
+    }
+  },
+  "channels": {
+    "chat": {
+      "address": "/ws/chat"
+    }
+  },
+  "operations": {
+    "sendMessage": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/chat"
+      },
+      "messages": [
+        {
+          "$ref": "#/components/messages/UserJoin"
+        },
+        {
+          "$ref": "#/components/messages/UserLeave"
+        },
+        {
+          "$ref": "#/components/messages/Chat"
+        },
+        {
+          "$ref": "#/components/messages/Typing"
+        }
+      ]
+    },
+    "receiveMessage": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/chat"
+      },
+      "messages": [
+        {
+          "$ref": "#/components/messages/UserJoin"
+        },
+        {
+          "$ref": "#/components/messages/UserLeave"
+        },
+        {
+          "$ref": "#/components/messages/Chat"
+        },
+        {
+          "$ref": "#/components/messages/Typing"
+        }
+      ]
+    }
+  },
+  "components": {
+    "messages": {
+      "UserJoin": {
+        "name": "UserJoin",
+        "title": "UserJoin",
+        "summary": "User joins a chat room",
+        "description": "Sent when a user successfully joins a chat room",
+        "contentType": "application/json",
+        "payload": {
+          "type": "object",
+          "properties": {
+            "room": {
+              "type": "string",
+              "description": "Room to join"
+            },
+            "type": {
+              "type": "string",
+              "const": "user.join"
+            },
+            "username": {
+              "type": "string",
+              "description": "Username of the joining user"
+            }
+          },
+          "required": [
+            "type",
+            "username",
+            "room"
+          ],
+          "description": "User joins a chat room"
+        }
+      },
+      "UserLeave": {
+        "name": "UserLeave",
+        "title": "UserLeave",
+        "summary": "User leaves a chat room",
+        "description": "Sent when a user exits a chat room",
+        "contentType": "application/json",
+        "payload": {
+          "type": "object",
+          "properties": {
+            "room": {
+              "type": "string",
+              "description": "Room being left"
+            },
+            "type": {
+              "type": "string",
+              "const": "user.leave"
+            },
+            "username": {
+              "type": "string",
+              "description": "Username of the leaving user"
+            }
+          },
+          "required": [
+            "type",
+            "username",
+            "room"
+          ],
+          "description": "User leaves a chat room"
+        }
+      },
+      "Chat": {
+        "name": "Chat",
+        "title": "Chat",
+        "summary": "Send a chat message",
+        "description": "Broadcast a message to all users in a chat room",
+        "contentType": "application/json",
+        "payload": {
+          "type": "object",
+          "properties": {
+            "room": {
+              "type": "string",
+              "description": "Target room"
+            },
+            "text": {
+              "type": "string",
+              "description": "Message text"
+            },
+            "timestamp": {
+              "type": "integer",
+              "description": "Unix timestamp",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "chat.message"
+            },
+            "username": {
+              "type": "string",
+              "description": "Username of sender"
+            }
+          },
+          "required": [
+            "type",
+            "username",
+            "room",
+            "text",
+            "timestamp"
+          ],
+          "description": "Send a chat message"
+        }
+      },
+      "Typing": {
+        "name": "Typing",
+        "title": "Typing",
+        "summary": "User typing indicator",
+        "description": "Real-time indication that a user is composing a message",
+        "contentType": "application/json",
+        "payload": {
+          "type": "object",
+          "properties": {
+            "room": {
+              "type": "string",
+              "description": "Room where user is typing"
+            },
+            "type": {
+              "type": "string",
+              "const": "user.typing"
+            },
+            "username": {
+              "type": "string",
+              "description": "Username of typing user"
+            }
+          },
+          "required": [
+            "type",
+            "username",
+            "room"
+          ],
+          "description": "User is typing indicator"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "asyncapi": "3.0.0",
+  "info": {
+    "title": "Chat WebSocket API",
+    "version": "1.0.0",
+    "description": "Real-time chat application using WebSocket for bidirectional communication"
+  },
+  "servers": {
+    "production": {
+      "host": "api.example.com",
+      "protocol": "wss",
+      "description": "Production WebSocket server with TLS"
+    },
+    "development": {
+      "host": "localhost:8080",
+      "protocol": "ws"
+    }
+  },
+  "channels": {
+    "chat": {
+      "address": "/ws/chat"
+    },
+    "notifications": {
+      "address": "/ws/notifications"
+    }
+  },
+  "operations": {
+    "sendChatMessage": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/chat"
+      }
+    },
+    "receiveChatMessage": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/chat"
+      }
+    },
+    "receiveNotification": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/notifications"
+      }
+    }
+  }
+}
