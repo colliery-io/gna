@@ -38,6 +38,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          # A types-only crate is checked for wasm (GNA-T-0028).
+          targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
       # The emitter tests run ty and tsc, and the round trips (crates/gna-e2e)
       # run the Python and TypeScript SDKs.

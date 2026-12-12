@@ -1,0 +1,95 @@
+---
+source: crates/gna-ir/tests/snapshots.rs
+assertion_line: 58
+expression: ir
+input_file: corpus/gna/rust-types.yaml
+---
+{
+  "ir_version": 8,
+  "source_version": "3.1.0",
+  "document_describes": "server",
+  "info": {
+    "title": "Rust types",
+    "version": "1.0.0",
+    "description": "A schema mapped to an existing Rust type (x-rust-type)."
+  },
+  "servers": [
+    {
+      "name": "local",
+      "host": "localhost:9000",
+      "protocol": "ws"
+    }
+  ],
+  "channels": [
+    {
+      "name": "state",
+      "address": "/state",
+      "messages": [
+        {
+          "key": "snapshot",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "required": true,
+                "schema": {
+                  "kind": "ref",
+                  "name": "Bag"
+                }
+              },
+              {
+                "name": "kind",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "const": "snapshot"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "inbound": {
+        "tag": "kind",
+        "members": [
+          {
+            "message": "snapshot",
+            "tag_value": "snapshot"
+          }
+        ],
+        "unknown_name": "Unknown",
+        "content": "data"
+      }
+    }
+  ],
+  "operations": [
+    {
+      "name": "sendState",
+      "action": "send",
+      "channel": "state",
+      "messages": [
+        "snapshot"
+      ]
+    }
+  ],
+  "schemas": [
+    {
+      "name": "Bag",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "note",
+            "required": false,
+            "schema": {
+              "kind": "string"
+            }
+          }
+        ],
+        "description": "In Rust, an existing map type; in Python and TypeScript, a generated model.",
+        "rust_type": "serde_json::Map<String, serde_json::Value>"
+      }
+    }
+  ]
+}

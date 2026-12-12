@@ -1,0 +1,34 @@
+asyncapi: 3.1.0
+info:
+  title: Rust types
+  version: 1.0.0
+  description: A schema mapped to an existing Rust type (x-rust-type).
+servers:
+  local:
+    host: localhost:9000
+    protocol: ws
+channels:
+  state:
+    address: /state
+    messages:
+      snapshot:
+        payload:
+          type: object
+          required: [kind, data]
+          properties:
+            kind: { const: snapshot }
+            data: { $ref: "#/components/schemas/Bag" }
+operations:
+  sendState:
+    action: send
+    channel: { $ref: "#/channels/state" }
+    messages:
+      - $ref: "#/channels/state/messages/snapshot"
+components:
+  schemas:
+    Bag:
+      type: object
+      description: In Rust, an existing map type; in Python and TypeScript, a generated model.
+      x-rust-type: serde_json::Map<String, serde_json::Value>
+      properties:
+        note: { type: string }

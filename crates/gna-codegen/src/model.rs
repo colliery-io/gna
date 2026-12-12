@@ -30,6 +30,9 @@ pub struct TypeDef {
     pub name: String,
     pub doc: Option<String>,
     pub body: TypeBody,
+    /// An existing Rust type for this type (`x-rust-type`): the Rust
+    /// emitter uses it and emits no definition.
+    pub rust_type: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -265,6 +268,7 @@ impl Builder<'_> {
             body: TypeBody::Alias {
                 target: TypeRef::Any,
             },
+            rust_type: schema.rust_type.clone(),
         });
         let body = self.body(&name, schema)?;
         self.types[index].body = body;
@@ -561,6 +565,7 @@ impl Builder<'_> {
                     body: TypeBody::Alias {
                         target: TypeRef::Any,
                     },
+                    rust_type: None,
                 });
                 let mut variants = Vec::new();
                 let mut names = HashSet::new();

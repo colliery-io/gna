@@ -68,6 +68,7 @@ fn python_packages_pass_ty_and_import() {
             name: Some(module.clone()),
             version: None,
             runtime_path: Some(runtime.clone()),
+            ..Default::default()
         };
         for file in package(&path, &options) {
             // Keep only the package source: pkgs/<module>/...
@@ -143,6 +144,7 @@ fn python_packages_with_typed_formats_pass_ty_and_import() {
             name: Some(module.clone()),
             version: None,
             runtime_path: None,
+            ..Default::default()
         };
         for file in gna_codegen::python::package(&ir, &model, &options) {
             let Some(rel) = file.path.strip_prefix("src/") else {

@@ -13,6 +13,12 @@ pub struct PackageOptions {
     pub version: Option<String>,
     /// Depend on the runtime at this path instead of a published version.
     pub runtime_path: Option<PathBuf>,
+    /// Write the types only: no client and no runtime dependency, for a
+    /// program that brings its own transport (for example in a browser).
+    pub types_only: bool,
+    /// More `Cargo.toml` dependency lines for the Rust crate, such as the
+    /// crate of an `x-rust-type`.
+    pub rust_dependencies: Vec<String>,
 }
 
 /// One file of a generated package, at a path relative to the package root.

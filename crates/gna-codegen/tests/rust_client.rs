@@ -46,6 +46,7 @@ fn rust_packages_pass_cargo_check() {
             name: Some(module.replace('_', "-")),
             version: None,
             runtime_path: Some(runtime.clone()),
+            ..Default::default()
         };
         for file in package(&path, &options) {
             let target = root.join("crates").join(&module).join(&file.path);
@@ -104,6 +105,7 @@ fn rust_packages_with_typed_formats_pass_cargo_check() {
             name: Some(module.replace('_', "-")),
             version: None,
             runtime_path: Some(runtime.clone()),
+            ..Default::default()
         };
         for file in gna_codegen::rust::package(&ir, &model, &options) {
             let target = root.join("crates").join(&module).join(&file.path);

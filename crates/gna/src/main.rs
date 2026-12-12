@@ -39,6 +39,13 @@ enum Command {
         /// (Rust uuid/chrono, Python UUID/datetime), not strings.
         #[arg(long)]
         typed_formats: bool,
+        /// Write the types only: no client and no runtime dependency.
+        #[arg(long)]
+        types_only: bool,
+        /// A Cargo.toml dependency line to add to a Rust crate, such as the
+        /// crate of an `x-rust-type`. Repeat for more.
+        #[arg(long = "rust-dependency")]
+        rust_dependencies: Vec<String>,
     },
     /// Print the intermediate representation of an AsyncAPI document as JSON.
     Ir {
@@ -95,6 +102,8 @@ fn main() -> ExitCode {
             package_version,
             runtime_path,
             typed_formats,
+            types_only,
+            rust_dependencies,
         } => generate(
             &document,
             lang,
@@ -104,6 +113,8 @@ fn main() -> ExitCode {
                 name,
                 version: package_version,
                 runtime_path,
+                types_only,
+                rust_dependencies,
             },
             gna_codegen::model::ModelOptions { typed_formats },
         ),

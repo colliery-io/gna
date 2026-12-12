@@ -17,7 +17,7 @@ mod unions;
 pub use normalize::{Error, Options, normalize};
 
 /// The version of the IR shape. Change it when the shape changes.
-pub const IR_VERSION: u32 = 7;
+pub const IR_VERSION: u32 = 8;
 
 /// Which application the document describes (GNA-A-0002).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -269,6 +269,10 @@ pub struct Schema {
     /// `contentEncoding` of a string, such as `base64`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_encoding: Option<String>,
+    /// An existing Rust type to use for this schema (`x-rust-type`), such as
+    /// a type that a server shares with its clients.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rust_type: Option<String>,
 }
 
 impl Schema {
@@ -287,6 +291,7 @@ impl Schema {
             minimum: None,
             maximum: None,
             content_encoding: None,
+            rust_type: None,
         }
     }
 }

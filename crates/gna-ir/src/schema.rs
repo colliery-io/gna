@@ -69,6 +69,7 @@ impl<'d, 'a> SchemaBuilder<'d, 'a> {
         schema.minimum = object.get("minimum").and_then(Value::as_f64);
         schema.maximum = object.get("maximum").and_then(Value::as_f64);
         schema.content_encoding = string(object, "contentEncoding");
+        schema.rust_type = string(object, "x-rust-type");
         schema.nullable = matches!(object.get("type"), Some(Value::Array(types)) if types.iter().any(|t| t == "null"))
             || object
                 .get("nullable")
