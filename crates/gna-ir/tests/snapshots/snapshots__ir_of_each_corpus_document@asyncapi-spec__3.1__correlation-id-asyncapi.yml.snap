@@ -1,0 +1,147 @@
+---
+source: crates/gna-ir/tests/snapshots.rs
+assertion_line: 57
+expression: ir
+input_file: corpus/asyncapi-spec/3.1/correlation-id-asyncapi.yml
+---
+{
+  "ir_version": 1,
+  "source_version": "3.1.0",
+  "info": {
+    "title": "Correlation ID Example",
+    "version": "1.0.0",
+    "description": "A cut of the Streetlights API to test Correlation ID"
+  },
+  "servers": [
+    {
+      "name": "production",
+      "host": "test.mosquitto.org:{port}",
+      "protocol": "mqtt",
+      "description": "Test broker"
+    }
+  ],
+  "channels": [
+    {
+      "name": "lightingMeasured",
+      "address": "smartylighting/streetlights/1/0/event/{streetlightId}/lighting/measured",
+      "parameters": [
+        {
+          "name": "streetlightId",
+          "description": "The ID of the streetlight."
+        }
+      ],
+      "messages": [
+        {
+          "key": "lightMeasured",
+          "name": "lightMeasured",
+          "title": "Light measured",
+          "summary": "Inform about environmental lighting conditions of a particular streetlight.",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "lightMeasuredPayload"
+          }
+        }
+      ]
+    },
+    {
+      "name": "lightsDim",
+      "address": "smartylighting/streetlights/1/0/action/{streetlightId}/dim",
+      "parameters": [
+        {
+          "name": "streetlightId",
+          "description": "The ID of the streetlight."
+        }
+      ],
+      "messages": [
+        {
+          "key": "dimLight",
+          "name": "dimLight",
+          "title": "Dim light",
+          "summary": "Command a particular streetlight to dim the lights.",
+          "payload": {
+            "kind": "ref",
+            "name": "dimLightPayload"
+          }
+        }
+      ]
+    }
+  ],
+  "operations": [
+    {
+      "name": "dimLight",
+      "action": "send",
+      "channel": "lightsDim",
+      "messages": [
+        "dimLight"
+      ]
+    },
+    {
+      "name": "receiveLightMeasurement",
+      "action": "receive",
+      "channel": "lightingMeasured",
+      "messages": [
+        "lightMeasured"
+      ],
+      "summary": "Inform about environmental lighting conditions of a particular streetlight."
+    }
+  ],
+  "schemas": [
+    {
+      "name": "dimLightPayload",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "percentage",
+            "required": false,
+            "schema": {
+              "kind": "integer",
+              "description": "Percentage to which the light should be dimmed to."
+            }
+          },
+          {
+            "name": "sentAt",
+            "required": false,
+            "schema": {
+              "kind": "ref",
+              "name": "sentAt"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "lightMeasuredPayload",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "lumens",
+            "required": false,
+            "schema": {
+              "kind": "integer",
+              "description": "Light intensity measured in lumens."
+            }
+          },
+          {
+            "name": "sentAt",
+            "required": false,
+            "schema": {
+              "kind": "ref",
+              "name": "sentAt"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "sentAt",
+      "schema": {
+        "kind": "string",
+        "description": "Date and time when the message was sent.",
+        "format": "date-time"
+      }
+    }
+  ]
+}

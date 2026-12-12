@@ -1,0 +1,343 @@
+//! Build the IR from a loaded document.
+//!
+//! The normalizer reads the v3.1 document as JSON and follows each local
+//! `$ref` chain. A `$ref` to another file, a loop of refs, or a ref to a
+//! missing place is an error.
+
+use std::collections::HashSet;
+use std::fmt;
+
+use gna_asyncapi::load::Loaded;
+use serde_json::{Map, Value};
+
+use crate::schema::SchemaBuilder;
+use crate::{
+    Action, Channel, IR_VERSION, Info, Ir, Message, NamedSchema, Operation, Parameter, Server,
+};
+
+/// Why a document has no IR. `pointer` is the JSON Pointer of the place.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Error {
+    pub pointer: String,
+    pub message: String,
+}
+
+impl Error {
+    pub(crate) fn new(pointer: &str, message: impl Into<String>) -> Self {
+        Self {
+            pointer: pointer.to_owned(),
+            message: message.into(),
+        }
+    }
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "at #{}: {}", self.pointer, self.message)
+    }
+}
+
+impl std::error::Error for Error {}
+
+/// Build the IR of a loaded document.
+pub fn normalize(loaded: &Loaded) -> Result<Ir, Error> {
+    let root = serde_json::to_value(&loaded.document)
+        .map_err(|e| Error::new("", format!("cannot read the document: {e}")))?;
+    let doc = Doc { root: &root };
+
+    let info = doc.info()?;
+    let servers = doc.servers()?;
+    let channels = doc.channels()?;
+    let operations = doc.operations(&channels)?;
+    let schemas = doc.component_schemas()?;
+
+    Ok(Ir {
+        ir_version: IR_VERSION,
+        source_version: loaded.source_version.to_string(),
+        info,
+        servers,
+        channels,
+        operations,
+        schemas,
+    })
+}
+
+pub(crate) struct Doc<'a> {
+    pub(crate) root: &'a Value,
+}
+
+impl<'a> Doc<'a> {
+    /// Follow `$ref`s from `value` at `pointer` to the object they end at.
+    /// Returns the object and its pointer.
+    pub(crate) fn resolve(
+        &self,
+        value: &'a Value,
+        pointer: &str,
+    ) -> Result<(&'a Value, String), Error> {
+        let mut current = value;
+        let mut at = pointer.to_owned();
+        let mut seen = HashSet::new();
+        while let Some(target) = current.get("$ref").and_then(Value::as_str) {
+            let next = local_pointer(target, &at)?;
+            if !seen.insert(next.clone()) {
+                return Err(Error::new(&at, format!("`$ref` loop through `{target}`")));
+            }
+            current = self
+                .root
+                .pointer(&next)
+                .ok_or_else(|| Error::new(&at, format!("`$ref` `{target}` leads nowhere")))?;
+            at = next;
+        }
+        Ok((current, at))
+    }
+
+    fn info(&self) -> Result<Info, Error> {
+        let info = self
+            .root
+            .get("info")
+            .ok_or_else(|| Error::new("", "no `info`"))?;
+        Ok(Info {
+            title: string(info, "title").unwrap_or_default(),
+            version: string(info, "version").unwrap_or_default(),
+            description: string(info, "description"),
+        })
+    }
+
+    fn servers(&self) -> Result<Vec<Server>, Error> {
+        let mut servers = Vec::new();
+        for (name, value) in entries(self.root, "servers") {
+            let (server, _) = self.resolve(value, &child("/servers", name))?;
+            servers.push(Server {
+                name: name.clone(),
+                host: string(server, "host").unwrap_or_default(),
+                protocol: string(server, "protocol").unwrap_or_default(),
+                pathname: string(server, "pathname"),
+                description: string(server, "description"),
+            });
+        }
+        Ok(servers)
+    }
+
+    fn channels(&self) -> Result<Vec<Channel>, Error> {
+        let mut channels = Vec::new();
+        for (name, value) in entries(self.root, "channels") {
+            let (channel, at) = self.resolve(value, &child("/channels", name))?;
+
+            let mut parameters = Vec::new();
+            for (pname, pvalue) in entries(channel, "parameters") {
+                let (param, _) =
+                    self.resolve(pvalue, &child(&format!("{at}/parameters"), pname))?;
+                parameters.push(Parameter {
+                    name: pname.clone(),
+                    enum_values: param
+                        .get("enum")
+                        .and_then(Value::as_array)
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(Value::as_str)
+                                .map(str::to_owned)
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                    default: string(param, "default"),
+                    description: string(param, "description"),
+                });
+            }
+
+            let mut messages = Vec::new();
+            for (key, mvalue) in entries(channel, "messages") {
+                let mpointer = child(&format!("{at}/messages"), key);
+                messages.push(self.message(key, mvalue, &mpointer)?);
+            }
+
+            channels.push(Channel {
+                name: name.clone(),
+                address: string(channel, "address"),
+                parameters,
+                messages,
+                description: string(channel, "description"),
+            });
+        }
+        Ok(channels)
+    }
+
+    fn message(&self, key: &str, value: &'a Value, pointer: &str) -> Result<Message, Error> {
+        let (message, at) = self.resolve(value, pointer)?;
+        let payload = match message.get("payload") {
+            Some(p) => Some(self.payload(p, &format!("{at}/payload"))?),
+            None => None,
+        };
+        let headers = match message.get("headers") {
+            Some(h) => Some(self.payload(h, &format!("{at}/headers"))?),
+            None => None,
+        };
+        Ok(Message {
+            key: key.to_owned(),
+            name: string(message, "name"),
+            title: string(message, "title"),
+            summary: string(message, "summary"),
+            description: string(message, "description"),
+            content_type: string(message, "contentType"),
+            payload,
+            headers,
+        })
+    }
+
+    /// A payload or headers: a schema, or a Multi Format Schema Object whose
+    /// format is AsyncAPI Schema or JSON Schema.
+    fn payload(&self, value: &'a Value, pointer: &str) -> Result<crate::Schema, Error> {
+        // A `$ref` here goes to the schema builder, which keeps a ref to a
+        // component schema by name.
+        if let Some(object) = value.as_object()
+            && is_multi_format(object)
+        {
+            if let Some(format) = object.get("schemaFormat").and_then(Value::as_str)
+                && !is_json_schema_format(format)
+            {
+                return Err(Error::new(
+                    pointer,
+                    format!(
+                        "schema format `{format}` is not supported (use AsyncAPI Schema or JSON Schema)"
+                    ),
+                ));
+            }
+            let schema = &object["schema"];
+            return SchemaBuilder::new(self).build(schema, &format!("{pointer}/schema"));
+        }
+        SchemaBuilder::new(self).build(value, pointer)
+    }
+
+    fn operations(&self, channels: &[Channel]) -> Result<Vec<Operation>, Error> {
+        let mut operations = Vec::new();
+        for (name, value) in entries(self.root, "operations") {
+            let (operation, at) = self.resolve(value, &child("/operations", name))?;
+            let action = match operation.get("action").and_then(Value::as_str) {
+                Some("send") => Action::Send,
+                Some("receive") => Action::Receive,
+                other => {
+                    return Err(Error::new(
+                        &at,
+                        format!("action {other:?} is not send or receive"),
+                    ));
+                }
+            };
+            let channel_ref = operation
+                .pointer("/channel/$ref")
+                .and_then(Value::as_str)
+                .ok_or_else(|| Error::new(&at, "the operation has no channel `$ref`"))?;
+            let channel_name = channel_name(channel_ref).ok_or_else(|| {
+                Error::new(
+                    &at,
+                    format!("channel `{channel_ref}` is not in `#/channels`"),
+                )
+            })?;
+            let channel = channels
+                .iter()
+                .find(|c| c.name == channel_name)
+                .ok_or_else(|| Error::new(&at, format!("no channel `{channel_name}`")))?;
+
+            let messages = match operation.get("messages").and_then(Value::as_array) {
+                None => channel.messages.iter().map(|m| m.key.clone()).collect(),
+                Some(list) => {
+                    let prefix = format!("{channel_ref}/messages/");
+                    let mut keys = Vec::new();
+                    for (i, m) in list.iter().enumerate() {
+                        let target = m.get("$ref").and_then(Value::as_str).unwrap_or_default();
+                        let key = target.strip_prefix(&prefix).map(unescape).ok_or_else(|| {
+                            Error::new(
+                                &format!("{at}/messages/{i}"),
+                                format!("message `{target}` is not a message of `{channel_ref}`"),
+                            )
+                        })?;
+                        keys.push(key);
+                    }
+                    keys
+                }
+            };
+
+            operations.push(Operation {
+                name: name.clone(),
+                action,
+                channel: channel_name,
+                messages,
+                summary: string(operation, "summary"),
+                description: string(operation, "description"),
+            });
+        }
+        Ok(operations)
+    }
+
+    fn component_schemas(&self) -> Result<Vec<NamedSchema>, Error> {
+        let Some(schemas) = self
+            .root
+            .pointer("/components/schemas")
+            .and_then(Value::as_object)
+        else {
+            return Ok(Vec::new());
+        };
+        let mut named = Vec::new();
+        for (name, value) in schemas {
+            let pointer = child("/components/schemas", name);
+            let schema = if let Some(object) = value.as_object()
+                && is_multi_format(object)
+            {
+                self.payload(value, &pointer)?
+            } else {
+                SchemaBuilder::new(self).build(value, &pointer)?
+            };
+            named.push(NamedSchema {
+                name: name.clone(),
+                schema,
+            });
+        }
+        Ok(named)
+    }
+}
+
+/// The entries of the object at `key`, or none.
+fn entries<'v>(value: &'v Value, key: &str) -> impl Iterator<Item = (&'v String, &'v Value)> {
+    value
+        .get(key)
+        .and_then(Value::as_object)
+        .into_iter()
+        .flat_map(Map::iter)
+}
+
+fn string(value: &Value, key: &str) -> Option<String> {
+    value.get(key).and_then(Value::as_str).map(str::to_owned)
+}
+
+/// The pointer of the child `key` under `parent`.
+pub(crate) fn child(parent: &str, key: &str) -> String {
+    format!("{parent}/{}", key.replace('~', "~0").replace('/', "~1"))
+}
+
+pub(crate) fn unescape(token: &str) -> String {
+    token.replace("~1", "/").replace("~0", "~")
+}
+
+/// The JSON Pointer of a local `$ref` (`#/...`).
+pub(crate) fn local_pointer(target: &str, at: &str) -> Result<String, Error> {
+    match target.strip_prefix('#') {
+        Some(p) if p.is_empty() || p.starts_with('/') => Ok(p.to_owned()),
+        _ => Err(Error::new(
+            at,
+            format!("`$ref` `{target}` points out of the document, which Gná does not follow"),
+        )),
+    }
+}
+
+fn channel_name(channel_ref: &str) -> Option<String> {
+    let rest = channel_ref.strip_prefix("#/channels/")?;
+    (!rest.contains('/')).then(|| unescape(rest))
+}
+
+fn is_multi_format(object: &Map<String, Value>) -> bool {
+    object.contains_key("schema") && object.keys().all(|k| k == "schema" || k == "schemaFormat")
+}
+
+fn is_json_schema_format(format: &str) -> bool {
+    format.starts_with("application/vnd.aai.asyncapi")
+        || format.starts_with("application/schema+json")
+        || format.starts_with("application/schema+yaml")
+}

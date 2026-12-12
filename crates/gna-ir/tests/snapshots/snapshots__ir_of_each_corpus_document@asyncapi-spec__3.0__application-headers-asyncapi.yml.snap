@@ -1,0 +1,130 @@
+---
+source: crates/gna-ir/tests/snapshots.rs
+assertion_line: 57
+expression: ir
+input_file: corpus/asyncapi-spec/3.0/application-headers-asyncapi.yml
+---
+{
+  "ir_version": 1,
+  "source_version": "3.0.0",
+  "info": {
+    "title": "Application Headers example",
+    "version": "1.0.0",
+    "description": "A cut of the Streetlights API to test application header changes supporting"
+  },
+  "servers": [
+    {
+      "name": "production",
+      "host": "test.mosquitto.org:{port}",
+      "protocol": "mqtt",
+      "description": "Test broker"
+    }
+  ],
+  "channels": [
+    {
+      "name": "lightingMeasured",
+      "address": "smartylighting/streetlights/1/0/event/{streetlightId}/lighting/measured",
+      "parameters": [
+        {
+          "name": "streetlightId",
+          "description": "The ID of the streetlight."
+        }
+      ],
+      "messages": [
+        {
+          "key": "lightMeasured",
+          "name": "lightMeasured",
+          "title": "Light measured",
+          "summary": "Inform about environmental lighting conditions of a particular streetlight.",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "lightMeasuredPayload"
+          },
+          "headers": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "MQMD",
+                "required": false,
+                "schema": {
+                  "kind": "object",
+                  "properties": [
+                    {
+                      "name": "CorrelId",
+                      "required": false,
+                      "schema": {
+                        "kind": "string",
+                        "format": "binary"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "applicationInstanceId",
+                "required": false,
+                "schema": {
+                  "kind": "ref",
+                  "name": "applicationInstanceId"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "operations": [
+    {
+      "name": "receiveLightMeasurement",
+      "action": "receive",
+      "channel": "lightingMeasured",
+      "messages": [
+        "lightMeasured"
+      ],
+      "summary": "Inform about environmental lighting conditions of a particular streetlight."
+    }
+  ],
+  "schemas": [
+    {
+      "name": "applicationInstanceId",
+      "schema": {
+        "kind": "string",
+        "description": "Unique identifier for a given instance of the publishing application"
+      }
+    },
+    {
+      "name": "lightMeasuredPayload",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "lumens",
+            "required": false,
+            "schema": {
+              "kind": "integer",
+              "description": "Light intensity measured in lumens."
+            }
+          },
+          {
+            "name": "sentAt",
+            "required": false,
+            "schema": {
+              "kind": "ref",
+              "name": "sentAt"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "sentAt",
+      "schema": {
+        "kind": "string",
+        "description": "Date and time when the message was sent.",
+        "format": "date-time"
+      }
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+---
+source: crates/gna-ir/tests/snapshots.rs
+assertion_line: 57
+expression: ir
+input_file: corpus/asyncapi-spec/3.0/simple-asyncapi.yml
+---
+{
+  "ir_version": 1,
+  "source_version": "3.0.0",
+  "info": {
+    "title": "Account Service",
+    "version": "1.0.0",
+    "description": "This service is in charge of processing user signups"
+  },
+  "servers": [],
+  "channels": [
+    {
+      "name": "userSignedup",
+      "address": "user/signedup",
+      "messages": [
+        {
+          "key": "UserSignedUp",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "displayName",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "description": "Name of the user"
+                }
+              },
+              {
+                "name": "email",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "description": "Email of the user",
+                  "format": "email"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "operations": [
+    {
+      "name": "sendUserSignedup",
+      "action": "send",
+      "channel": "userSignedup",
+      "messages": [
+        "UserSignedUp"
+      ]
+    }
+  ],
+  "schemas": []
+}

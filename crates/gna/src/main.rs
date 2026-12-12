@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand, ValueEnum};
@@ -41,8 +41,33 @@ enum Lang {
 fn main() -> ExitCode {
     match Cli::parse().command {
         Command::Generate { .. } => not_implemented("generate"),
-        Command::Ir { .. } => not_implemented("ir"),
+        Command::Ir { document } => ir(&document),
     }
+}
+
+/// `gna ir`: print the IR as JSON. Warnings and notes go to stderr.
+fn ir(document: &Path) -> ExitCode {
+    let loaded = match gna_asyncapi::load::load_path(document) {
+        Ok(loaded) => loaded,
+        Err(e) => return fail(document, &e),
+    };
+    for line in loaded.warnings.iter().chain(&loaded.notes) {
+        eprintln!("warning: {line}");
+    }
+    let ir = match gna_ir::normalize(&loaded) {
+        Ok(ir) => ir,
+        Err(e) => return fail(document, &e),
+    };
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&ir).expect("the IR serializes")
+    );
+    ExitCode::SUCCESS
+}
+
+fn fail(document: &Path, error: &dyn std::fmt::Display) -> ExitCode {
+    eprintln!("error: {}: {error}", document.display());
+    ExitCode::FAILURE
 }
 
 fn not_implemented(command: &str) -> ExitCode {

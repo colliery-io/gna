@@ -1,0 +1,764 @@
+---
+source: crates/gna-ir/tests/snapshots.rs
+assertion_line: 57
+expression: ir
+input_file: corpus/chanx/twin_python.json
+---
+{
+  "ir_version": 1,
+  "source_version": "3.0.0",
+  "info": {
+    "title": "Twin",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "name": "development",
+      "host": "localhost:8000",
+      "protocol": "ws"
+    }
+  ],
+  "channels": [
+    {
+      "name": "chat",
+      "address": "/ws/chat/{room}",
+      "parameters": [
+        {
+          "name": "room",
+          "description": "Path parameter for room (str)"
+        }
+      ],
+      "messages": [
+        {
+          "key": "announcement_message",
+          "payload": {
+            "kind": "ref",
+            "name": "AnnouncementMessage"
+          }
+        },
+        {
+          "key": "chat_message",
+          "payload": {
+            "kind": "ref",
+            "name": "ChatMessage"
+          }
+        },
+        {
+          "key": "ping_message",
+          "payload": {
+            "kind": "ref",
+            "name": "PingMessage"
+          }
+        },
+        {
+          "key": "pong_message",
+          "payload": {
+            "kind": "ref",
+            "name": "PongMessage"
+          }
+        },
+        {
+          "key": "report_message",
+          "payload": {
+            "kind": "ref",
+            "name": "ReportMessage"
+          }
+        },
+        {
+          "key": "reported_message",
+          "payload": {
+            "kind": "ref",
+            "name": "ReportedMessage"
+          }
+        }
+      ],
+      "description": "None"
+    },
+    {
+      "name": "room_topic",
+      "address": "/ws/topics/room/{room_name}",
+      "parameters": [
+        {
+          "name": "room_name",
+          "description": "Path parameter for room_name (str)"
+        }
+      ],
+      "messages": [
+        {
+          "key": "echo_message",
+          "payload": {
+            "kind": "ref",
+            "name": "EchoMessage"
+          }
+        },
+        {
+          "key": "post_message",
+          "payload": {
+            "kind": "ref",
+            "name": "PostMessage"
+          }
+        },
+        {
+          "key": "posted_message",
+          "payload": {
+            "kind": "ref",
+            "name": "PostedMessage"
+          }
+        },
+        {
+          "key": "room_event",
+          "payload": {
+            "kind": "ref",
+            "name": "RoomEvent"
+          }
+        }
+      ],
+      "description": "None"
+    },
+    {
+      "name": "topic_hub",
+      "address": "/ws/topics",
+      "messages": [
+        {
+          "key": "ping_message",
+          "payload": {
+            "kind": "ref",
+            "name": "PingMessage"
+          }
+        },
+        {
+          "key": "pong_message",
+          "payload": {
+            "kind": "ref",
+            "name": "PongMessage"
+          }
+        }
+      ],
+      "description": "None"
+    },
+    {
+      "name": "topic_hub_room_topic",
+      "address": "/ws/topics",
+      "messages": [
+        {
+          "key": "echo_message",
+          "payload": {
+            "kind": "ref",
+            "name": "EchoMessage"
+          }
+        },
+        {
+          "key": "post_message",
+          "payload": {
+            "kind": "ref",
+            "name": "PostMessage"
+          }
+        },
+        {
+          "key": "posted_message",
+          "payload": {
+            "kind": "ref",
+            "name": "PostedMessage"
+          }
+        },
+        {
+          "key": "room_event",
+          "payload": {
+            "kind": "ref",
+            "name": "RoomEvent"
+          }
+        }
+      ],
+      "description": "None"
+    }
+  ],
+  "operations": [
+    {
+      "name": "handle_announcement",
+      "action": "send",
+      "channel": "chat",
+      "messages": [
+        "announcement_message"
+      ],
+      "summary": "",
+      "description": ""
+    },
+    {
+      "name": "handle_chat",
+      "action": "receive",
+      "channel": "chat",
+      "messages": [
+        "chat_message"
+      ],
+      "summary": "",
+      "description": ""
+    },
+    {
+      "name": "handle_echo",
+      "action": "receive",
+      "channel": "topic_hub_room_topic",
+      "messages": [
+        "echo_message"
+      ],
+      "summary": "",
+      "description": ""
+    },
+    {
+      "name": "handle_passthrough_room_event",
+      "action": "send",
+      "channel": "topic_hub_room_topic",
+      "messages": [
+        "room_event"
+      ],
+      "summary": "",
+      "description": "Passthrough handler for RoomEvent"
+    },
+    {
+      "name": "handle_ping",
+      "action": "receive",
+      "channel": "chat",
+      "messages": [
+        "ping_message"
+      ],
+      "summary": "",
+      "description": ""
+    },
+    {
+      "name": "handle_post",
+      "action": "receive",
+      "channel": "topic_hub_room_topic",
+      "messages": [
+        "post_message"
+      ],
+      "summary": "",
+      "description": ""
+    },
+    {
+      "name": "handle_report",
+      "action": "receive",
+      "channel": "chat",
+      "messages": [
+        "report_message"
+      ],
+      "summary": "",
+      "description": ""
+    },
+    {
+      "name": "room_topic_handle_echo",
+      "action": "receive",
+      "channel": "room_topic",
+      "messages": [
+        "echo_message"
+      ],
+      "summary": "",
+      "description": ""
+    },
+    {
+      "name": "room_topic_handle_passthrough_room_event",
+      "action": "send",
+      "channel": "room_topic",
+      "messages": [
+        "room_event"
+      ],
+      "summary": "",
+      "description": "Passthrough handler for RoomEvent"
+    },
+    {
+      "name": "room_topic_handle_post",
+      "action": "receive",
+      "channel": "room_topic",
+      "messages": [
+        "post_message"
+      ],
+      "summary": "",
+      "description": ""
+    },
+    {
+      "name": "topic_hub_handle_ping",
+      "action": "receive",
+      "channel": "topic_hub",
+      "messages": [
+        "ping_message"
+      ],
+      "summary": "",
+      "description": ""
+    }
+  ],
+  "schemas": [
+    {
+      "name": "AnnouncementMessage",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "action",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "title": "Action",
+              "const": "announcement",
+              "default": "announcement"
+            }
+          },
+          {
+            "name": "payload",
+            "required": true,
+            "schema": {
+              "kind": "ref",
+              "name": "AnnouncementPayload"
+            }
+          }
+        ],
+        "title": "AnnouncementMessage"
+      }
+    },
+    {
+      "name": "AnnouncementPayload",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "text",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "title": "Text"
+            }
+          }
+        ],
+        "title": "AnnouncementPayload"
+      }
+    },
+    {
+      "name": "ChatMessage",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "action",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "title": "Action",
+              "const": "chat",
+              "default": "chat"
+            }
+          },
+          {
+            "name": "payload",
+            "required": true,
+            "schema": {
+              "kind": "ref",
+              "name": "ChatPayload"
+            }
+          }
+        ],
+        "title": "ChatMessage"
+      }
+    },
+    {
+      "name": "ChatPayload",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "message",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "title": "Message"
+            }
+          }
+        ],
+        "title": "ChatPayload"
+      }
+    },
+    {
+      "name": "EchoMessage",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "action",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "title": "Action",
+              "const": "echo",
+              "default": "echo"
+            }
+          },
+          {
+            "name": "payload",
+            "required": true,
+            "schema": {
+              "kind": "ref",
+              "name": "PostPayload"
+            }
+          }
+        ],
+        "title": "EchoMessage"
+      }
+    },
+    {
+      "name": "PingMessage",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "action",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "title": "Action",
+              "const": "ping",
+              "default": "ping"
+            }
+          },
+          {
+            "name": "payload",
+            "required": false,
+            "schema": {
+              "kind": "null",
+              "title": "Payload",
+              "default": null
+            }
+          }
+        ],
+        "title": "PingMessage",
+        "description": "Simple ping message to check WebSocket connection status."
+      }
+    },
+    {
+      "name": "PongMessage",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "action",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "title": "Action",
+              "const": "pong",
+              "default": "pong"
+            }
+          },
+          {
+            "name": "payload",
+            "required": false,
+            "schema": {
+              "kind": "null",
+              "title": "Payload",
+              "default": null
+            }
+          }
+        ],
+        "title": "PongMessage",
+        "description": "Simple pong message response to ping requests."
+      }
+    },
+    {
+      "name": "PostMessage",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "action",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "title": "Action",
+              "const": "post",
+              "default": "post"
+            }
+          },
+          {
+            "name": "payload",
+            "required": true,
+            "schema": {
+              "kind": "ref",
+              "name": "PostPayload"
+            }
+          }
+        ],
+        "title": "PostMessage"
+      }
+    },
+    {
+      "name": "PostPayload",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "author",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "title": "Author",
+              "default": "anonymous"
+            }
+          },
+          {
+            "name": "body",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "title": "Body"
+            }
+          },
+          {
+            "name": "likes",
+            "required": false,
+            "schema": {
+              "kind": "integer",
+              "title": "Likes",
+              "default": 0
+            }
+          }
+        ],
+        "title": "PostPayload"
+      }
+    },
+    {
+      "name": "PostedMessage",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "action",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "title": "Action",
+              "const": "posted",
+              "default": "posted"
+            }
+          },
+          {
+            "name": "payload",
+            "required": true,
+            "schema": {
+              "kind": "ref",
+              "name": "PostPayload"
+            }
+          }
+        ],
+        "title": "PostedMessage"
+      }
+    },
+    {
+      "name": "ProblemDetails",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "detail",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "description": "A human-readable explanation specific to this occurrence of the problem."
+            }
+          },
+          {
+            "name": "errors",
+            "required": false,
+            "schema": {
+              "kind": "array",
+              "items": {
+                "kind": "ref",
+                "name": "ValidationFailure"
+              },
+              "description": "The validation failures, when type is validation-failed."
+            }
+          },
+          {
+            "name": "instance",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "description": "A URI reference that identifies the specific occurrence of the problem. It may or may not yield further information if dereferenced.",
+              "format": "uri-reference"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "schema": {
+              "kind": "integer",
+              "description": "The HTTP status code generated by the origin server for this occurrence of the problem."
+            }
+          },
+          {
+            "name": "title",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "description": "A short, human-readable summary of the problem type."
+            }
+          },
+          {
+            "name": "type",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "description": "A URI reference that identifies the problem type.",
+              "format": "uri-reference"
+            }
+          }
+        ],
+        "title": "ProblemDetails",
+        "description": "An RFC 9457 problem details object, the payload of an error frame. See https://python.chanx.dev/en/latest/protocol.html#protocol-errors"
+      }
+    },
+    {
+      "name": "ReportMessage",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "action",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "title": "Action",
+              "const": "report",
+              "default": "report"
+            }
+          },
+          {
+            "name": "payload",
+            "required": true,
+            "schema": {
+              "kind": "ref",
+              "name": "ReportPayload"
+            }
+          }
+        ],
+        "title": "ReportMessage"
+      }
+    },
+    {
+      "name": "ReportPayload",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "reason",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "title": "Reason"
+            }
+          }
+        ],
+        "title": "ReportPayload"
+      }
+    },
+    {
+      "name": "ReportedMessage",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "action",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "title": "Action",
+              "const": "reported",
+              "default": "reported"
+            }
+          },
+          {
+            "name": "payload",
+            "required": false,
+            "schema": {
+              "kind": "null",
+              "title": "Payload",
+              "default": null
+            }
+          }
+        ],
+        "title": "ReportedMessage"
+      }
+    },
+    {
+      "name": "RoomEvent",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "action",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "title": "Action",
+              "const": "room_event",
+              "default": "room_event"
+            }
+          },
+          {
+            "name": "payload",
+            "required": true,
+            "schema": {
+              "kind": "ref",
+              "name": "PostPayload"
+            }
+          }
+        ],
+        "title": "RoomEvent"
+      }
+    },
+    {
+      "name": "ValidationFailure",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "detail",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "description": "A human-readable message."
+            }
+          },
+          {
+            "name": "keyword",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "description": "The JSON Schema keyword that failed, or custom."
+            }
+          },
+          {
+            "name": "pointer",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "description": "A JSON Pointer to the failing value in the frame; for required, the object lacking the member."
+            }
+          },
+          {
+            "name": "property",
+            "required": false,
+            "schema": {
+              "kind": "any_of",
+              "variants": [
+                {
+                  "kind": "string"
+                },
+                {
+                  "kind": "integer"
+                }
+              ],
+              "description": "For required only: the missing member."
+            }
+          }
+        ],
+        "title": "ValidationFailure",
+        "description": "One validation failure, shaped like RFC 9457's validation example."
+      }
+    }
+  ]
+}

@@ -1,0 +1,2183 @@
+---
+source: crates/gna-ir/tests/snapshots.rs
+assertion_line: 57
+expression: ir
+input_file: corpus/asyncapi-spec/2.6/slack-rtm.yml
+---
+{
+  "ir_version": 1,
+  "source_version": "2.6.0",
+  "info": {
+    "title": "Slack Real Time Messaging API",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "name": "production",
+      "host": "slack.com",
+      "protocol": "https",
+      "pathname": "/api/rtm.connect"
+    }
+  ],
+  "channels": [
+    {
+      "name": "_",
+      "address": "/",
+      "messages": [
+        {
+          "key": "accountsChanged",
+          "summary": "The list of accounts a user is signed into has changed.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "accounts_changed"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "botAdded",
+          "summary": "A bot user was added.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "bot",
+                "required": false,
+                "schema": {
+                  "kind": "object",
+                  "properties": [
+                    {
+                      "name": "app_id",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    },
+                    {
+                      "name": "icons",
+                      "required": false,
+                      "schema": {
+                        "kind": "object",
+                        "properties": [],
+                        "additional_properties": {
+                          "schema": {
+                            "kind": "string"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "name": "id",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    },
+                    {
+                      "name": "name",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "bot_added"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "botChanged",
+          "summary": "A bot user was changed.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "bot",
+                "required": false,
+                "schema": {
+                  "kind": "object",
+                  "properties": [
+                    {
+                      "name": "app_id",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    },
+                    {
+                      "name": "icons",
+                      "required": false,
+                      "schema": {
+                        "kind": "object",
+                        "properties": [],
+                        "additional_properties": {
+                          "schema": {
+                            "kind": "string"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "name": "id",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    },
+                    {
+                      "name": "name",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "bot_added"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "channelArchive",
+          "summary": "A channel was archived.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "channel",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "channel_archive"
+                  ]
+                }
+              },
+              {
+                "name": "user",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "channelCreated",
+          "summary": "A channel was created.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "channel",
+                "required": false,
+                "schema": {
+                  "kind": "object",
+                  "properties": [
+                    {
+                      "name": "created",
+                      "required": false,
+                      "schema": {
+                        "kind": "number"
+                      }
+                    },
+                    {
+                      "name": "creator",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    },
+                    {
+                      "name": "id",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    },
+                    {
+                      "name": "name",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "channel_created"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "channelDeleted",
+          "summary": "A channel was deleted.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "channel",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "channel_deleted"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "channelHistoryChanged",
+          "summary": "Bulk updates were made to a channel's history.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "event_ts",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "latest",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "ts",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "channel_history_changed"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "channelJoined",
+          "summary": "You joined a channel.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "channel",
+                "required": false,
+                "schema": {
+                  "kind": "object",
+                  "properties": [
+                    {
+                      "name": "created",
+                      "required": false,
+                      "schema": {
+                        "kind": "number"
+                      }
+                    },
+                    {
+                      "name": "creator",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    },
+                    {
+                      "name": "id",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    },
+                    {
+                      "name": "name",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "channel_joined"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "channelLeft",
+          "summary": "You left a channel.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "channel",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "channel_left"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "channelMarked",
+          "summary": "Your channel read marker was updated.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "channel",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "ts",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "channel_marked"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "channelRename",
+          "summary": "A channel was renamed.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "channel",
+                "required": false,
+                "schema": {
+                  "kind": "object",
+                  "properties": [
+                    {
+                      "name": "created",
+                      "required": false,
+                      "schema": {
+                        "kind": "number"
+                      }
+                    },
+                    {
+                      "name": "id",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    },
+                    {
+                      "name": "name",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "channel_rename"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "channelUnarchive",
+          "summary": "A channel was unarchived.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "channel",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "channel_unarchive"
+                  ]
+                }
+              },
+              {
+                "name": "user",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "commandsChanged",
+          "summary": "A slash command has been added or changed.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "event_ts",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "commands_changed"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "connectionError",
+          "summary": "Event received when a connection error happens.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "error",
+                "required": false,
+                "schema": {
+                  "kind": "object",
+                  "properties": [
+                    {
+                      "name": "code",
+                      "required": false,
+                      "schema": {
+                        "kind": "number"
+                      }
+                    },
+                    {
+                      "name": "msg",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "error"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "dndUpdated",
+          "summary": "Do not Disturb settings changed for the current user.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "dnd_status",
+                "required": false,
+                "schema": {
+                  "kind": "object",
+                  "properties": [
+                    {
+                      "name": "dnd_enabled",
+                      "required": false,
+                      "schema": {
+                        "kind": "boolean"
+                      }
+                    },
+                    {
+                      "name": "next_dnd_end_ts",
+                      "required": false,
+                      "schema": {
+                        "kind": "number"
+                      }
+                    },
+                    {
+                      "name": "next_dnd_start_ts",
+                      "required": false,
+                      "schema": {
+                        "kind": "number"
+                      }
+                    },
+                    {
+                      "name": "snooze_enabled",
+                      "required": false,
+                      "schema": {
+                        "kind": "boolean"
+                      }
+                    },
+                    {
+                      "name": "snooze_endtime",
+                      "required": false,
+                      "schema": {
+                        "kind": "number"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "dnd_updated"
+                  ]
+                }
+              },
+              {
+                "name": "user",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "dndUpdatedUser",
+          "summary": "Do not Disturb settings changed for a member.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "dnd_status",
+                "required": false,
+                "schema": {
+                  "kind": "object",
+                  "properties": [
+                    {
+                      "name": "dnd_enabled",
+                      "required": false,
+                      "schema": {
+                        "kind": "boolean"
+                      }
+                    },
+                    {
+                      "name": "next_dnd_end_ts",
+                      "required": false,
+                      "schema": {
+                        "kind": "number"
+                      }
+                    },
+                    {
+                      "name": "next_dnd_start_ts",
+                      "required": false,
+                      "schema": {
+                        "kind": "number"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "dnd_updated_user"
+                  ]
+                }
+              },
+              {
+                "name": "user",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "emailDomainChanged",
+          "summary": "The workspace email domain has changed.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "email_domain",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "event_ts",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "email_domain_changed"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "emojiAdded",
+          "summary": "A custom emoji has been added.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "event_ts",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "name",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "subtype",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "add"
+                  ]
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "emoji_changed"
+                  ]
+                }
+              },
+              {
+                "name": "value",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "format": "uri"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "emojiRemoved",
+          "summary": "A custom emoji has been removed.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "event_ts",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "names",
+                "required": false,
+                "schema": {
+                  "kind": "array",
+                  "items": {
+                    "kind": "string"
+                  }
+                }
+              },
+              {
+                "name": "subtype",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "remove"
+                  ]
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "emoji_changed"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "fileChange",
+          "summary": "A file was changed.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "file",
+                "required": false,
+                "schema": {
+                  "kind": "object",
+                  "properties": [
+                    {
+                      "name": "id",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "file_id",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "file_change"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "fileCommentAdded",
+          "summary": "A file comment was added.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "comment",
+                "required": false,
+                "schema": {
+                  "kind": "any"
+                }
+              },
+              {
+                "name": "file",
+                "required": false,
+                "schema": {
+                  "kind": "object",
+                  "properties": [
+                    {
+                      "name": "id",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "file_id",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "file_comment_added"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "fileCommentDeleted",
+          "summary": "A file comment was deleted.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "comment",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "file",
+                "required": false,
+                "schema": {
+                  "kind": "object",
+                  "properties": [
+                    {
+                      "name": "id",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "file_id",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "file_comment_deleted"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "fileCommentEdited",
+          "summary": "A file comment was edited.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "comment",
+                "required": false,
+                "schema": {
+                  "kind": "any"
+                }
+              },
+              {
+                "name": "file",
+                "required": false,
+                "schema": {
+                  "kind": "object",
+                  "properties": [
+                    {
+                      "name": "id",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "file_id",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "file_comment_edited"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "fileCreated",
+          "summary": "A file was created.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "file",
+                "required": false,
+                "schema": {
+                  "kind": "object",
+                  "properties": [
+                    {
+                      "name": "id",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "file_id",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "file_created"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "fileDeleted",
+          "summary": "A file was deleted.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "event_ts",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "file_id",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "file_deleted"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "filePublic",
+          "summary": "A file was made public.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "file",
+                "required": false,
+                "schema": {
+                  "kind": "object",
+                  "properties": [
+                    {
+                      "name": "id",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "file_id",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "file_public"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "fileShared",
+          "summary": "A file was shared.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "file",
+                "required": false,
+                "schema": {
+                  "kind": "object",
+                  "properties": [
+                    {
+                      "name": "id",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "file_id",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "file_shared"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "fileUnshared",
+          "summary": "A file was unshared.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "file",
+                "required": false,
+                "schema": {
+                  "kind": "object",
+                  "properties": [
+                    {
+                      "name": "id",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "file_id",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "file_unshared"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "goodbye",
+          "summary": "The server intends to close the connection soon.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "goodbye"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "groupArchive",
+          "summary": "A private channel was archived.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "channel",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "group_archive"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "groupClose",
+          "summary": "You closed a private channel.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "channel",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "group_close"
+                  ]
+                }
+              },
+              {
+                "name": "user",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "groupHistoryChanged",
+          "summary": "Bulk updates were made to a private channel's history.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "event_ts",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "latest",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "ts",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "group_history_changed"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "groupJoined",
+          "summary": "You joined a private channel.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "channel",
+                "required": false,
+                "schema": {
+                  "kind": "object",
+                  "properties": [
+                    {
+                      "name": "created",
+                      "required": false,
+                      "schema": {
+                        "kind": "number"
+                      }
+                    },
+                    {
+                      "name": "creator",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    },
+                    {
+                      "name": "id",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    },
+                    {
+                      "name": "name",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "group_joined"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "groupLeft",
+          "summary": "You left a private channel.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "channel",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "group_left"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "groupMarked",
+          "summary": "A private channel read marker was updated.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "channel",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "ts",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "group_marked"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "groupOpen",
+          "summary": "You opened a private channel.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "channel",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "group_open"
+                  ]
+                }
+              },
+              {
+                "name": "user",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "groupRename",
+          "summary": "A private channel was renamed.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "channel",
+                "required": false,
+                "schema": {
+                  "kind": "object",
+                  "properties": [
+                    {
+                      "name": "created",
+                      "required": false,
+                      "schema": {
+                        "kind": "number"
+                      }
+                    },
+                    {
+                      "name": "id",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    },
+                    {
+                      "name": "name",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "group_rename"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "groupUnarchive",
+          "summary": "A private channel was unarchived.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "channel",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "group_unarchive"
+                  ]
+                }
+              },
+              {
+                "name": "user",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "hello",
+          "summary": "First event received upon connection.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "hello"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "imClose",
+          "summary": "You closed a DM.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "channel",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "im_close"
+                  ]
+                }
+              },
+              {
+                "name": "user",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "imCreated",
+          "summary": "A DM was created.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "channel",
+                "required": false,
+                "schema": {
+                  "kind": "object",
+                  "properties": [
+                    {
+                      "name": "created",
+                      "required": false,
+                      "schema": {
+                        "kind": "number"
+                      }
+                    },
+                    {
+                      "name": "creator",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    },
+                    {
+                      "name": "id",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    },
+                    {
+                      "name": "name",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "im_created"
+                  ]
+                }
+              },
+              {
+                "name": "user",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "imMarked",
+          "summary": "A direct message read marker was updated.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "channel",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "ts",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "im_marked"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "imOpen",
+          "summary": "You opened a DM.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "channel",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "im_open"
+                  ]
+                }
+              },
+              {
+                "name": "user",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "manualPresenceChange",
+          "summary": "You manually updated your presence.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "presence",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "manual_presence_change"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "memberJoinedChannel",
+          "summary": "A user joined a public or private channel.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "channel",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "channel_type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "C",
+                    "G"
+                  ]
+                }
+              },
+              {
+                "name": "inviter",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "team",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "member_joined_channel"
+                  ]
+                }
+              },
+              {
+                "name": "user",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "message",
+          "summary": "A message was sent to a channel.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "attachments",
+                "required": false,
+                "schema": {
+                  "kind": "array",
+                  "items": {
+                    "kind": "ref",
+                    "name": "attachment"
+                  }
+                }
+              },
+              {
+                "name": "channel",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "edited",
+                "required": false,
+                "schema": {
+                  "kind": "object",
+                  "properties": [
+                    {
+                      "name": "ts",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    },
+                    {
+                      "name": "user",
+                      "required": false,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "text",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "ts",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "message"
+                  ]
+                }
+              },
+              {
+                "name": "user",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "outgoingMessage",
+          "summary": "A message was sent to a channel.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "channel",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "id",
+                "required": false,
+                "schema": {
+                  "kind": "number"
+                }
+              },
+              {
+                "name": "text",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "enum": [
+                    "message"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "operations": [
+    {
+      "name": "__publish",
+      "action": "receive",
+      "channel": "_",
+      "messages": [
+        "outgoingMessage"
+      ]
+    },
+    {
+      "name": "__subscribe",
+      "action": "send",
+      "channel": "_",
+      "messages": [
+        "hello",
+        "connectionError",
+        "accountsChanged",
+        "botAdded",
+        "botChanged",
+        "channelArchive",
+        "channelCreated",
+        "channelDeleted",
+        "channelHistoryChanged",
+        "channelJoined",
+        "channelLeft",
+        "channelMarked",
+        "channelRename",
+        "channelUnarchive",
+        "commandsChanged",
+        "dndUpdated",
+        "dndUpdatedUser",
+        "emailDomainChanged",
+        "emojiRemoved",
+        "emojiAdded",
+        "fileChange",
+        "fileCommentAdded",
+        "fileCommentDeleted",
+        "fileCommentEdited",
+        "fileCreated",
+        "fileDeleted",
+        "filePublic",
+        "fileShared",
+        "fileUnshared",
+        "goodbye",
+        "groupArchive",
+        "groupClose",
+        "groupHistoryChanged",
+        "groupJoined",
+        "groupLeft",
+        "groupMarked",
+        "groupOpen",
+        "groupRename",
+        "groupUnarchive",
+        "imClose",
+        "imCreated",
+        "imMarked",
+        "imOpen",
+        "manualPresenceChange",
+        "memberJoinedChannel",
+        "message"
+      ]
+    }
+  ],
+  "schemas": [
+    {
+      "name": "attachment",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "author_icon",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "format": "uri"
+            }
+          },
+          {
+            "name": "author_link",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "format": "uri"
+            }
+          },
+          {
+            "name": "author_name",
+            "required": false,
+            "schema": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "color",
+            "required": false,
+            "schema": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "fallback",
+            "required": false,
+            "schema": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "kind": "array",
+              "items": {
+                "kind": "object",
+                "properties": [
+                  {
+                    "name": "short",
+                    "required": false,
+                    "schema": {
+                      "kind": "boolean"
+                    }
+                  },
+                  {
+                    "name": "title",
+                    "required": false,
+                    "schema": {
+                      "kind": "string"
+                    }
+                  },
+                  {
+                    "name": "value",
+                    "required": false,
+                    "schema": {
+                      "kind": "string"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "footer",
+            "required": false,
+            "schema": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "footer_icon",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "format": "uri"
+            }
+          },
+          {
+            "name": "image_url",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "format": "uri"
+            }
+          },
+          {
+            "name": "pretext",
+            "required": false,
+            "schema": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "text",
+            "required": false,
+            "schema": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "thumb_url",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "format": "uri"
+            }
+          },
+          {
+            "name": "title",
+            "required": false,
+            "schema": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "title_link",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "format": "uri"
+            }
+          },
+          {
+            "name": "ts",
+            "required": false,
+            "schema": {
+              "kind": "number"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

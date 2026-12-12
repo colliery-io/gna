@@ -17,14 +17,48 @@ fn help_lists_the_commands() {
 }
 
 #[test]
-fn stubs_fail_with_a_message() {
-    for args in [
-        &["ir", "doc.yaml"][..],
-        &["generate", "doc.yaml", "--lang", "rust", "--out", "out"][..],
-    ] {
-        let out = gna(args);
-        assert!(!out.status.success(), "{args:?}");
-        let stderr = String::from_utf8(out.stderr).unwrap();
-        assert!(stderr.contains("not implemented"), "{stderr}");
-    }
+fn generate_is_a_stub_that_fails_with_a_message() {
+    let out = gna(&["generate", "doc.yaml", "--lang", "rust", "--out", "out"]);
+    assert!(!out.status.success());
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(stderr.contains("not implemented"), "{stderr}");
+}
+
+fn corpus(path: &str) -> String {
+    format!("{}/../../corpus/{path}", env!("CARGO_MANIFEST_DIR"))
+}
+
+#[test]
+fn ir_prints_the_ir_as_json() {
+    let out = gna(&[
+        "ir",
+        &corpus("asyncapi-spec/3.1/streetlights-mqtt-asyncapi.yml"),
+    ]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let ir: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(ir["ir_version"], 1);
+    assert_eq!(ir["source_version"], "3.1.0");
+}
+
+#[test]
+fn ir_prints_warnings_to_stderr() {
+    let out = gna(&["ir", &corpus("asyncapi-rust/chat_api.json")]);
+    assert!(out.status.success());
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(stderr.contains("warning: channel `chat`"), "{stderr}");
+}
+
+#[test]
+fn ir_fails_on_an_invalid_document() {
+    let out = gna(&[
+        "ir",
+        &corpus("asyncapi-spec/3.0/adeo-kafka-request-reply-asyncapi.yml"),
+    ]);
+    assert!(!out.status.success());
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(stderr.contains("reply.address"), "{stderr}");
 }

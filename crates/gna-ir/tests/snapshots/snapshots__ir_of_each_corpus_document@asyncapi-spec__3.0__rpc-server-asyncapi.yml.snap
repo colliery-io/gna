@@ -1,0 +1,93 @@
+---
+source: crates/gna-ir/tests/snapshots.rs
+assertion_line: 57
+expression: ir
+input_file: corpus/asyncapi-spec/3.0/rpc-server-asyncapi.yml
+---
+{
+  "ir_version": 1,
+  "source_version": "3.0.0",
+  "info": {
+    "title": "RPC Server Example",
+    "version": "1.0.0",
+    "description": "This example demonstrates how to define an RPC server."
+  },
+  "servers": [
+    {
+      "name": "production",
+      "host": "rabbitmq.example.org",
+      "protocol": "amqp"
+    }
+  ],
+  "channels": [
+    {
+      "name": "queue",
+      "address": "{queue}",
+      "parameters": [
+        {
+          "name": "queue"
+        }
+      ],
+      "messages": [
+        {
+          "key": "sendSumResult",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "result",
+                "required": false,
+                "schema": {
+                  "kind": "number"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "rpc_queue",
+      "address": "rpc_queue",
+      "messages": [
+        {
+          "key": "sum",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "numbers",
+                "required": false,
+                "schema": {
+                  "kind": "array",
+                  "items": {
+                    "kind": "number"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "operations": [
+    {
+      "name": "sendSumResult",
+      "action": "send",
+      "channel": "queue",
+      "messages": [
+        "sendSumResult"
+      ]
+    },
+    {
+      "name": "sum",
+      "action": "receive",
+      "channel": "rpc_queue",
+      "messages": [
+        "sum"
+      ]
+    }
+  ],
+  "schemas": []
+}

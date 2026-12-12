@@ -1,0 +1,225 @@
+---
+source: crates/gna-ir/tests/snapshots.rs
+assertion_line: 57
+expression: ir
+input_file: corpus/asyncapi-rust/chat_api.json
+---
+{
+  "ir_version": 1,
+  "source_version": "3.0.0",
+  "info": {
+    "title": "Chat WebSocket API",
+    "version": "1.0.0",
+    "description": "Real-time chat application using WebSocket for bidirectional communication"
+  },
+  "servers": [
+    {
+      "name": "production",
+      "host": "api.example.com",
+      "protocol": "wss",
+      "description": "Production WebSocket server"
+    }
+  ],
+  "channels": [
+    {
+      "name": "chat",
+      "address": "/ws/chat",
+      "messages": [
+        {
+          "key": "Chat",
+          "name": "Chat",
+          "title": "Chat",
+          "summary": "Send a chat message",
+          "description": "Broadcast a message to all users in a chat room",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "room",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "description": "Target room"
+                }
+              },
+              {
+                "name": "text",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "description": "Message text"
+                }
+              },
+              {
+                "name": "timestamp",
+                "required": true,
+                "schema": {
+                  "kind": "integer",
+                  "description": "Unix timestamp",
+                  "format": "uint64"
+                }
+              },
+              {
+                "name": "type",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "const": "chat.message"
+                }
+              },
+              {
+                "name": "username",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "description": "Username of sender"
+                }
+              }
+            ],
+            "description": "Send a chat message"
+          }
+        },
+        {
+          "key": "Typing",
+          "name": "Typing",
+          "title": "Typing",
+          "summary": "User typing indicator",
+          "description": "Real-time indication that a user is composing a message",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "room",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "description": "Room where user is typing"
+                }
+              },
+              {
+                "name": "type",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "const": "user.typing"
+                }
+              },
+              {
+                "name": "username",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "description": "Username of typing user"
+                }
+              }
+            ],
+            "description": "User is typing indicator"
+          }
+        },
+        {
+          "key": "UserJoin",
+          "name": "UserJoin",
+          "title": "UserJoin",
+          "summary": "User joins a chat room",
+          "description": "Sent when a user successfully joins a chat room",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "room",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "description": "Room to join"
+                }
+              },
+              {
+                "name": "type",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "const": "user.join"
+                }
+              },
+              {
+                "name": "username",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "description": "Username of the joining user"
+                }
+              }
+            ],
+            "description": "User joins a chat room"
+          }
+        },
+        {
+          "key": "UserLeave",
+          "name": "UserLeave",
+          "title": "UserLeave",
+          "summary": "User leaves a chat room",
+          "description": "Sent when a user exits a chat room",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "room",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "description": "Room being left"
+                }
+              },
+              {
+                "name": "type",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "const": "user.leave"
+                }
+              },
+              {
+                "name": "username",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "description": "Username of the leaving user"
+                }
+              }
+            ],
+            "description": "User leaves a chat room"
+          }
+        }
+      ]
+    }
+  ],
+  "operations": [
+    {
+      "name": "receiveMessage",
+      "action": "receive",
+      "channel": "chat",
+      "messages": [
+        "UserJoin",
+        "UserLeave",
+        "Chat",
+        "Typing"
+      ]
+    },
+    {
+      "name": "sendMessage",
+      "action": "send",
+      "channel": "chat",
+      "messages": [
+        "UserJoin",
+        "UserLeave",
+        "Chat",
+        "Typing"
+      ]
+    }
+  ],
+  "schemas": []
+}

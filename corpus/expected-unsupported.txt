@@ -1,0 +1,3 @@
+# Corpus documents that load but use a feature Gná does not support yet, so they have no IR.
+# Format: <path from corpus/> | <text in the error>
+asyncapi-spec/3.1/adeo-kafka-request-reply-asyncapi.yml | schema format `application/vnd.apache.avro;version=1.9.0` is not supported

@@ -1,0 +1,236 @@
+---
+source: crates/gna-ir/tests/snapshots.rs
+assertion_line: 57
+expression: ir
+input_file: corpus/asyncapi-spec/3.1/streetlights-mqtt-asyncapi.yml
+---
+{
+  "ir_version": 1,
+  "source_version": "3.1.0",
+  "info": {
+    "title": "Streetlights MQTT API",
+    "version": "1.0.0",
+    "description": "The Smartylighting Streetlights API allows you to remotely manage the city lights.\n\n### Check out its awesome features:\n\n* Turn a specific streetlight on/off 🌃\n* Dim a specific streetlight 😎\n* Receive real-time information about environmental lighting conditions 📈\n"
+  },
+  "servers": [
+    {
+      "name": "production",
+      "host": "test.mosquitto.org:{port}",
+      "protocol": "mqtt",
+      "description": "Test broker"
+    }
+  ],
+  "channels": [
+    {
+      "name": "lightTurnOff",
+      "address": "smartylighting/streetlights/1/0/action/{streetlightId}/turn/off",
+      "parameters": [
+        {
+          "name": "streetlightId",
+          "description": "The ID of the streetlight."
+        }
+      ],
+      "messages": [
+        {
+          "key": "turnOff",
+          "name": "turnOnOff",
+          "title": "Turn on/off",
+          "summary": "Command a particular streetlight to turn the lights on or off.",
+          "payload": {
+            "kind": "ref",
+            "name": "turnOnOffPayload"
+          }
+        }
+      ]
+    },
+    {
+      "name": "lightTurnOn",
+      "address": "smartylighting/streetlights/1/0/action/{streetlightId}/turn/on",
+      "parameters": [
+        {
+          "name": "streetlightId",
+          "description": "The ID of the streetlight."
+        }
+      ],
+      "messages": [
+        {
+          "key": "turnOn",
+          "name": "turnOnOff",
+          "title": "Turn on/off",
+          "summary": "Command a particular streetlight to turn the lights on or off.",
+          "payload": {
+            "kind": "ref",
+            "name": "turnOnOffPayload"
+          }
+        }
+      ]
+    },
+    {
+      "name": "lightingMeasured",
+      "address": "smartylighting/streetlights/1/0/event/{streetlightId}/lighting/measured",
+      "parameters": [
+        {
+          "name": "streetlightId",
+          "description": "The ID of the streetlight."
+        }
+      ],
+      "messages": [
+        {
+          "key": "lightMeasured",
+          "name": "lightMeasured",
+          "title": "Light measured",
+          "summary": "Inform about environmental lighting conditions of a particular streetlight.",
+          "content_type": "application/json",
+          "payload": {
+            "kind": "ref",
+            "name": "lightMeasuredPayload"
+          }
+        }
+      ],
+      "description": "The topic on which measured values may be produced and consumed."
+    },
+    {
+      "name": "lightsDim",
+      "address": "smartylighting/streetlights/1/0/action/{streetlightId}/dim",
+      "parameters": [
+        {
+          "name": "streetlightId",
+          "description": "The ID of the streetlight."
+        }
+      ],
+      "messages": [
+        {
+          "key": "dimLight",
+          "name": "dimLight",
+          "title": "Dim light",
+          "summary": "Command a particular streetlight to dim the lights.",
+          "payload": {
+            "kind": "ref",
+            "name": "dimLightPayload"
+          }
+        }
+      ]
+    }
+  ],
+  "operations": [
+    {
+      "name": "dimLight",
+      "action": "send",
+      "channel": "lightsDim",
+      "messages": [
+        "dimLight"
+      ]
+    },
+    {
+      "name": "receiveLightMeasurement",
+      "action": "receive",
+      "channel": "lightingMeasured",
+      "messages": [
+        "lightMeasured"
+      ],
+      "summary": "Inform about environmental lighting conditions of a particular streetlight."
+    },
+    {
+      "name": "turnOff",
+      "action": "send",
+      "channel": "lightTurnOff",
+      "messages": [
+        "turnOff"
+      ]
+    },
+    {
+      "name": "turnOn",
+      "action": "send",
+      "channel": "lightTurnOn",
+      "messages": [
+        "turnOn"
+      ]
+    }
+  ],
+  "schemas": [
+    {
+      "name": "dimLightPayload",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "percentage",
+            "required": false,
+            "schema": {
+              "kind": "integer",
+              "description": "Percentage to which the light should be dimmed to."
+            }
+          },
+          {
+            "name": "sentAt",
+            "required": false,
+            "schema": {
+              "kind": "ref",
+              "name": "sentAt"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "lightMeasuredPayload",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "lumens",
+            "required": false,
+            "schema": {
+              "kind": "integer",
+              "description": "Light intensity measured in lumens."
+            }
+          },
+          {
+            "name": "sentAt",
+            "required": false,
+            "schema": {
+              "kind": "ref",
+              "name": "sentAt"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "sentAt",
+      "schema": {
+        "kind": "string",
+        "description": "Date and time when the message was sent.",
+        "format": "date-time"
+      }
+    },
+    {
+      "name": "turnOnOffPayload",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "command",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "description": "Whether to turn on or off the light.",
+              "enum": [
+                "on",
+                "off"
+              ]
+            }
+          },
+          {
+            "name": "sentAt",
+            "required": false,
+            "schema": {
+              "kind": "ref",
+              "name": "sentAt"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

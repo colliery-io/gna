@@ -1,0 +1,743 @@
+---
+source: crates/gna-ir/tests/snapshots.rs
+assertion_line: 57
+expression: ir
+input_file: corpus/asyncapi-spec/3.1/kraken-websocket-request-reply-multiple-channels-asyncapi.yml
+---
+{
+  "ir_version": 1,
+  "source_version": "3.1.0",
+  "info": {
+    "title": "Kraken Websockets API",
+    "version": "1.8.0",
+    "description": "WebSockets API offers real-time market data updates. WebSockets is a bidirectional protocol offering fastest real-time data, helping you build real-time applications. The public message types presented below do not require authentication. Private-data messages can be subscribed on a separate authenticated endpoint. \n\n### General Considerations\n\n- TLS with SNI (Server Name Indication) is required in order to establish a Kraken WebSockets API connection. See Cloudflare's [What is SNI?](https://www.cloudflare.com/learning/ssl/what-is-sni/) guide for more details.\n- All messages sent and received via WebSockets are encoded in JSON format\n- All decimal fields (including timestamps) are quoted to preserve precision.\n- Timestamps should not be considered unique and not be considered as aliases for transaction IDs. Also, the granularity of timestamps is not representative of transaction rates.\n- At least one private message should be subscribed to keep the authenticated client connection open.\n- Please use REST API endpoint [AssetPairs](https://www.kraken.com/features/api#get-tradable-pairs) to fetch the list of pairs which can be subscribed via WebSockets API. For example, field 'wsname' gives the supported pairs name which can be used to subscribe.\n- Cloudflare imposes a connection/re-connection rate limit (per IP address) of approximately 150 attempts per rolling 10 minutes. If this is exceeded, the IP is banned for 10 minutes.\n- Recommended reconnection behaviour is to (1) attempt reconnection instantly up to a handful of times if the websocket is dropped randomly during normal operation but (2) after maintenance or extended downtime, attempt to reconnect no more quickly than once every 5 seconds. There is no advantage to reconnecting more rapidly after maintenance during cancel_only mode.\n"
+  },
+  "servers": [],
+  "channels": [
+    {
+      "name": "currencyInfo",
+      "address": "/",
+      "messages": [
+        {
+          "key": "dummyCurrencyInfo",
+          "summary": "Dummy message with no real life details",
+          "description": "It is here in this example to showcase that there is an additional message that normally is of a complex structure. It represents actually currency exchange value to show a reply to operation receiveSubscribeRequest with more than one possible message.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "required": false,
+                "schema": {
+                  "kind": "object",
+                  "properties": []
+                }
+              },
+              {
+                "name": "event",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "const": "currencyInfo"
+                }
+              },
+              {
+                "name": "reqid",
+                "required": false,
+                "schema": {
+                  "kind": "ref",
+                  "name": "reqid"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "subscriptionStatus",
+          "description": "Subscription status response to subscribe, unsubscribe or exchange initiated unsubscribe.",
+          "payload": {
+            "kind": "ref",
+            "name": "subscriptionStatus"
+          }
+        }
+      ]
+    },
+    {
+      "name": "heartbeat",
+      "address": "/",
+      "messages": [
+        {
+          "key": "heartbeat",
+          "description": "Server heartbeat sent if no subscription traffic within 1 second (approximately)",
+          "payload": {
+            "kind": "ref",
+            "name": "heartbeat"
+          }
+        }
+      ]
+    },
+    {
+      "name": "ping",
+      "address": "/",
+      "messages": [
+        {
+          "key": "ping",
+          "summary": "Ping server to determine whether connection is alive",
+          "description": "Client can ping server to determine whether connection is alive, server responds with pong. This is an application level ping as opposed to default ping in websockets standard which is server initiated",
+          "payload": {
+            "kind": "ref",
+            "name": "ping"
+          }
+        }
+      ]
+    },
+    {
+      "name": "pong",
+      "address": "/",
+      "messages": [
+        {
+          "key": "pong",
+          "summary": "Pong is a response to ping message",
+          "description": "Server pong response to a ping to determine whether connection is alive. This is an application level pong as opposed to default pong in websockets standard which is sent by client in response to a ping",
+          "payload": {
+            "kind": "ref",
+            "name": "pong"
+          }
+        }
+      ]
+    },
+    {
+      "name": "subscribe",
+      "address": "/",
+      "messages": [
+        {
+          "key": "subscribe",
+          "description": "Subscribe to a topic on a single or multiple currency pairs.",
+          "payload": {
+            "kind": "ref",
+            "name": "subscribe"
+          }
+        }
+      ]
+    },
+    {
+      "name": "systemStatus",
+      "address": "/",
+      "messages": [
+        {
+          "key": "systemStatus",
+          "description": "Status sent on connection or system status changes.",
+          "payload": {
+            "kind": "ref",
+            "name": "systemStatus"
+          }
+        }
+      ]
+    },
+    {
+      "name": "unsubscribe",
+      "address": "/",
+      "messages": [
+        {
+          "key": "unsubscribe",
+          "description": "Unsubscribe, can specify a channelID or multiple currency pairs.",
+          "payload": {
+            "kind": "ref",
+            "name": "unsubscribe"
+          }
+        }
+      ]
+    }
+  ],
+  "operations": [
+    {
+      "name": "heartbeat",
+      "action": "send",
+      "channel": "heartbeat",
+      "messages": [
+        "heartbeat"
+      ]
+    },
+    {
+      "name": "receivePing",
+      "action": "receive",
+      "channel": "ping",
+      "messages": [
+        "ping"
+      ]
+    },
+    {
+      "name": "subscribe",
+      "action": "receive",
+      "channel": "subscribe",
+      "messages": [
+        "subscribe"
+      ]
+    },
+    {
+      "name": "systemStatus",
+      "action": "send",
+      "channel": "systemStatus",
+      "messages": [
+        "systemStatus"
+      ]
+    },
+    {
+      "name": "unsubscribe",
+      "action": "receive",
+      "channel": "unsubscribe",
+      "messages": [
+        "unsubscribe"
+      ]
+    }
+  ],
+  "schemas": [
+    {
+      "name": "depth",
+      "schema": {
+        "kind": "integer",
+        "description": "Depth associated with book subscription in number of levels each side.",
+        "enum": [
+          10,
+          25,
+          100,
+          500,
+          1000
+        ],
+        "default": 10
+      }
+    },
+    {
+      "name": "heartbeat",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "event",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "const": "heartbeat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "interval",
+      "schema": {
+        "kind": "integer",
+        "description": "Time interval associated with ohlc subscription in minutes.",
+        "enum": [
+          1,
+          5,
+          15,
+          30,
+          60,
+          240,
+          1440,
+          10080,
+          21600
+        ],
+        "default": 1
+      }
+    },
+    {
+      "name": "maxratecount",
+      "schema": {
+        "kind": "integer",
+        "description": "Max rate-limit budget. Compare to the ratecounter field in the openOrders updates to check whether you are approaching the rate limit."
+      }
+    },
+    {
+      "name": "name",
+      "schema": {
+        "kind": "string",
+        "description": "The name of the channel you subscribe too.",
+        "enum": [
+          "book",
+          "ohlc",
+          "openOrders",
+          "ownTrades",
+          "spread",
+          "ticker",
+          "trade"
+        ]
+      }
+    },
+    {
+      "name": "pair",
+      "schema": {
+        "kind": "array",
+        "items": {
+          "kind": "string",
+          "description": "Format of each pair is \"A/B\", where A and B are ISO 4217-A3 for standardized assets and popular unique symbol if not standardized."
+        },
+        "description": "Array of currency pairs."
+      }
+    },
+    {
+      "name": "ping",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "event",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "ping"
+            }
+          },
+          {
+            "name": "reqid",
+            "required": false,
+            "schema": {
+              "kind": "ref",
+              "name": "reqid"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "pong",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "event",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "const": "pong"
+            }
+          },
+          {
+            "name": "reqid",
+            "required": false,
+            "schema": {
+              "kind": "ref",
+              "name": "reqid"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ratecounter",
+      "schema": {
+        "kind": "boolean",
+        "description": "Whether to send rate-limit counter in updates (supported only for openOrders subscriptions)",
+        "default": false
+      }
+    },
+    {
+      "name": "reqid",
+      "schema": {
+        "kind": "integer",
+        "description": "client originated ID reflected in response message."
+      }
+    },
+    {
+      "name": "snapshot",
+      "schema": {
+        "kind": "boolean",
+        "description": "Whether to send historical feed data snapshot upon subscription (supported only for ownTrades subscriptions)",
+        "default": true
+      }
+    },
+    {
+      "name": "status",
+      "schema": {
+        "kind": "string",
+        "enum": [
+          "online",
+          "maintenance",
+          "cancel_only",
+          "limit_only",
+          "post_only"
+        ]
+      }
+    },
+    {
+      "name": "subscribe",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "event",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "subscribe"
+            }
+          },
+          {
+            "name": "pair",
+            "required": false,
+            "schema": {
+              "kind": "ref",
+              "name": "pair"
+            }
+          },
+          {
+            "name": "reqid",
+            "required": false,
+            "schema": {
+              "kind": "ref",
+              "name": "reqid"
+            }
+          },
+          {
+            "name": "subscription",
+            "required": false,
+            "schema": {
+              "kind": "object",
+              "properties": [
+                {
+                  "name": "depth",
+                  "required": false,
+                  "schema": {
+                    "kind": "ref",
+                    "name": "depth"
+                  }
+                },
+                {
+                  "name": "interval",
+                  "required": false,
+                  "schema": {
+                    "kind": "ref",
+                    "name": "interval"
+                  }
+                },
+                {
+                  "name": "name",
+                  "required": true,
+                  "schema": {
+                    "kind": "ref",
+                    "name": "name"
+                  }
+                },
+                {
+                  "name": "ratecounter",
+                  "required": false,
+                  "schema": {
+                    "kind": "ref",
+                    "name": "ratecounter"
+                  }
+                },
+                {
+                  "name": "snapshot",
+                  "required": false,
+                  "schema": {
+                    "kind": "ref",
+                    "name": "snapshot"
+                  }
+                },
+                {
+                  "name": "token",
+                  "required": false,
+                  "schema": {
+                    "kind": "ref",
+                    "name": "token"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "subscriptionStatus",
+      "schema": {
+        "kind": "all_of",
+        "parts": [
+          {
+            "kind": "object",
+            "properties": []
+          },
+          {
+            "kind": "one_of",
+            "variants": [
+              {
+                "kind": "ref",
+                "name": "subscriptionStatusError"
+              },
+              {
+                "kind": "ref",
+                "name": "subscriptionStatusSuccess"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "subscriptionStatusCommon",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "event",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "subscriptionStatus"
+            }
+          },
+          {
+            "name": "pair",
+            "required": false,
+            "schema": {
+              "kind": "ref",
+              "name": "pair"
+            }
+          },
+          {
+            "name": "reqid",
+            "required": false,
+            "schema": {
+              "kind": "ref",
+              "name": "reqid"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "schema": {
+              "kind": "ref",
+              "name": "status"
+            }
+          },
+          {
+            "name": "subscription",
+            "required": false,
+            "schema": {
+              "kind": "object",
+              "properties": [
+                {
+                  "name": "depth",
+                  "required": false,
+                  "schema": {
+                    "kind": "ref",
+                    "name": "depth"
+                  }
+                },
+                {
+                  "name": "interval",
+                  "required": false,
+                  "schema": {
+                    "kind": "ref",
+                    "name": "interval"
+                  }
+                },
+                {
+                  "name": "maxratecount",
+                  "required": false,
+                  "schema": {
+                    "kind": "ref",
+                    "name": "maxratecount"
+                  }
+                },
+                {
+                  "name": "name",
+                  "required": true,
+                  "schema": {
+                    "kind": "ref",
+                    "name": "name"
+                  }
+                },
+                {
+                  "name": "token",
+                  "required": false,
+                  "schema": {
+                    "kind": "ref",
+                    "name": "token"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "subscriptionStatusError",
+      "schema": {
+        "kind": "all_of",
+        "parts": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "errorMessage",
+                "required": true,
+                "schema": {
+                  "kind": "string"
+                }
+              }
+            ]
+          },
+          {
+            "kind": "ref",
+            "name": "subscriptionStatusCommon"
+          }
+        ]
+      }
+    },
+    {
+      "name": "subscriptionStatusSuccess",
+      "schema": {
+        "kind": "all_of",
+        "parts": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "channelID",
+                "required": true,
+                "schema": {
+                  "kind": "integer",
+                  "description": "ChannelID on successful subscription, applicable to public messages only."
+                }
+              },
+              {
+                "name": "channelName",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "description": "Channel Name on successful subscription. For payloads 'ohlc' and 'book', respective interval or depth will be added as suffix."
+                }
+              }
+            ]
+          },
+          {
+            "kind": "ref",
+            "name": "subscriptionStatusCommon"
+          }
+        ]
+      }
+    },
+    {
+      "name": "systemStatus",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "connectionID",
+            "required": false,
+            "schema": {
+              "kind": "integer",
+              "description": "The ID of the connection"
+            }
+          },
+          {
+            "name": "event",
+            "required": false,
+            "schema": {
+              "kind": "string",
+              "const": "systemStatus"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "schema": {
+              "kind": "ref",
+              "name": "status"
+            }
+          },
+          {
+            "name": "version",
+            "required": false,
+            "schema": {
+              "kind": "string"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "token",
+      "schema": {
+        "kind": "string",
+        "description": "base64-encoded authentication token for private-data endpoints."
+      }
+    },
+    {
+      "name": "unsubscribe",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "event",
+            "required": true,
+            "schema": {
+              "kind": "string",
+              "const": "unsubscribe"
+            }
+          },
+          {
+            "name": "pair",
+            "required": false,
+            "schema": {
+              "kind": "ref",
+              "name": "pair"
+            }
+          },
+          {
+            "name": "reqid",
+            "required": false,
+            "schema": {
+              "kind": "ref",
+              "name": "reqid"
+            }
+          },
+          {
+            "name": "subscription",
+            "required": false,
+            "schema": {
+              "kind": "object",
+              "properties": [
+                {
+                  "name": "depth",
+                  "required": false,
+                  "schema": {
+                    "kind": "ref",
+                    "name": "depth"
+                  }
+                },
+                {
+                  "name": "interval",
+                  "required": false,
+                  "schema": {
+                    "kind": "ref",
+                    "name": "interval"
+                  }
+                },
+                {
+                  "name": "name",
+                  "required": true,
+                  "schema": {
+                    "kind": "ref",
+                    "name": "name"
+                  }
+                },
+                {
+                  "name": "token",
+                  "required": false,
+                  "schema": {
+                    "kind": "ref",
+                    "name": "token"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

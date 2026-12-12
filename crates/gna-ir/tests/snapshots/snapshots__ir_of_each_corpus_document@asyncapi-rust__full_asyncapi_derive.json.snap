@@ -1,0 +1,61 @@
+---
+source: crates/gna-ir/tests/snapshots.rs
+assertion_line: 57
+expression: ir
+input_file: corpus/asyncapi-rust/full_asyncapi_derive.json
+---
+{
+  "ir_version": 1,
+  "source_version": "3.0.0",
+  "info": {
+    "title": "Chat WebSocket API",
+    "version": "1.0.0",
+    "description": "Real-time chat application using WebSocket for bidirectional communication"
+  },
+  "servers": [
+    {
+      "name": "development",
+      "host": "localhost:8080",
+      "protocol": "ws"
+    },
+    {
+      "name": "production",
+      "host": "api.example.com",
+      "protocol": "wss",
+      "description": "Production WebSocket server with TLS"
+    }
+  ],
+  "channels": [
+    {
+      "name": "chat",
+      "address": "/ws/chat",
+      "messages": []
+    },
+    {
+      "name": "notifications",
+      "address": "/ws/notifications",
+      "messages": []
+    }
+  ],
+  "operations": [
+    {
+      "name": "receiveChatMessage",
+      "action": "receive",
+      "channel": "chat",
+      "messages": []
+    },
+    {
+      "name": "receiveNotification",
+      "action": "receive",
+      "channel": "notifications",
+      "messages": []
+    },
+    {
+      "name": "sendChatMessage",
+      "action": "send",
+      "channel": "chat",
+      "messages": []
+    }
+  ],
+  "schemas": []
+}

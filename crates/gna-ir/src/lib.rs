@@ -1,0 +1,237 @@
+//! The intermediate representation (IR) of Gná.
+//!
+//! The IR is the one model that every emitter reads. [`normalize`] builds it
+//! from a loaded AsyncAPI document: each `$ref` is followed, and names stay
+//! as the document gives them. Each emitter cases names for its language.
+//!
+//! `ir_version` changes when the shape of the IR changes, so that a snapshot
+//! or a stored IR shows the change.
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+mod normalize;
+mod schema;
+
+pub use normalize::{Error, normalize};
+
+/// The version of the IR shape. Change it when the shape changes.
+pub const IR_VERSION: u32 = 1;
+
+/// The IR of one AsyncAPI document.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Ir {
+    pub ir_version: u32,
+    /// The AsyncAPI version the document declared, before conversion to 3.1.
+    pub source_version: String,
+    pub info: Info,
+    pub servers: Vec<Server>,
+    pub channels: Vec<Channel>,
+    pub operations: Vec<Operation>,
+    /// The schemas of `#/components/schemas`, by name. A [`SchemaKind::Ref`]
+    /// names one of them.
+    pub schemas: Vec<NamedSchema>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Info {
+    pub title: String,
+    pub version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Server {
+    pub name: String,
+    pub host: String,
+    pub protocol: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pathname: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Channel {
+    /// The key of the channel in the document.
+    pub name: String,
+    /// The address, with `{parameter}` placeholders. `None` when the
+    /// address is unknown or dynamic.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parameters: Vec<Parameter>,
+    pub messages: Vec<Message>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Parameter {
+    pub name: String,
+    #[serde(default, rename = "enum", skip_serializing_if = "Vec::is_empty")]
+    pub enum_values: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Message {
+    /// The key of the message in its channel.
+    pub key: String,
+    /// The `name` field of the message, when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payload: Option<Schema>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headers: Option<Schema>,
+}
+
+/// An operation as the document gives it. `action` is from the point of
+/// view of the application that the document describes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Operation {
+    pub name: String,
+    pub action: Action,
+    /// The name of the channel.
+    pub channel: String,
+    /// The keys of the messages, in the channel.
+    pub messages: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Action {
+    Send,
+    Receive,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NamedSchema {
+    pub name: String,
+    pub schema: Schema,
+}
+
+/// A JSON Schema draft-07 schema, in the subset that Gná generates types for.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Schema {
+    #[serde(flatten)]
+    pub kind: SchemaKind,
+    /// `null` is a valid value too.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub nullable: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<String>,
+    #[serde(default, rename = "const", skip_serializing_if = "Option::is_none")]
+    pub const_value: Option<Value>,
+    #[serde(default, rename = "enum", skip_serializing_if = "Vec::is_empty")]
+    pub enum_values: Vec<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default: Option<Value>,
+    /// The name of the property that tells the members of a union apart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub discriminator: Option<String>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub deprecated: bool,
+}
+
+impl Schema {
+    pub fn new(kind: SchemaKind) -> Self {
+        Self {
+            kind,
+            nullable: false,
+            title: None,
+            description: None,
+            format: None,
+            const_value: None,
+            enum_values: Vec::new(),
+            default: None,
+            discriminator: None,
+            deprecated: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SchemaKind {
+    /// A schema of `#/components/schemas`, by name.
+    Ref {
+        name: String,
+    },
+    Object {
+        properties: Vec<Property>,
+        #[serde(default, skip_serializing_if = "AdditionalProperties::is_any")]
+        additional_properties: AdditionalProperties,
+    },
+    Array {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        items: Option<Box<Schema>>,
+    },
+    String,
+    Integer,
+    Number,
+    Boolean,
+    Null,
+    OneOf {
+        variants: Vec<Schema>,
+    },
+    AnyOf {
+        variants: Vec<Schema>,
+    },
+    AllOf {
+        parts: Vec<Schema>,
+    },
+    /// Any JSON value.
+    Any,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Property {
+    pub name: String,
+    pub required: bool,
+    pub schema: Schema,
+}
+
+/// What an object allows beyond its named properties.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AdditionalProperties {
+    /// Any other property (the JSON Schema default).
+    #[default]
+    Any,
+    /// No other property.
+    None,
+    /// Other properties of this schema.
+    Schema(Box<Schema>),
+}
+
+impl AdditionalProperties {
+    fn is_any(&self) -> bool {
+        matches!(self, Self::Any)
+    }
+}
+
+fn is_false(b: &bool) -> bool {
+    !b
+}

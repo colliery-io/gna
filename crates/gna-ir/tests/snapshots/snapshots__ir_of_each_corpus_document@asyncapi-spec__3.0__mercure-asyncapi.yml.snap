@@ -1,0 +1,103 @@
+---
+source: crates/gna-ir/tests/snapshots.rs
+assertion_line: 57
+expression: ir
+input_file: corpus/asyncapi-spec/3.0/mercure-asyncapi.yml
+---
+{
+  "ir_version": 1,
+  "source_version": "3.0.0",
+  "info": {
+    "title": "Mercure Hub Example",
+    "version": "1.0.0",
+    "description": "This example demonstrates how to define a Mercure hub."
+  },
+  "servers": [
+    {
+      "name": "production",
+      "host": "demo.mercure.rocks",
+      "protocol": "mercure",
+      "pathname": "/.well-known/mercure"
+    }
+  ],
+  "channels": [
+    {
+      "name": "books",
+      "address": "https://example.com/books/{id}",
+      "parameters": [
+        {
+          "name": "id",
+          "description": "ID of the book"
+        }
+      ],
+      "messages": [
+        {
+          "key": "book",
+          "summary": "The content of a book resource.",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "@id",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "format": "iri-reference"
+                }
+              },
+              {
+                "name": "@type",
+                "required": false,
+                "schema": {
+                  "kind": "string",
+                  "format": "iri-reference"
+                }
+              },
+              {
+                "name": "abstract",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "isbn",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "name",
+                "required": false,
+                "schema": {
+                  "kind": "string"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "description": "Every time a resource of type `http://schema.org/Book` is created or modified, a JSON-LD representation of the new version of this resource must be pushed in this Mercure topic."
+    }
+  ],
+  "operations": [
+    {
+      "name": "ReceiveBooksInfo",
+      "action": "receive",
+      "channel": "books",
+      "messages": [
+        "book"
+      ]
+    },
+    {
+      "name": "SendBooksInfo",
+      "action": "send",
+      "channel": "books",
+      "messages": [
+        "book"
+      ]
+    }
+  ],
+  "schemas": []
+}
