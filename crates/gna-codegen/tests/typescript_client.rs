@@ -37,17 +37,13 @@ fn node_tool(name: &str) -> PathBuf {
     if local.exists() { local } else { name.into() }
 }
 
-/// Every generated package compiles with `tsc --strict`, against the runtime
-/// source of this repository.
+/// Every generated package compiles with `tsc --strict` on its own: it
+/// carries its runtime (GNA-A-0004).
 #[test]
 fn typescript_packages_pass_tsc_strict() {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("typescript-packages-check");
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    let runtime = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../runtimes/typescript/src/index.ts")
-        .canonicalize()
-        .unwrap();
     for path in common::documents() {
         let module = common::module_name(&path);
         for file in package(&path, &PackageOptions::default()) {
@@ -66,9 +62,8 @@ fn typescript_packages_pass_tsc_strict() {
     .unwrap();
     std::fs::write(
         root.join("tsconfig.json"),
-        format!(
-            r#"{{
-  "compilerOptions": {{
+        r#"{
+  "compilerOptions": {
     "strict": true,
     "target": "es2022",
     "module": "nodenext",
@@ -76,12 +71,10 @@ fn typescript_packages_pass_tsc_strict() {
     "lib": ["es2022", "dom"],
     "noEmit": true,
     "allowImportingTsExtensions": true,
-    "skipLibCheck": true,
-    "paths": {{ "@colliery-io/gna-runtime": [{runtime:?}] }}
-  }},
+    "skipLibCheck": true
+  },
   "include": ["pkgs"]
-}}"#
-        ),
+}"#,
     )
     .unwrap();
     let out = Command::new(node_tool("npx"))

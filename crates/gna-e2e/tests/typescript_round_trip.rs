@@ -83,7 +83,8 @@ async fn every_corpus_channel_round_trips_in_typescript() {
         }
     }
 
-    // The runtime, built, as node_modules/@colliery-io/gna-runtime.
+    // tsc comes from the runtime's dev dependencies. The packages carry their
+    // own runtime (GNA-A-0004).
     let npm = common::tool("npm", ".local/node/bin");
     let node_bin = npm.parent().map(|p| p.to_path_buf()).unwrap_or_default();
     let path_env = format!(
@@ -100,17 +101,7 @@ async fn every_corpus_channel_round_trips_in_typescript() {
                 .env("PATH", &path_env),
         );
     }
-    common::run(
-        Command::new(&npm)
-            .args(["run", "--silent", "build"])
-            .current_dir(&runtime)
-            .env("PATH", &path_env),
-    );
-    let scope = root.join("node_modules/@colliery-io");
-    std::fs::create_dir_all(&scope).unwrap();
-    let link = scope.join("gna-runtime");
-    let _ = std::fs::remove_file(&link);
-    std::os::unix::fs::symlink(&runtime, &link).unwrap();
+    let _ = std::fs::remove_dir_all(root.join("node_modules"));
 
     std::fs::write(
         root.join("package.json"),

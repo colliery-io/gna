@@ -171,7 +171,6 @@ fn a_relative_runtime_path_becomes_absolute() {
     for (lang, runtime, manifest) in [
         ("python", "runtimes/python", "pyproject.toml"),
         ("rust", "crates/gna-runtime", "Cargo.toml"),
-        ("typescript", "runtimes/typescript", "package.json"),
     ] {
         let out = std::env::temp_dir().join(format!(
             "gna-cli-runtime-path-{lang}-{}",
