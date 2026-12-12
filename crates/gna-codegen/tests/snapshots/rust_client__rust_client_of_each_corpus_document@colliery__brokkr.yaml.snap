@@ -80,32 +80,32 @@ impl AgentClient {
 
     /// Send `Heartbeat`.
     pub fn send_heartbeat(&self, payload: HeartbeatMessage) -> Result<(), Error> {
-        self.inner.send(&AgentOutbound::Heartbeat(payload))
+        self.send(&AgentOutbound::Heartbeat(payload))
     }
 
     /// Send `AgentEvent`.
     pub fn send_agent_event(&self, payload: AgentEventMessage) -> Result<(), Error> {
-        self.inner.send(&AgentOutbound::AgentEvent(payload))
+        self.send(&AgentOutbound::AgentEvent(payload))
     }
 
     /// Send `AgentHealth`.
     pub fn send_agent_health(&self, payload: AgentHealthMessage) -> Result<(), Error> {
-        self.inner.send(&AgentOutbound::AgentHealth(payload))
+        self.send(&AgentOutbound::AgentHealth(payload))
     }
 
     /// Send `K8sEvent`.
     pub fn send_k8s_event(&self, payload: K8sEventMessage) -> Result<(), Error> {
-        self.inner.send(&AgentOutbound::K8sEvent(payload))
+        self.send(&AgentOutbound::K8sEvent(payload))
     }
 
     /// Send `PodLogLine`.
     pub fn send_pod_log_line(&self, payload: PodLogLineMessage) -> Result<(), Error> {
-        self.inner.send(&AgentOutbound::PodLogLine(payload))
+        self.send(&AgentOutbound::PodLogLine(payload))
     }
 
     /// Send `LogGap`.
     pub fn send_log_gap(&self, payload: LogGapMessage) -> Result<(), Error> {
-        self.inner.send(&AgentOutbound::LogGap(payload))
+        self.send(&AgentOutbound::LogGap(payload))
     }
 
     /// The next message, or `None` when the client stopped.

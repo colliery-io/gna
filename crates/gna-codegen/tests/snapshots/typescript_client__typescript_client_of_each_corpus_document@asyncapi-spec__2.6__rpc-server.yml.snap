@@ -136,12 +136,14 @@ export class RpcQueueClient {
 
   /** Send a message. */
   send(message: RpcQueueOutbound): void {
-    this.client.send(encodeRpcQueueOutbound(message));
+    const value = encodeRpcQueueOutbound(message);
+    this.client.send(value, { binary: false });
   }
 
   /** Send only when connected. `false` when not connected. */
   trySend(message: RpcQueueOutbound): boolean {
-    return this.client.trySend(encodeRpcQueueOutbound(message));
+    const value = encodeRpcQueueOutbound(message);
+    return this.client.trySend(value, { binary: false });
   }
 
   /** Send `Message`. */

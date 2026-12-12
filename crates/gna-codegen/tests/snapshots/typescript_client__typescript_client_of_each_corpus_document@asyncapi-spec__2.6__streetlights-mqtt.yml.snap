@@ -243,12 +243,14 @@ export class SmartylightingStreetlights10EventStreetlightIdLightingMeasuredClien
 
   /** Send a message. */
   send(message: SmartylightingStreetlights10EventStreetlightIdLightingMeasuredOutbound): void {
-    this.client.send(encodeSmartylightingStreetlights10EventStreetlightIdLightingMeasuredOutbound(message));
+    const value = encodeSmartylightingStreetlights10EventStreetlightIdLightingMeasuredOutbound(message);
+    this.client.send(value, { binary: false });
   }
 
   /** Send only when connected. `false` when not connected. */
   trySend(message: SmartylightingStreetlights10EventStreetlightIdLightingMeasuredOutbound): boolean {
-    return this.client.trySend(encodeSmartylightingStreetlights10EventStreetlightIdLightingMeasuredOutbound(message));
+    const value = encodeSmartylightingStreetlights10EventStreetlightIdLightingMeasuredOutbound(message);
+    return this.client.trySend(value, { binary: false });
   }
 
   /** Send `LightMeasured`. */

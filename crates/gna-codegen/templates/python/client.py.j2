@@ -112,11 +112,13 @@ class {{ c.name }}:
 
     async def send(self, message: {{ c.outbound }}) -> None:
         """Send a message."""
-        await self._client.send(_{{ c.snake }}_outbound.dump_python(message, mode="json"))
+        value = _{{ c.snake }}_outbound.dump_python(message, mode="json")
+        await self._client.send(value, binary={{ c.binary_expr }})
 
     async def try_send(self, message: {{ c.outbound }}) -> bool:
         """Send only when connected. False when not connected."""
-        return await self._client.try_send(_{{ c.snake }}_outbound.dump_python(message, mode="json"))
+        value = _{{ c.snake }}_outbound.dump_python(message, mode="json")
+        return await self._client.try_send(value, binary={{ c.binary_expr }})
 {% for s in c.sends %}
 
     async def {{ s.method }}(self{% if s.ty %}, payload: {{ s.ty }}{% endif %}) -> None:

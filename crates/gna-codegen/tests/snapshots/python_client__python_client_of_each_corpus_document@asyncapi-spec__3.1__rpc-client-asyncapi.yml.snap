@@ -89,11 +89,13 @@ class QueueClient:
 
     async def send(self, message: QueueOutbound) -> None:
         """Send a message."""
-        await self._client.send(_queue_outbound.dump_python(message, mode="json"))
+        value = _queue_outbound.dump_python(message, mode="json")
+        await self._client.send(value, binary=False)
 
     async def try_send(self, message: QueueOutbound) -> bool:
         """Send only when connected. False when not connected."""
-        return await self._client.try_send(_queue_outbound.dump_python(message, mode="json"))
+        value = _queue_outbound.dump_python(message, mode="json")
+        return await self._client.try_send(value, binary=False)
 
     async def send_receive_sum_result(self, payload: ReceiveSumResult) -> None:
         """Send `ReceiveSumResult`."""

@@ -77,17 +77,18 @@ impl AccumulatorClient {
 
     /// Send a message.
     pub fn send(&self, message: &AccumulatorOutbound) -> Result<(), Error> {
-        self.inner.send(message)
+        // The server reads binary frames on this channel.
+        self.inner.send_binary(message)
     }
 
     /// Send only when connected; else give the message back.
     pub fn try_send(&self, message: AccumulatorOutbound) -> Result<(), (Error, AccumulatorOutbound)> {
-        self.inner.try_send(message)
+        self.inner.try_send_binary(message)
     }
 
     /// Send `AccumulatorEvent`.
     pub fn send_accumulator_event(&self, payload: AccumulatorEvent) -> Result<(), Error> {
-        self.inner.send(&AccumulatorOutbound::AccumulatorEvent(payload))
+        self.send(&AccumulatorOutbound::AccumulatorEvent(payload))
     }
 
     /// Split into a sending half (a `Sink`) and a receiving half (a `Stream`).
@@ -155,27 +156,27 @@ impl DeliveryClient {
 
     /// Send `Hello`.
     pub fn send_hello(&self, payload: DeliveryHello) -> Result<(), Error> {
-        self.inner.send(&DeliveryOutbound::Hello(payload))
+        self.send(&DeliveryOutbound::Hello(payload))
     }
 
     /// Send `Ack`.
     pub fn send_ack(&self, payload: DeliveryAck) -> Result<(), Error> {
-        self.inner.send(&DeliveryOutbound::Ack(payload))
+        self.send(&DeliveryOutbound::Ack(payload))
     }
 
     /// Send `ReactorCheckpoint`.
     pub fn send_reactor_checkpoint(&self, payload: DeliveryReactorCheckpoint) -> Result<(), Error> {
-        self.inner.send(&DeliveryOutbound::ReactorCheckpoint(payload))
+        self.send(&DeliveryOutbound::ReactorCheckpoint(payload))
     }
 
     /// Send `ReactorStatus`.
     pub fn send_reactor_status(&self, payload: DeliveryReactorStatus) -> Result<(), Error> {
-        self.inner.send(&DeliveryOutbound::ReactorStatus(payload))
+        self.send(&DeliveryOutbound::ReactorStatus(payload))
     }
 
     /// Send `ReactorMetrics`.
     pub fn send_reactor_metrics(&self, payload: DeliveryReactorMetrics) -> Result<(), Error> {
-        self.inner.send(&DeliveryOutbound::ReactorMetrics(payload))
+        self.send(&DeliveryOutbound::ReactorMetrics(payload))
     }
 
     /// The next message, or `None` when the client stopped.
@@ -246,27 +247,27 @@ impl ReactorClient {
 
     /// Send `ForceFire`.
     pub fn send_force_fire(&self, payload: ReactorForceFire) -> Result<(), Error> {
-        self.inner.send(&ReactorOutbound::ForceFire(payload))
+        self.send(&ReactorOutbound::ForceFire(payload))
     }
 
     /// Send `FireWith`.
     pub fn send_fire_with(&self, payload: ReactorFireWith) -> Result<(), Error> {
-        self.inner.send(&ReactorOutbound::FireWith(payload))
+        self.send(&ReactorOutbound::FireWith(payload))
     }
 
     /// Send `GetState`.
     pub fn send_get_state(&self, payload: ReactorGetState) -> Result<(), Error> {
-        self.inner.send(&ReactorOutbound::GetState(payload))
+        self.send(&ReactorOutbound::GetState(payload))
     }
 
     /// Send `Pause`.
     pub fn send_pause(&self, payload: ReactorPause) -> Result<(), Error> {
-        self.inner.send(&ReactorOutbound::Pause(payload))
+        self.send(&ReactorOutbound::Pause(payload))
     }
 
     /// Send `Resume`.
     pub fn send_resume(&self, payload: ReactorResume) -> Result<(), Error> {
-        self.inner.send(&ReactorOutbound::Resume(payload))
+        self.send(&ReactorOutbound::Resume(payload))
     }
 
     /// The next message, or `None` when the client stopped.

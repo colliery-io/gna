@@ -86,12 +86,14 @@ export class HttpsExampleComBooksIdClient {
 
   /** Send a message. */
   send(message: HttpsExampleComBooksIdOutbound): void {
-    this.client.send(encodeHttpsExampleComBooksIdOutbound(message));
+    const value = encodeHttpsExampleComBooksIdOutbound(message);
+    this.client.send(value, { binary: false });
   }
 
   /** Send only when connected. `false` when not connected. */
   trySend(message: HttpsExampleComBooksIdOutbound): boolean {
-    return this.client.trySend(encodeHttpsExampleComBooksIdOutbound(message));
+    const value = encodeHttpsExampleComBooksIdOutbound(message);
+    return this.client.trySend(value, { binary: false });
   }
 
   /** Send `Book`. */

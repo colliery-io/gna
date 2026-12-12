@@ -115,7 +115,7 @@ impl RpcQueueClient {
 
     /// Send `Message`.
     pub fn send_message(&self, payload: Message2) -> Result<(), Error> {
-        self.inner.send(&RpcQueueOutbound::Message(payload))
+        self.send(&RpcQueueOutbound::Message(payload))
     }
 
     /// Split into a sending half (a `Sink`) and a receiving half (a `Stream`).

@@ -171,7 +171,7 @@ impl LightingMeasuredClient {
 
     /// Send `LightMeasured`.
     pub fn send_light_measured(&self, payload: LightMeasuredPayload) -> Result<(), Error> {
-        self.inner.send(&LightingMeasuredOutbound::LightMeasured(payload))
+        self.send(&LightingMeasuredOutbound::LightMeasured(payload))
     }
 
     /// Split into a sending half (a `Sink`) and a receiving half (a `Stream`).

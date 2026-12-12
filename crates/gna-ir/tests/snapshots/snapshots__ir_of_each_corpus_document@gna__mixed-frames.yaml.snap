@@ -1,0 +1,155 @@
+---
+source: crates/gna-ir/tests/snapshots.rs
+assertion_line: 58
+expression: ir
+input_file: corpus/gna/mixed-frames.yaml
+---
+{
+  "ir_version": 5,
+  "source_version": "3.1.0",
+  "document_describes": "server",
+  "info": {
+    "title": "Mixed frames",
+    "version": "1.0.0",
+    "description": "A channel where some messages go in binary frames (x-gna-frame)."
+  },
+  "servers": [
+    {
+      "name": "local",
+      "host": "localhost:9000",
+      "protocol": "ws"
+    }
+  ],
+  "channels": [
+    {
+      "name": "feed",
+      "address": "/feed",
+      "messages": [
+        {
+          "key": "blob",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "required": true,
+                "schema": {
+                  "kind": "array",
+                  "items": {
+                    "kind": "integer"
+                  }
+                }
+              },
+              {
+                "name": "kind",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "const": "blob"
+                }
+              }
+            ]
+          },
+          "frame": "binary"
+        },
+        {
+          "key": "event",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "at",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "format": "date-time"
+                }
+              },
+              {
+                "name": "kind",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "const": "event"
+                }
+              }
+            ]
+          },
+          "frame": "binary"
+        },
+        {
+          "key": "note",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "kind",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "const": "note"
+                }
+              },
+              {
+                "name": "text",
+                "required": true,
+                "schema": {
+                  "kind": "string"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "inbound": {
+        "tag": "kind",
+        "members": [
+          {
+            "message": "note",
+            "tag_value": "note"
+          },
+          {
+            "message": "event",
+            "tag_value": "event"
+          }
+        ],
+        "unknown_name": "Unknown"
+      },
+      "outbound": {
+        "tag": "kind",
+        "members": [
+          {
+            "message": "note",
+            "tag_value": "note"
+          },
+          {
+            "message": "blob",
+            "tag_value": "blob"
+          }
+        ],
+        "unknown_name": "Unknown"
+      }
+    }
+  ],
+  "operations": [
+    {
+      "name": "receiveFeed",
+      "action": "receive",
+      "channel": "feed",
+      "messages": [
+        "note",
+        "blob"
+      ]
+    },
+    {
+      "name": "sendFeed",
+      "action": "send",
+      "channel": "feed",
+      "messages": [
+        "note",
+        "event"
+      ]
+    }
+  ],
+  "schemas": []
+}

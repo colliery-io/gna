@@ -1,0 +1,49 @@
+asyncapi: 3.1.0
+info:
+  title: Mixed frames
+  version: 1.0.0
+  description: A channel where some messages go in binary frames (x-gna-frame).
+servers:
+  local:
+    host: localhost:9000
+    protocol: ws
+channels:
+  feed:
+    address: /feed
+    messages:
+      note:
+        payload:
+          type: object
+          required: [kind, text]
+          properties:
+            kind: { const: note }
+            text: { type: string }
+      blob:
+        x-gna-frame: binary
+        payload:
+          type: object
+          required: [kind, data]
+          properties:
+            kind: { const: blob }
+            data: { type: array, items: { type: integer } }
+      event:
+        x-gna-frame: binary
+        payload:
+          type: object
+          required: [kind, at]
+          properties:
+            kind: { const: event }
+            at: { type: string, format: date-time }
+operations:
+  receiveFeed:
+    action: receive
+    channel: { $ref: "#/channels/feed" }
+    messages:
+      - $ref: "#/channels/feed/messages/note"
+      - $ref: "#/channels/feed/messages/blob"
+  sendFeed:
+    action: send
+    channel: { $ref: "#/channels/feed" }
+    messages:
+      - $ref: "#/channels/feed/messages/note"
+      - $ref: "#/channels/feed/messages/event"

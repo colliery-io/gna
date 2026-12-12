@@ -66,6 +66,8 @@ pub struct Variant {
     pub tag_value: Option<Value>,
     /// `None` for a message with no payload.
     pub ty: Option<TypeRef>,
+    /// The message goes in a binary frame (`x-gna-frame: binary`).
+    pub binary: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -263,6 +265,7 @@ impl Builder<'_> {
                         name: variant_name(&ty, &v.tag_value, i, &mut names),
                         tag_value: Some(v.tag_value.clone()),
                         ty: Some(ty),
+                        binary: false,
                     });
                 }
                 TypeBody::Tagged {
@@ -280,6 +283,7 @@ impl Builder<'_> {
                         name: variant_name(&ty, &Value::Null, i, &mut names),
                         tag_value: None,
                         ty: Some(ty),
+                        binary: false,
                     });
                 }
                 TypeBody::Untagged { variants: out }
@@ -534,6 +538,7 @@ impl Builder<'_> {
                         name: candidate,
                         tag_value: member.tag_value.clone(),
                         ty,
+                        binary: message.frame == gna_ir::Frame::Binary,
                     });
                 }
                 self.types[index].body = TypeBody::Tagged {

@@ -85,12 +85,14 @@ export class QueueClient {
 
   /** Send a message. */
   send(message: QueueOutbound): void {
-    this.client.send(encodeQueueOutbound(message));
+    const value = encodeQueueOutbound(message);
+    this.client.send(value, { binary: false });
   }
 
   /** Send only when connected. `false` when not connected. */
   trySend(message: QueueOutbound): boolean {
-    return this.client.trySend(encodeQueueOutbound(message));
+    const value = encodeQueueOutbound(message);
+    return this.client.trySend(value, { binary: false });
   }
 
   /** Send `Message`. */

@@ -289,6 +289,8 @@ struct ClientView {
     outbound: Option<String>,
     sends: Vec<SendView>,
     stop_codes: Vec<u16>,
+    /// The TS expression that says whether `value` goes in a binary frame.
+    binary_expr: String,
 }
 
 #[derive(Serialize)]
@@ -462,6 +464,30 @@ pub fn client(ir: &gna_ir::Ir, model: &Model) -> String {
             outbound: channel.outbound.clone(),
             sends,
             stop_codes: channel.stop_close_codes.clone(),
+            binary_expr: {
+                let (mode, variants) = crate::rust::binary_mode(model, channel.outbound.as_ref());
+                let tag = model
+                    .types
+                    .iter()
+                    .find(|d| Some(&d.name) == channel.outbound.as_ref())
+                    .and_then(|d| match &d.body {
+                        TypeBody::Tagged { tag, .. } => tag.clone(),
+                        _ => None,
+                    });
+                match (mode, tag) {
+                    ("all", _) => "true".into(),
+                    ("some", Some(tag)) => format!(
+                        "([{}] as unknown[]).includes((value as Record<string, unknown>)[{}])",
+                        variants
+                            .iter()
+                            .filter_map(|v| v.tag_value.as_ref().map(ts_value))
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                        ts_str(&tag)
+                    ),
+                    _ => "false".into(),
+                }
+            },
         });
     }
     let servers: Vec<(String, String)> = crate::package::ws_servers(ir)

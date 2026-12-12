@@ -426,6 +426,7 @@ async fn on_open_messages_go_first_on_each_connect() {
             Event::Received {
                 connection,
                 message,
+                ..
             } => Some((*connection, message["username"].clone())),
             _ => None,
         })
@@ -767,4 +768,50 @@ async fn a_full_receiver_drops_inbound_messages_when_asked() {
     let dropped = client.dropped().inbound;
     assert!(dropped > 0, "no message was dropped");
     assert_eq!(next(&mut client).await["username"], "m0");
+}
+
+#[tokio::test]
+async fn send_binary_goes_out_in_a_binary_frame() {
+    let mock = Mock::start(chat_ir(), Script::default()).await.unwrap();
+    let client: Client<Value, Value> =
+        Client::connect(Config::new(mock.channel_url("chat").unwrap()))
+            .await
+            .unwrap();
+    client.send_binary(&join("bin")).unwrap();
+    client.send(&join("txt")).unwrap();
+    assert!(
+        mock.wait_for(WAIT, |e| e
+            .iter()
+            .filter(|e| matches!(e, Event::Received { .. }))
+            .count()
+            == 2)
+            .await
+    );
+    let frames: Vec<(Value, bool)> = mock
+        .events()
+        .iter()
+        .filter_map(|e| match e {
+            Event::Received {
+                message, binary, ..
+            } => Some((message["username"].clone(), *binary)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(frames, [(json!("bin"), true), (json!("txt"), false)]);
+}
+
+#[tokio::test]
+async fn a_binary_frame_from_the_server_decodes() {
+    let script = Script {
+        connections: vec![ConnectionScript {
+            on_connect: vec![Step::SendBinary(join("b"))],
+            ..Default::default()
+        }],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let mut client: Client<Value, Value> =
+        Client::connect(Config::new(mock.channel_url("chat").unwrap()))
+            .await
+            .unwrap();
+    assert_eq!(next(&mut client).await["username"], "b");
 }

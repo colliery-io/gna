@@ -17,7 +17,7 @@ mod unions;
 pub use normalize::{Error, Options, normalize};
 
 /// The version of the IR shape. Change it when the shape changes.
-pub const IR_VERSION: u32 = 4;
+pub const IR_VERSION: u32 = 5;
 
 /// Which application the document describes (GNA-A-0002).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -181,6 +181,25 @@ pub struct Message {
     pub payload: Option<Schema>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub headers: Option<Schema>,
+    /// The WebSocket frame that carries the message, from the extension
+    /// `x-gna-frame` on the message or its channel. Text by default.
+    #[serde(default, skip_serializing_if = "Frame::is_text")]
+    pub frame: Frame,
+}
+
+/// The WebSocket frame type of a message. The payload is JSON either way.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Frame {
+    #[default]
+    Text,
+    Binary,
+}
+
+impl Frame {
+    pub fn is_text(&self) -> bool {
+        *self == Frame::Text
+    }
 }
 
 /// An operation as the document gives it. `action` is from the point of

@@ -89,11 +89,13 @@ class LightingMeasuredClient:
 
     async def send(self, message: LightingMeasuredOutbound) -> None:
         """Send a message."""
-        await self._client.send(_lighting_measured_outbound.dump_python(message, mode="json"))
+        value = _lighting_measured_outbound.dump_python(message, mode="json")
+        await self._client.send(value, binary=False)
 
     async def try_send(self, message: LightingMeasuredOutbound) -> bool:
         """Send only when connected. False when not connected."""
-        return await self._client.try_send(_lighting_measured_outbound.dump_python(message, mode="json"))
+        value = _lighting_measured_outbound.dump_python(message, mode="json")
+        return await self._client.try_send(value, binary=False)
 
     async def send_light_measured(self, payload: LightMeasuredPayload) -> None:
         """Send `LightMeasured`."""

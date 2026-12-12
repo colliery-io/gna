@@ -85,12 +85,14 @@ export class LightingMeasuredClient {
 
   /** Send a message. */
   send(message: LightingMeasuredOutbound): void {
-    this.client.send(encodeLightingMeasuredOutbound(message));
+    const value = encodeLightingMeasuredOutbound(message);
+    this.client.send(value, { binary: false });
   }
 
   /** Send only when connected. `false` when not connected. */
   trySend(message: LightingMeasuredOutbound): boolean {
-    return this.client.trySend(encodeLightingMeasuredOutbound(message));
+    const value = encodeLightingMeasuredOutbound(message);
+    return this.client.trySend(value, { binary: false });
   }
 
   /** Send `LightMeasured`. */

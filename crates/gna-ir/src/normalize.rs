@@ -173,10 +173,15 @@ impl<'a> Doc<'a> {
                 });
             }
 
+            let channel_frame = frame(channel, &at)?;
             let mut messages = Vec::new();
             for (key, mvalue) in entries(channel, "messages") {
                 let mpointer = child(&format!("{at}/messages"), key);
-                messages.push(self.message(key, mvalue, &mpointer)?);
+                let mut message = self.message(key, mvalue, &mpointer)?;
+                if message.frame == crate::Frame::Text {
+                    message.frame = channel_frame;
+                }
+                messages.push(message);
             }
 
             let mut stop_close_codes = Vec::new();
@@ -221,7 +226,9 @@ impl<'a> Doc<'a> {
             Some(h) => Some(self.payload(h, &format!("{at}/headers"))?),
             None => None,
         };
+        let frame = frame(message, &at)?;
         Ok(Message {
+            frame,
             key: key.to_owned(),
             name: string(message, "name"),
             title: string(message, "title"),
@@ -351,6 +358,19 @@ fn entries<'v>(value: &'v Value, key: &str) -> impl Iterator<Item = (&'v String,
         .and_then(Value::as_object)
         .into_iter()
         .flat_map(Map::iter)
+}
+
+/// The frame type from `x-gna-frame` (`text` or `binary`), text when absent.
+fn frame(object: &Value, at: &str) -> Result<crate::Frame, Error> {
+    match object.get("x-gna-frame").map(|v| v.as_str()) {
+        None => Ok(crate::Frame::Text),
+        Some(Some("text")) => Ok(crate::Frame::Text),
+        Some(Some("binary")) => Ok(crate::Frame::Binary),
+        Some(other) => Err(Error::new(
+            at,
+            format!("`x-gna-frame` is {other:?}; use `text` or `binary`"),
+        )),
+    }
 }
 
 /// The kind of a Security Scheme Object.

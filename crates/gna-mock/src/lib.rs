@@ -74,6 +74,8 @@ pub struct Reply {
 pub enum Step {
     /// Send this JSON value.
     Send(Value),
+    /// Send this JSON value in a binary frame.
+    SendBinary(Value),
     /// Send one sample of each message that the client receives here.
     SendSamples,
     /// Send back the message that the reply matched.
@@ -102,6 +104,9 @@ pub enum Event {
     Received {
         connection: usize,
         message: Value,
+        /// The message came in a binary frame.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        binary: bool,
     },
     Rejected {
         connection: usize,
@@ -402,9 +407,11 @@ async fn serve(
                 break;
             }
         };
-        let text = match next {
-            Some(Ok(Message::Text(text))) => text.to_string(),
-            Some(Ok(Message::Binary(bytes))) => String::from_utf8_lossy(&bytes).into_owned(),
+        let (text, binary) = match next {
+            Some(Ok(Message::Text(text))) => (text.to_string(), false),
+            Some(Ok(Message::Binary(bytes))) => {
+                (String::from_utf8_lossy(&bytes).into_owned(), true)
+            }
             Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
             Some(Ok(_)) => continue,
         };
@@ -432,6 +439,7 @@ async fn serve(
         state.record(Event::Received {
             connection,
             message: message.clone(),
+            binary,
         });
         let reply = script
             .replies
@@ -460,6 +468,15 @@ impl Out<'_> {
         for step in steps {
             match step {
                 Step::Send(value) => self.send(sink, value).await,
+                Step::SendBinary(value) => {
+                    let _ = sink
+                        .send(Message::binary(value.to_string().into_bytes()))
+                        .await;
+                    self.state.record(Event::Sent {
+                        connection: self.connection,
+                        message: value.clone(),
+                    });
+                }
                 Step::SendSamples => {
                     for value in self.samples {
                         self.send(sink, value).await;
@@ -551,6 +568,33 @@ pub fn outbound_samples(channel: &gna_ir::Channel, ir: &Ir) -> Vec<Value> {
         .as_ref()
         .map(|u| union_samples(u, channel, ir))
         .unwrap_or_default()
+}
+
+/// For each inbound sample: true when its message goes in a binary frame.
+pub fn inbound_frames(channel: &gna_ir::Channel) -> Vec<bool> {
+    channel
+        .inbound
+        .as_ref()
+        .map(|u| union_frames(u, channel))
+        .unwrap_or_default()
+}
+
+/// For each outbound sample: true when its message goes in a binary frame.
+pub fn outbound_frames(channel: &gna_ir::Channel) -> Vec<bool> {
+    channel
+        .outbound
+        .as_ref()
+        .map(|u| union_frames(u, channel))
+        .unwrap_or_default()
+}
+
+fn union_frames(union: &Union, channel: &gna_ir::Channel) -> Vec<bool> {
+    union
+        .members
+        .iter()
+        .filter_map(|m| channel.messages.iter().find(|x| x.key == m.message))
+        .map(|m| m.frame == gna_ir::Frame::Binary)
+        .collect()
 }
 
 /// A message with a tag value that the union does not name, or `None` for a

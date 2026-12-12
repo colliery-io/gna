@@ -38,6 +38,8 @@ channels:
     address: /ws/accumulator/{name}
     # Gná: a 4404 close ends the client (the accumulator is gone).
     x-gna-stop-close-codes: [4404]
+    # Gná: the accumulator reads binary frames only.
+    x-gna-frame: binary
     title: Accumulator stream
     description: >-
       External producers push events into the accumulators of this name. Each

@@ -95,11 +95,13 @@ class ChatClient:
 
     async def send(self, message: ChatOutbound) -> None:
         """Send a message."""
-        await self._client.send(_chat_outbound.dump_python(message, mode="json"))
+        value = _chat_outbound.dump_python(message, mode="json")
+        await self._client.send(value, binary=False)
 
     async def try_send(self, message: ChatOutbound) -> bool:
         """Send only when connected. False when not connected."""
-        return await self._client.try_send(_chat_outbound.dump_python(message, mode="json"))
+        value = _chat_outbound.dump_python(message, mode="json")
+        return await self._client.try_send(value, binary=False)
 
     async def send_chat_message(self, payload: ChatMessage) -> None:
         """Send `ChatMessage`."""
@@ -186,11 +188,13 @@ class RoomTopicClient:
 
     async def send(self, message: RoomTopicOutbound) -> None:
         """Send a message."""
-        await self._client.send(_room_topic_outbound.dump_python(message, mode="json"))
+        value = _room_topic_outbound.dump_python(message, mode="json")
+        await self._client.send(value, binary=False)
 
     async def try_send(self, message: RoomTopicOutbound) -> bool:
         """Send only when connected. False when not connected."""
-        return await self._client.try_send(_room_topic_outbound.dump_python(message, mode="json"))
+        value = _room_topic_outbound.dump_python(message, mode="json")
+        return await self._client.try_send(value, binary=False)
 
     async def send_echo_message(self, payload: EchoMessage) -> None:
         """Send `EchoMessage`."""
@@ -272,11 +276,13 @@ class TopicHubClient:
 
     async def send(self, message: TopicHubOutbound) -> None:
         """Send a message."""
-        await self._client.send(_topic_hub_outbound.dump_python(message, mode="json"))
+        value = _topic_hub_outbound.dump_python(message, mode="json")
+        await self._client.send(value, binary=False)
 
     async def try_send(self, message: TopicHubOutbound) -> bool:
         """Send only when connected. False when not connected."""
-        return await self._client.try_send(_topic_hub_outbound.dump_python(message, mode="json"))
+        value = _topic_hub_outbound.dump_python(message, mode="json")
+        return await self._client.try_send(value, binary=False)
 
     async def send_ping_message(self, payload: PingMessage) -> None:
         """Send `PingMessage`."""
@@ -336,11 +342,13 @@ class TopicHubRoomTopicClient:
 
     async def send(self, message: TopicHubRoomTopicOutbound) -> None:
         """Send a message."""
-        await self._client.send(_topic_hub_room_topic_outbound.dump_python(message, mode="json"))
+        value = _topic_hub_room_topic_outbound.dump_python(message, mode="json")
+        await self._client.send(value, binary=False)
 
     async def try_send(self, message: TopicHubRoomTopicOutbound) -> bool:
         """Send only when connected. False when not connected."""
-        return await self._client.try_send(_topic_hub_room_topic_outbound.dump_python(message, mode="json"))
+        value = _topic_hub_room_topic_outbound.dump_python(message, mode="json")
+        return await self._client.try_send(value, binary=False)
 
     async def send_echo_message(self, payload: EchoMessage) -> None:
         """Send `EchoMessage`."""

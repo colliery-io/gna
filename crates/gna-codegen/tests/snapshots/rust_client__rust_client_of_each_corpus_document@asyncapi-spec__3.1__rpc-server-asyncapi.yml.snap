@@ -115,7 +115,7 @@ impl RpcQueueClient {
 
     /// Send `Sum`.
     pub fn send_sum(&self, payload: Sum) -> Result<(), Error> {
-        self.inner.send(&RpcQueueOutbound::Sum(payload))
+        self.send(&RpcQueueOutbound::Sum(payload))
     }
 
     /// Split into a sending half (a `Sink`) and a receiving half (a `Stream`).

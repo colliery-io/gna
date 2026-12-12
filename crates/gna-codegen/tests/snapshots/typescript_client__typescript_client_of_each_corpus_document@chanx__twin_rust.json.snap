@@ -104,12 +104,14 @@ export class ChatClient {
 
   /** Send a message. */
   send(message: ChatOutbound): void {
-    this.client.send(encodeChatOutbound(message));
+    const value = encodeChatOutbound(message);
+    this.client.send(value, { binary: false });
   }
 
   /** Send only when connected. `false` when not connected. */
   trySend(message: ChatOutbound): boolean {
-    return this.client.trySend(encodeChatOutbound(message));
+    const value = encodeChatOutbound(message);
+    return this.client.trySend(value, { binary: false });
   }
 
   /** Send `ChatMessage`. */
@@ -180,12 +182,14 @@ export class RoomTopicClient {
 
   /** Send a message. */
   send(message: RoomTopicOutbound): void {
-    this.client.send(encodeRoomTopicOutbound(message));
+    const value = encodeRoomTopicOutbound(message);
+    this.client.send(value, { binary: false });
   }
 
   /** Send only when connected. `false` when not connected. */
   trySend(message: RoomTopicOutbound): boolean {
-    return this.client.trySend(encodeRoomTopicOutbound(message));
+    const value = encodeRoomTopicOutbound(message);
+    return this.client.trySend(value, { binary: false });
   }
 
   /** Send `EchoMessage`. */
@@ -251,12 +255,14 @@ export class TopicHubClient {
 
   /** Send a message. */
   send(message: TopicHubOutbound): void {
-    this.client.send(encodeTopicHubOutbound(message));
+    const value = encodeTopicHubOutbound(message);
+    this.client.send(value, { binary: false });
   }
 
   /** Send only when connected. `false` when not connected. */
   trySend(message: TopicHubOutbound): boolean {
-    return this.client.trySend(encodeTopicHubOutbound(message));
+    const value = encodeTopicHubOutbound(message);
+    return this.client.trySend(value, { binary: false });
   }
 
   /** Send `PingMessage`. */
@@ -306,12 +312,14 @@ export class TopicHubRoomTopicClient {
 
   /** Send a message. */
   send(message: TopicHubRoomTopicOutbound): void {
-    this.client.send(encodeTopicHubRoomTopicOutbound(message));
+    const value = encodeTopicHubRoomTopicOutbound(message);
+    this.client.send(value, { binary: false });
   }
 
   /** Send only when connected. `false` when not connected. */
   trySend(message: TopicHubRoomTopicOutbound): boolean {
-    return this.client.trySend(encodeTopicHubRoomTopicOutbound(message));
+    const value = encodeTopicHubRoomTopicOutbound(message);
+    return this.client.trySend(value, { binary: false });
   }
 
   /** Send `EchoMessage`. */

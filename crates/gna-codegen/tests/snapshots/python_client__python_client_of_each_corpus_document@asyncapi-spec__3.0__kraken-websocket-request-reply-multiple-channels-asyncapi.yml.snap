@@ -159,11 +159,13 @@ class PingClient:
 
     async def send(self, message: PingOutbound) -> None:
         """Send a message."""
-        await self._client.send(_ping_outbound.dump_python(message, mode="json"))
+        value = _ping_outbound.dump_python(message, mode="json")
+        await self._client.send(value, binary=False)
 
     async def try_send(self, message: PingOutbound) -> bool:
         """Send only when connected. False when not connected."""
-        return await self._client.try_send(_ping_outbound.dump_python(message, mode="json"))
+        value = _ping_outbound.dump_python(message, mode="json")
+        return await self._client.try_send(value, binary=False)
 
     async def send_ping(self, payload: Ping) -> None:
         """Send `Ping`."""
@@ -222,11 +224,13 @@ class SubscribeClient:
 
     async def send(self, message: SubscribeOutbound) -> None:
         """Send a message."""
-        await self._client.send(_subscribe_outbound.dump_python(message, mode="json"))
+        value = _subscribe_outbound.dump_python(message, mode="json")
+        await self._client.send(value, binary=False)
 
     async def try_send(self, message: SubscribeOutbound) -> bool:
         """Send only when connected. False when not connected."""
-        return await self._client.try_send(_subscribe_outbound.dump_python(message, mode="json"))
+        value = _subscribe_outbound.dump_python(message, mode="json")
+        return await self._client.try_send(value, binary=False)
 
     async def send_subscribe(self, payload: Subscribe) -> None:
         """Send `Subscribe`."""
@@ -355,11 +359,13 @@ class UnsubscribeClient:
 
     async def send(self, message: UnsubscribeOutbound) -> None:
         """Send a message."""
-        await self._client.send(_unsubscribe_outbound.dump_python(message, mode="json"))
+        value = _unsubscribe_outbound.dump_python(message, mode="json")
+        await self._client.send(value, binary=False)
 
     async def try_send(self, message: UnsubscribeOutbound) -> bool:
         """Send only when connected. False when not connected."""
-        return await self._client.try_send(_unsubscribe_outbound.dump_python(message, mode="json"))
+        value = _unsubscribe_outbound.dump_python(message, mode="json")
+        return await self._client.try_send(value, binary=False)
 
     async def send_unsubscribe(self, payload: Unsubscribe) -> None:
         """Send `Unsubscribe`."""

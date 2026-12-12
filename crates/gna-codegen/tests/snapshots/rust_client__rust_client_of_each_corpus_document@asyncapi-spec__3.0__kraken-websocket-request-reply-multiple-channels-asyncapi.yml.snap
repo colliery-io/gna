@@ -115,7 +115,7 @@ impl PingClient {
 
     /// Send `Ping`.
     pub fn send_ping(&self, payload: Ping) -> Result<(), Error> {
-        self.inner.send(&PingOutbound::Ping(payload))
+        self.send(&PingOutbound::Ping(payload))
     }
 
     /// Split into a sending half (a `Sink`) and a receiving half (a `Stream`).
@@ -179,7 +179,7 @@ impl SubscribeClient {
 
     /// Send `Subscribe`.
     pub fn send_subscribe(&self, payload: Subscribe) -> Result<(), Error> {
-        self.inner.send(&SubscribeOutbound::Subscribe(payload))
+        self.send(&SubscribeOutbound::Subscribe(payload))
     }
 
     /// Split into a sending half (a `Sink`) and a receiving half (a `Stream`).
@@ -297,7 +297,7 @@ impl UnsubscribeClient {
 
     /// Send `Unsubscribe`.
     pub fn send_unsubscribe(&self, payload: Unsubscribe) -> Result<(), Error> {
-        self.inner.send(&UnsubscribeOutbound::Unsubscribe(payload))
+        self.send(&UnsubscribeOutbound::Unsubscribe(payload))
     }
 
     /// Split into a sending half (a `Sink`) and a receiving half (a `Stream`).

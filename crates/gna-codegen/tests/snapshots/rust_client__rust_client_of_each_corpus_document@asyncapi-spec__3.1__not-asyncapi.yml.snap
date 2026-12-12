@@ -61,7 +61,7 @@ impl TestClient {
 
     /// Send `TestMessages`.
     pub fn send_test_messages(&self, payload: TestSchema) -> Result<(), Error> {
-        self.inner.send(&TestOutbound::TestMessages(payload))
+        self.send(&TestOutbound::TestMessages(payload))
     }
 
     /// Split into a sending half (a `Sink`) and a receiving half (a `Stream`).

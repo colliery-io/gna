@@ -413,3 +413,18 @@ def test_a_full_receiver_drops_inbound_messages_when_asked() -> None:
                 assert (await client.recv())["username"] == "m0"
 
         asyncio.run(main())
+
+
+def test_a_binary_send_goes_out_in_a_binary_frame() -> None:
+    with Mock({"connections": [{"on_connect": [{"send_binary": join("from-server")}]}]}) as mock:
+
+        async def main() -> None:
+            async with await Client.connect(Config(mock.channel_url())) as client:
+                assert (await asyncio.wait_for(client.recv(), WAIT))["username"] == "from-server"
+                await client.send(join("bin"), binary=True)
+                await client.send(join("txt"))
+                assert await asyncio.to_thread(mock.wait_for, lambda e: len(received(e)) == 2)
+
+        asyncio.run(main())
+        frames = [(e["message"]["username"], e.get("binary", False)) for e in mock.events if e["event"] == "received"]
+        assert frames == [("bin", True), ("txt", False)]

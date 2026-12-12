@@ -95,11 +95,13 @@ class ChatClient:
 
     async def send(self, message: ChatOutbound) -> None:
         """Send a message."""
-        await self._client.send(_chat_outbound.dump_python(message, mode="json"))
+        value = _chat_outbound.dump_python(message, mode="json")
+        await self._client.send(value, binary=False)
 
     async def try_send(self, message: ChatOutbound) -> bool:
         """Send only when connected. False when not connected."""
-        return await self._client.try_send(_chat_outbound.dump_python(message, mode="json"))
+        value = _chat_outbound.dump_python(message, mode="json")
+        return await self._client.try_send(value, binary=False)
 
     async def send_user_join(self, payload: UserJoin) -> None:
         """Send `UserJoin`."""

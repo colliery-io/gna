@@ -68,17 +68,17 @@ impl ChatClient {
 
     /// Send `ChatMessage`.
     pub fn send_chat_message(&self, payload: ChatMessage) -> Result<(), Error> {
-        self.inner.send(&ChatOutbound::ChatMessage(payload))
+        self.send(&ChatOutbound::ChatMessage(payload))
     }
 
     /// Send `PingMessage`.
     pub fn send_ping_message(&self, payload: PingMessage) -> Result<(), Error> {
-        self.inner.send(&ChatOutbound::PingMessage(payload))
+        self.send(&ChatOutbound::PingMessage(payload))
     }
 
     /// Send `ReportMessage`.
     pub fn send_report_message(&self, payload: ReportMessage) -> Result<(), Error> {
-        self.inner.send(&ChatOutbound::ReportMessage(payload))
+        self.send(&ChatOutbound::ReportMessage(payload))
     }
 
     /// The next message, or `None` when the client stopped.
@@ -149,12 +149,12 @@ impl RoomTopicClient {
 
     /// Send `EchoMessage`.
     pub fn send_echo_message(&self, payload: EchoMessage) -> Result<(), Error> {
-        self.inner.send(&RoomTopicOutbound::EchoMessage(payload))
+        self.send(&RoomTopicOutbound::EchoMessage(payload))
     }
 
     /// Send `PostMessage`.
     pub fn send_post_message(&self, payload: PostMessage) -> Result<(), Error> {
-        self.inner.send(&RoomTopicOutbound::PostMessage(payload))
+        self.send(&RoomTopicOutbound::PostMessage(payload))
     }
 
     /// The next message, or `None` when the client stopped.
@@ -225,7 +225,7 @@ impl TopicHubClient {
 
     /// Send `PingMessage`.
     pub fn send_ping_message(&self, payload: PingMessage) -> Result<(), Error> {
-        self.inner.send(&TopicHubOutbound::PingMessage(payload))
+        self.send(&TopicHubOutbound::PingMessage(payload))
     }
 
     /// Split into a sending half (a `Sink`) and a receiving half (a `Stream`).
@@ -291,12 +291,12 @@ impl TopicHubRoomTopicClient {
 
     /// Send `EchoMessage`.
     pub fn send_echo_message(&self, payload: EchoMessage) -> Result<(), Error> {
-        self.inner.send(&TopicHubRoomTopicOutbound::EchoMessage(payload))
+        self.send(&TopicHubRoomTopicOutbound::EchoMessage(payload))
     }
 
     /// Send `PostMessage`.
     pub fn send_post_message(&self, payload: PostMessage) -> Result<(), Error> {
-        self.inner.send(&TopicHubRoomTopicOutbound::PostMessage(payload))
+        self.send(&TopicHubRoomTopicOutbound::PostMessage(payload))
     }
 
     /// The next message, or `None` when the client stopped.

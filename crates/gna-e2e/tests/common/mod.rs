@@ -105,7 +105,11 @@ pub struct Case {
     pub doc: usize,
     pub channel: ChannelModel,
     pub inbound: Vec<Value>,
+    /// For each inbound sample: it goes in a binary frame.
+    pub inbound_binary: Vec<bool>,
     pub outbound: Vec<Value>,
+    /// For each outbound sample: it must arrive in a binary frame.
+    pub outbound_binary: Vec<bool>,
     pub unknown: Option<Value>,
     /// The tag property of the inbound union.
     pub inbound_tag: Option<String>,
@@ -141,7 +145,9 @@ pub fn cases(docs: &[Document]) -> Vec<Case> {
                 doc: d,
                 channel: channel.clone(),
                 inbound: gna_mock::inbound_samples(ir_channel, &doc.ir),
+                inbound_binary: gna_mock::inbound_frames(ir_channel),
                 outbound: gna_mock::outbound_samples(ir_channel, &doc.ir),
+                outbound_binary: gna_mock::outbound_frames(ir_channel),
                 unknown: ir_channel
                     .inbound
                     .as_ref()
@@ -157,7 +163,18 @@ pub fn cases(docs: &[Document]) -> Vec<Case> {
 /// A mock for a case: on connect it sends each inbound sample, then the
 /// unknown one.
 pub async fn mock(doc: &Document, case: &Case) -> Mock {
-    let mut steps: Vec<Step> = case.inbound.iter().cloned().map(Step::Send).collect();
+    let mut steps: Vec<Step> = case
+        .inbound
+        .iter()
+        .zip(&case.inbound_binary)
+        .map(|(v, binary)| {
+            if *binary {
+                Step::SendBinary(v.clone())
+            } else {
+                Step::Send(v.clone())
+            }
+        })
+        .collect();
     if let Some(u) = &case.unknown {
         steps.push(Step::Send(u.clone()));
     }
@@ -228,10 +245,12 @@ pub async fn check(
                 failures.push(format!("{where_}: the mock rejected {text}: {reason}"));
             }
         }
-        let got: Vec<&Value> = events
+        let got: Vec<(&Value, bool)> = events
             .iter()
             .filter_map(|e| match e {
-                Event::Received { message, .. } => Some(message),
+                Event::Received {
+                    message, binary, ..
+                } => Some((message, *binary)),
                 _ => None,
             })
             .collect();
@@ -241,10 +260,21 @@ pub async fn check(
                 .outbound
                 .as_ref()
                 .and_then(|_| first_tag(docs, case));
-            let arrived = match &tag {
-                Some(t) => got.iter().any(|m| m.get(t) == sample.get(t)),
-                None => got.len() > i,
+            let found = match &tag {
+                Some(t) => got.iter().find(|(m, _)| m.get(t) == sample.get(t)),
+                None => got.get(i),
             };
+            let arrived = found.is_some();
+            let want_binary = case.outbound_binary.get(i).copied().unwrap_or(false);
+            if let Some((_, binary)) = found
+                && *binary != want_binary
+            {
+                failures.push(format!(
+                    "{where_}: outbound message {i} came in a {} frame, not a {} frame",
+                    if *binary { "binary" } else { "text" },
+                    if want_binary { "binary" } else { "text" },
+                ));
+            }
             if !arrived {
                 failures.push(format!(
                     "{where_}: outbound message {} did not arrive",

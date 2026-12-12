@@ -86,12 +86,14 @@ export class BooksClient {
 
   /** Send a message. */
   send(message: BooksOutbound): void {
-    this.client.send(encodeBooksOutbound(message));
+    const value = encodeBooksOutbound(message);
+    this.client.send(value, { binary: false });
   }
 
   /** Send only when connected. `false` when not connected. */
   trySend(message: BooksOutbound): boolean {
-    return this.client.trySend(encodeBooksOutbound(message));
+    const value = encodeBooksOutbound(message);
+    return this.client.trySend(value, { binary: false });
   }
 
   /** Send `Book`. */

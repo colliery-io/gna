@@ -407,6 +407,31 @@ struct ClientView {
     has_outbound: bool,
     sends: Vec<SendView>,
     stop_codes: Vec<u16>,
+    /// `none`, `all` or `some` of the outbound messages go in binary frames.
+    binary: &'static str,
+    /// The match patterns of the binary variants, for `some`.
+    binary_patterns: Vec<String>,
+}
+
+/// Which outbound variants go in binary frames: `none`, `all` or `some`,
+/// with the binary variants.
+pub(crate) fn binary_mode(
+    model: &Model,
+    outbound: Option<&String>,
+) -> (&'static str, Vec<crate::model::Variant>) {
+    let Some(TypeDef {
+        body: TypeBody::Tagged { variants, .. },
+        ..
+    }) = outbound.and_then(|n| model.types.iter().find(|d| &d.name == n))
+    else {
+        return ("none", Vec::new());
+    };
+    let binary: Vec<_> = variants.iter().filter(|v| v.binary).cloned().collect();
+    match binary.len() {
+        0 => ("none", binary),
+        n if n == variants.len() => ("all", binary),
+        _ => ("some", binary),
+    }
 }
 
 #[derive(Serialize)]
@@ -490,6 +515,19 @@ pub fn client(ir: &gna_ir::Ir, model: &Model) -> String {
             has_outbound: channel.outbound.is_some(),
             sends,
             stop_codes: channel.stop_close_codes.clone(),
+            binary: binary_mode(model, channel.outbound.as_ref()).0,
+            binary_patterns: binary_mode(model, channel.outbound.as_ref())
+                .1
+                .iter()
+                .map(|v| {
+                    let out = channel.outbound.as_deref().unwrap_or_default();
+                    if v.ty.is_some() {
+                        format!("{out}::{}(_)", v.name)
+                    } else {
+                        format!("{out}::{}", v.name)
+                    }
+                })
+                .collect(),
         });
     }
     let mut used_consts = HashSet::new();

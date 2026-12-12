@@ -86,12 +86,14 @@ export class {{ c.name }} {
 
   /** Send a message. */
   send(message: {{ c.outbound }}): void {
-    this.client.send(encode{{ c.outbound }}(message));
+    const value = encode{{ c.outbound }}(message);
+    this.client.send(value, { binary: {{ c.binary_expr }} });
   }
 
   /** Send only when connected. `false` when not connected. */
   trySend(message: {{ c.outbound }}): boolean {
-    return this.client.trySend(encode{{ c.outbound }}(message));
+    const value = encode{{ c.outbound }}(message);
+    return this.client.trySend(value, { binary: {{ c.binary_expr }} });
   }
 {% for s in c.sends %}
 

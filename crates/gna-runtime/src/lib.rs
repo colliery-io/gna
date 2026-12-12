@@ -417,7 +417,7 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {}
 
 struct Shared {
-    queue: Mutex<VecDeque<String>>,
+    queue: Mutex<VecDeque<Outgoing>>,
     limit: usize,
     open_limit: Option<usize>,
     dropped_outbound: std::sync::atomic::AtomicU64,
@@ -426,6 +426,24 @@ struct Shared {
     closed: AtomicBool,
     wake: Notify,
     shutdown: Notify,
+}
+
+/// A message that waits to go out, as JSON text, in a text or a binary
+/// frame.
+#[derive(Debug, Clone)]
+struct Outgoing {
+    text: String,
+    binary: bool,
+}
+
+impl Outgoing {
+    fn message(&self) -> Message {
+        if self.binary {
+            Message::binary(self.text.clone().into_bytes())
+        } else {
+            Message::text(self.text.clone())
+        }
+    }
 }
 
 /// Counts of dropped messages.
@@ -522,9 +540,19 @@ where
         self.sender.send(message)
     }
 
+    /// Send a message in a binary frame. See [`Sender::send_binary`].
+    pub fn send_binary(&self, message: &Out) -> Result<(), Error> {
+        self.sender.send_binary(message)
+    }
+
     /// Send only when connected. See [`Sender::try_send`].
     pub fn try_send(&self, message: Out) -> Result<(), (Error, Out)> {
         self.sender.try_send(message)
+    }
+
+    /// Send only when connected, in a binary frame. See [`Sender::try_send_binary`].
+    pub fn try_send_binary(&self, message: Out) -> Result<(), (Error, Out)> {
+        self.sender.try_send_binary(message)
     }
 
     /// Counts of dropped messages. See [`Sender::dropped`].
@@ -575,7 +603,14 @@ impl<Out: Serialize> Sender<Out> {
     /// or after it reconnects (GNA-A-0003).
     pub fn send(&self, message: &Out) -> Result<(), Error> {
         let text = serde_json::to_string(message).map_err(|e| Error::Encode(e.to_string()))?;
-        self.send_text(text)
+        self.send_text(text, false)
+    }
+
+    /// Queue a message to go out as JSON in a binary frame, for a server that
+    /// reads binary frames.
+    pub fn send_binary(&self, message: &Out) -> Result<(), Error> {
+        let text = serde_json::to_string(message).map_err(|e| Error::Encode(e.to_string()))?;
+        self.send_text(text, true)
     }
 
     /// Send only when connected; else give the message back, so the caller
@@ -588,7 +623,19 @@ impl<Out: Serialize> Sender<Out> {
             Ok(text) => text,
             Err(e) => return Err((Error::Encode(e.to_string()), message)),
         };
-        self.send_text(text).map_err(|e| (e, message))
+        self.send_text(text, false).map_err(|e| (e, message))
+    }
+
+    /// [`Sender::try_send`] with the JSON in a binary frame.
+    pub fn try_send_binary(&self, message: Out) -> Result<(), (Error, Out)> {
+        if !self.shared.connected.load(Ordering::SeqCst) {
+            return Err((Error::NotConnected, message));
+        }
+        let text = match serde_json::to_string(&message) {
+            Ok(text) => text,
+            Err(e) => return Err((Error::Encode(e.to_string()), message)),
+        };
+        self.send_text(text, true).map_err(|e| (e, message))
     }
 
     /// Messages dropped: outbound with `replay` off, inbound with
@@ -597,7 +644,7 @@ impl<Out: Serialize> Sender<Out> {
         self.shared.dropped()
     }
 
-    fn send_text(&self, text: String) -> Result<(), Error> {
+    fn send_text(&self, text: String, binary: bool) -> Result<(), Error> {
         if self.shared.closed.load(Ordering::SeqCst) {
             return Err(Error::Closed);
         }
@@ -611,7 +658,7 @@ impl<Out: Serialize> Sender<Out> {
         if limit.is_some_and(|l| queue.len() >= l) {
             return Err(Error::BufferFull);
         }
-        queue.push_back(text);
+        queue.push_back(Outgoing { text, binary });
         drop(queue);
         self.shared.wake.notify_one();
         Ok(())
@@ -1084,9 +1131,9 @@ async fn session<In: DeserializeOwned>(
         // Send what waits, in order.
         loop {
             let next = shared.queue.lock().unwrap().pop_front();
-            let Some(text) = next else { break };
-            if sink.send(Message::text(text.clone())).await.is_err() {
-                shared.queue.lock().unwrap().push_front(text);
+            let Some(out) = next else { break };
+            if sink.send(out.message()).await.is_err() {
+                shared.queue.lock().unwrap().push_front(out);
                 return None;
             }
         }
@@ -1104,8 +1151,8 @@ async fn session<In: DeserializeOwned>(
                 // Send what waits before the close frame.
                 loop {
                     let next = shared.queue.lock().unwrap().pop_front();
-                    let Some(text) = next else { break };
-                    if sink.send(Message::text(text)).await.is_err() {
+                    let Some(out) = next else { break };
+                    if sink.send(out.message()).await.is_err() {
                         return None;
                     }
                 }

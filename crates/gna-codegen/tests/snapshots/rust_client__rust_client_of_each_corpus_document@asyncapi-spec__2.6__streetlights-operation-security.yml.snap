@@ -225,7 +225,7 @@ impl SmartylightingStreetlights10EventStreetlightIdLightingMeasuredClient {
 
     /// Send `LightMeasured`.
     pub fn send_light_measured(&self, payload: LightMeasuredPayload) -> Result<(), Error> {
-        self.inner.send(&SmartylightingStreetlights10EventStreetlightIdLightingMeasuredOutbound::LightMeasured(payload))
+        self.send(&SmartylightingStreetlights10EventStreetlightIdLightingMeasuredOutbound::LightMeasured(payload))
     }
 
     /// Split into a sending half (a `Sink`) and a receiving half (a `Stream`).

@@ -157,7 +157,8 @@ type Item = { value: unknown } | { error: GnaError } | { end: true };
 /** A connection that sends and receives JSON values. */
 export class Client {
   private readonly config: Config;
-  private readonly outbox: string[] = [];
+  /** JSON text, and whether it goes in a binary frame. */
+  private readonly outbox: Array<{ text: string; binary: boolean }> = [];
   private readonly inbox: Item[] = [];
   private waiters: Array<(item: Item) => void> = [];
   private socket: WebSocket | null = null;
@@ -222,7 +223,11 @@ export class Client {
    * Queue a JSON value. It goes out at once when the client is connected, or
    * after it reconnects (GNA-A-0003).
    */
-  send(message: unknown): void {
+  /**
+   * With `binary`, the JSON goes in a binary frame, for a server that reads
+   * binary frames.
+   */
+  send(message: unknown, options: { binary?: boolean } = {}): void {
     if (this.closed) throw new ClosedError("the client is closed");
     let text: string;
     try {
@@ -233,7 +238,7 @@ export class Client {
     if (!this.connected && this.outbox.length >= (this.config.sendBuffer ?? 100)) {
       throw new BufferFullError("the send buffer is full while the client reconnects");
     }
-    this.outbox.push(text);
+    this.outbox.push({ text, binary: options.binary ?? false });
     this.flush();
   }
 
@@ -241,9 +246,9 @@ export class Client {
    * Send only when connected. `false` when not connected: the caller can send
    * the message another way.
    */
-  trySend(message: unknown): boolean {
+  trySend(message: unknown, options: { binary?: boolean } = {}): boolean {
     if (!this.connected) return false;
-    this.send(message);
+    this.send(message, options);
     return true;
   }
 
@@ -360,6 +365,8 @@ export class Client {
         reject(new ConnectError(String(e)));
         return;
       }
+      // Binary frames hold JSON too; read them as bytes.
+      socket.binaryType = "arraybuffer";
       this.socket = socket;
       const generation = ++this.generation;
       const current = () => generation === this.generation;
@@ -397,7 +404,8 @@ export class Client {
       socket.addEventListener("message", (event: MessageEvent) => {
         if (!current()) return;
         this.touch();
-        const data = typeof event.data === "string" ? event.data : String(event.data);
+        const data =
+          typeof event.data === "string" ? event.data : new TextDecoder().decode(event.data as ArrayBuffer);
         try {
           this.push({ value: JSON.parse(data) });
         } catch (e) {
@@ -447,7 +455,8 @@ export class Client {
     const socket = this.socket;
     if (!this.connected || !socket || socket.readyState !== WebSocket.OPEN) return;
     while (this.outbox.length > 0) {
-      socket.send(this.outbox.shift() as string);
+      const out = this.outbox.shift()!;
+      socket.send(out.binary ? new TextEncoder().encode(out.text) : out.text);
     }
   }
 

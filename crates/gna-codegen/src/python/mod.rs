@@ -547,6 +547,14 @@ struct ClientView {
     outbound: Option<String>,
     sends: Vec<SendView>,
     stop_codes: Vec<u16>,
+    /// `none`, `all` or `some` of the outbound messages go in binary frames.
+    binary: &'static str,
+    /// For `some`: the tag property and the tag values of binary messages,
+    /// as Python literals.
+    binary_tag: Option<String>,
+    binary_tags: Vec<String>,
+    /// The Python expression that says whether `value` goes in a binary frame.
+    binary_expr: String,
 }
 
 #[derive(Serialize)]
@@ -637,7 +645,24 @@ pub fn client(ir: &gna_ir::Ir, model: &Model) -> String {
             outbound: channel.outbound.clone(),
             sends,
             stop_codes: channel.stop_close_codes.clone(),
+            binary: crate::rust::binary_mode(model, channel.outbound.as_ref()).0,
+            binary_tag: outbound_tag(model, channel.outbound.as_ref()).map(|t| py_str(&t)),
+            binary_tags: crate::rust::binary_mode(model, channel.outbound.as_ref())
+                .1
+                .iter()
+                .filter_map(|v| v.tag_value.as_ref().map(py_value))
+                .collect(),
+            binary_expr: String::new(),
         });
+        let view = clients.last_mut().expect("just pushed");
+        view.binary_expr = match (view.binary, &view.binary_tag) {
+            ("all", _) => "True".into(),
+            ("some", Some(tag)) => format!(
+                "isinstance(value, dict) and value.get({tag}) in ({},)",
+                view.binary_tags.join(", ")
+            ),
+            _ => "False".into(),
+        };
     }
     let servers: Vec<(String, String)> = crate::package::ws_servers(ir)
         .into_iter()
@@ -667,6 +692,17 @@ struct AuthView {
     kind: &'static str,
     param: Option<String>,
     doc: Option<String>,
+}
+
+/// The tag property of an outbound union.
+fn outbound_tag(model: &Model, outbound: Option<&String>) -> Option<String> {
+    match outbound.and_then(|n| model.types.iter().find(|d| &d.name == n)) {
+        Some(TypeDef {
+            body: TypeBody::Tagged { tag, .. },
+            ..
+        }) => tag.clone(),
+        _ => None,
+    }
 }
 
 fn python_auth(ir: &gna_ir::Ir) -> Vec<AuthView> {

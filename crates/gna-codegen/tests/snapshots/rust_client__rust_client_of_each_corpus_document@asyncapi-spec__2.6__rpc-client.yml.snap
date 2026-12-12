@@ -61,7 +61,7 @@ impl QueueClient {
 
     /// Send `Message`.
     pub fn send_message(&self, payload: Message) -> Result<(), Error> {
-        self.inner.send(&QueueOutbound::Message(payload))
+        self.send(&QueueOutbound::Message(payload))
     }
 
     /// Split into a sending half (a `Sink`) and a receiving half (a `Stream`).

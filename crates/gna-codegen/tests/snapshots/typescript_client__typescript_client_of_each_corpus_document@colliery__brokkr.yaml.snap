@@ -107,12 +107,14 @@ export class AgentClient {
 
   /** Send a message. */
   send(message: AgentOutbound): void {
-    this.client.send(encodeAgentOutbound(message));
+    const value = encodeAgentOutbound(message);
+    this.client.send(value, { binary: false });
   }
 
   /** Send only when connected. `false` when not connected. */
   trySend(message: AgentOutbound): boolean {
-    return this.client.trySend(encodeAgentOutbound(message));
+    const value = encodeAgentOutbound(message);
+    return this.client.trySend(value, { binary: false });
   }
 
   /** Send `Heartbeat`. */

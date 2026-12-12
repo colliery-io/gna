@@ -82,18 +82,37 @@ impl {{ c.name }} {
 
     /// Send a message.
     pub fn send(&self, message: &{{ c.outbound }}) -> Result<(), Error> {
+{% if c.binary == "all" %}
+        // The server reads binary frames on this channel.
+        self.inner.send_binary(message)
+{% elif c.binary == "some" %}
+        match message {
+            {{ c.binary_patterns | join(" | ") }} => self.inner.send_binary(message),
+            _ => self.inner.send(message),
+        }
+{% else %}
         self.inner.send(message)
+{% endif %}
     }
 
     /// Send only when connected; else give the message back.
     pub fn try_send(&self, message: {{ c.outbound }}) -> Result<(), (Error, {{ c.outbound }})> {
+{% if c.binary == "all" %}
+        self.inner.try_send_binary(message)
+{% elif c.binary == "some" %}
+        match message {
+            {{ c.binary_patterns | join(" | ") }} => self.inner.try_send_binary(message),
+            _ => self.inner.try_send(message),
+        }
+{% else %}
         self.inner.try_send(message)
+{% endif %}
     }
 {% for s in c.sends %}
 
     /// Send `{{ s.variant }}`.
     pub fn {{ s.method }}(&self{% if s.ty %}, payload: {{ s.ty }}{% endif %}) -> Result<(), Error> {
-        self.inner.send(&{{ c.outbound }}::{{ s.variant }}{% if s.ty %}(payload){% endif %})
+        self.send(&{{ c.outbound }}::{{ s.variant }}{% if s.ty %}(payload){% endif %})
     }
 {% endfor %}
 {% endif %}

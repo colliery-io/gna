@@ -217,6 +217,11 @@ class State(enum.Enum):
 _END = object()
 
 
+def _frame(text: str, binary: bool) -> str | bytes:
+    """The data of a frame: bytes go in a binary frame, str in a text frame."""
+    return text.encode() if binary else text
+
+
 class Client:
     """A connection that sends and receives JSON messages.
 
@@ -225,7 +230,8 @@ class Client:
 
     def __init__(self, config: Config) -> None:
         self._config = config
-        self._outbox: deque[str] = deque()
+        # JSON text, and whether it goes in a binary frame.
+        self._outbox: deque[tuple[str, bool]] = deque()
         self._inbound: asyncio.Queue[object] = asyncio.Queue()
         self._dropped_outbound = 0
         self._dropped_inbound = 0
@@ -269,9 +275,10 @@ class Client:
         """What the server answered to the current connection's handshake."""
         return self._handshake
 
-    async def send(self, message: Any) -> None:
+    async def send(self, message: Any, *, binary: bool = False) -> None:
         """Queue a JSON value. It goes out at once when the client is
-        connected, or after it reconnects (GNA-A-0003)."""
+        connected, or after it reconnects (GNA-A-0003). With `binary`, the
+        JSON goes in a binary frame, for a server that reads binary frames."""
         if self._closed:
             raise ClosedError("the client is closed")
         try:
@@ -281,15 +288,15 @@ class Client:
         limit = self._config.open_queue_limit if self._connected else self._config.send_buffer
         if limit is not None and len(self._outbox) >= limit:
             raise BufferFullError("the send buffer is full")
-        self._outbox.append(text)
+        self._outbox.append((text, binary))
         self._wake.set()
 
-    async def try_send(self, message: Any) -> bool:
+    async def try_send(self, message: Any, *, binary: bool = False) -> bool:
         """Send only when connected. False when not connected: the caller can
         send the message another way."""
         if not self._connected:
             return False
-        await self.send(message)
+        await self.send(message, binary=binary)
         return True
 
     @property
@@ -465,7 +472,7 @@ class Client:
                 # Send what waits, in order.
                 while self._outbox:
                     try:
-                        await ws.send(self._outbox[0])
+                        await ws.send(_frame(*self._outbox[0]))
                     except ConnectionClosed:
                         return
                     self._outbox.popleft()
@@ -481,7 +488,7 @@ class Client:
                     # Send what waits before the close frame.
                     try:
                         while self._outbox:
-                            await ws.send(self._outbox.popleft())
+                            await ws.send(_frame(*self._outbox.popleft()))
                     except ConnectionClosed:
                         return
                     await ws.close()

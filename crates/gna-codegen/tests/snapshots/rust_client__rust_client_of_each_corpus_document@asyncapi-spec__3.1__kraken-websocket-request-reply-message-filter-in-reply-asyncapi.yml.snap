@@ -61,17 +61,17 @@ impl CurrencyExchangeClient {
 
     /// Send `Ping`.
     pub fn send_ping(&self, payload: Ping) -> Result<(), Error> {
-        self.inner.send(&CurrencyExchangeOutbound::Ping(payload))
+        self.send(&CurrencyExchangeOutbound::Ping(payload))
     }
 
     /// Send `Subscribe`.
     pub fn send_subscribe(&self, payload: Subscribe) -> Result<(), Error> {
-        self.inner.send(&CurrencyExchangeOutbound::Subscribe(payload))
+        self.send(&CurrencyExchangeOutbound::Subscribe(payload))
     }
 
     /// Send `Unsubscribe`.
     pub fn send_unsubscribe(&self, payload: Unsubscribe) -> Result<(), Error> {
-        self.inner.send(&CurrencyExchangeOutbound::Unsubscribe(payload))
+        self.send(&CurrencyExchangeOutbound::Unsubscribe(payload))
     }
 
     /// The next message, or `None` when the client stopped.

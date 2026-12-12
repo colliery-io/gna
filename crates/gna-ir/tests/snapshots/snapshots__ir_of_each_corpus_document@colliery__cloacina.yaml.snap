@@ -5,7 +5,7 @@ expression: ir
 input_file: corpus/colliery/cloacina.yaml
 ---
 {
-  "ir_version": 4,
+  "ir_version": 5,
   "source_version": "3.0.0",
   "document_describes": "server",
   "info": {
@@ -56,7 +56,8 @@ input_file: corpus/colliery/cloacina.yaml
           "payload": {
             "kind": "ref",
             "name": "AccumulatorEvent"
-          }
+          },
+          "frame": "binary"
         }
       ],
       "outbound": {

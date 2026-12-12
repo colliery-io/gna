@@ -144,12 +144,14 @@ export class PingClient {
 
   /** Send a message. */
   send(message: PingOutbound): void {
-    this.client.send(encodePingOutbound(message));
+    const value = encodePingOutbound(message);
+    this.client.send(value, { binary: false });
   }
 
   /** Send only when connected. `false` when not connected. */
   trySend(message: PingOutbound): boolean {
-    return this.client.trySend(encodePingOutbound(message));
+    const value = encodePingOutbound(message);
+    return this.client.trySend(value, { binary: false });
   }
 
   /** Send `Ping`. */
@@ -199,12 +201,14 @@ export class SubscribeClient {
 
   /** Send a message. */
   send(message: SubscribeOutbound): void {
-    this.client.send(encodeSubscribeOutbound(message));
+    const value = encodeSubscribeOutbound(message);
+    this.client.send(value, { binary: false });
   }
 
   /** Send only when connected. `false` when not connected. */
   trySend(message: SubscribeOutbound): boolean {
-    return this.client.trySend(encodeSubscribeOutbound(message));
+    const value = encodeSubscribeOutbound(message);
+    return this.client.trySend(value, { binary: false });
   }
 
   /** Send `Subscribe`. */
@@ -305,12 +309,14 @@ export class UnsubscribeClient {
 
   /** Send a message. */
   send(message: UnsubscribeOutbound): void {
-    this.client.send(encodeUnsubscribeOutbound(message));
+    const value = encodeUnsubscribeOutbound(message);
+    this.client.send(value, { binary: false });
   }
 
   /** Send only when connected. `false` when not connected. */
   trySend(message: UnsubscribeOutbound): boolean {
-    return this.client.trySend(encodeUnsubscribeOutbound(message));
+    const value = encodeUnsubscribeOutbound(message);
+    return this.client.trySend(value, { binary: false });
   }
 
   /** Send `Unsubscribe`. */

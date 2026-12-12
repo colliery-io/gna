@@ -63,7 +63,7 @@ impl BooksClient {
 
     /// Send `Book`.
     pub fn send_book(&self, payload: Book) -> Result<(), Error> {
-        self.inner.send(&BooksOutbound::Book(payload))
+        self.send(&BooksOutbound::Book(payload))
     }
 
     /// The next message, or `None` when the client stopped.

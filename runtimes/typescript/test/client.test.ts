@@ -316,3 +316,18 @@ test("a full receiver drops inbound messages when asked", async () => {
     mock.stop();
   }
 });
+
+test("a binary send goes out in a binary frame, and a binary frame decodes", async () => {
+  const mock = await Mock.start({ connections: [{ on_connect: [{ send_binary: join("from-server") }] }] });
+  try {
+    const client = await open({ url: mock.channelUrl() });
+    assert.equal(((await within(client.recv())) as any).username, "from-server");
+    client.send(join("bin"), { binary: true });
+    client.send(join("txt"));
+    assert.ok(await mock.waitFor((e) => received(e).length === 2));
+    const frames = mock.events.filter((e) => e.event === "received").map((e) => [e.message.username, e.binary ?? false]);
+    assert.deepEqual(frames, [["bin", true], ["txt", false]]);
+  } finally {
+    mock.stop();
+  }
+});

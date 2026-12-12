@@ -66,22 +66,22 @@ impl ChatClient {
 
     /// Send `UserJoin`.
     pub fn send_user_join(&self, payload: UserJoin) -> Result<(), Error> {
-        self.inner.send(&ChatOutbound::UserJoin(payload))
+        self.send(&ChatOutbound::UserJoin(payload))
     }
 
     /// Send `UserLeave`.
     pub fn send_user_leave(&self, payload: UserLeave) -> Result<(), Error> {
-        self.inner.send(&ChatOutbound::UserLeave(payload))
+        self.send(&ChatOutbound::UserLeave(payload))
     }
 
     /// Send `Chat`.
     pub fn send_chat(&self, payload: Chat) -> Result<(), Error> {
-        self.inner.send(&ChatOutbound::Chat(payload))
+        self.send(&ChatOutbound::Chat(payload))
     }
 
     /// Send `Typing`.
     pub fn send_typing(&self, payload: Typing) -> Result<(), Error> {
-        self.inner.send(&ChatOutbound::Typing(payload))
+        self.send(&ChatOutbound::Typing(payload))
     }
 
     /// The next message, or `None` when the client stopped.

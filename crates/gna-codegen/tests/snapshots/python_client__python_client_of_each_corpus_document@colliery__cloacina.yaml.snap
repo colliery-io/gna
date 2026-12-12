@@ -119,11 +119,13 @@ class AccumulatorClient:
 
     async def send(self, message: AccumulatorOutbound) -> None:
         """Send a message."""
-        await self._client.send(_accumulator_outbound.dump_python(message, mode="json"))
+        value = _accumulator_outbound.dump_python(message, mode="json")
+        await self._client.send(value, binary=True)
 
     async def try_send(self, message: AccumulatorOutbound) -> bool:
         """Send only when connected. False when not connected."""
-        return await self._client.try_send(_accumulator_outbound.dump_python(message, mode="json"))
+        value = _accumulator_outbound.dump_python(message, mode="json")
+        return await self._client.try_send(value, binary=True)
 
     async def send_accumulator_event(self, payload: AccumulatorEvent) -> None:
         """Send `AccumulatorEvent`."""
@@ -186,11 +188,13 @@ class DeliveryClient:
 
     async def send(self, message: DeliveryOutbound) -> None:
         """Send a message."""
-        await self._client.send(_delivery_outbound.dump_python(message, mode="json"))
+        value = _delivery_outbound.dump_python(message, mode="json")
+        await self._client.send(value, binary=False)
 
     async def try_send(self, message: DeliveryOutbound) -> bool:
         """Send only when connected. False when not connected."""
-        return await self._client.try_send(_delivery_outbound.dump_python(message, mode="json"))
+        value = _delivery_outbound.dump_python(message, mode="json")
+        return await self._client.try_send(value, binary=False)
 
     async def send_hello(self, payload: DeliveryHello) -> None:
         """Send `Hello`."""
@@ -287,11 +291,13 @@ class ReactorClient:
 
     async def send(self, message: ReactorOutbound) -> None:
         """Send a message."""
-        await self._client.send(_reactor_outbound.dump_python(message, mode="json"))
+        value = _reactor_outbound.dump_python(message, mode="json")
+        await self._client.send(value, binary=False)
 
     async def try_send(self, message: ReactorOutbound) -> bool:
         """Send only when connected. False when not connected."""
-        return await self._client.try_send(_reactor_outbound.dump_python(message, mode="json"))
+        value = _reactor_outbound.dump_python(message, mode="json")
+        return await self._client.try_send(value, binary=False)
 
     async def send_force_fire(self, payload: ReactorForceFire) -> None:
         """Send `ForceFire`."""

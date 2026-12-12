@@ -61,7 +61,7 @@ impl QueueClient {
 
     /// Send `ReceiveSumResult`.
     pub fn send_receive_sum_result(&self, payload: ReceiveSumResult) -> Result<(), Error> {
-        self.inner.send(&QueueOutbound::ReceiveSumResult(payload))
+        self.send(&QueueOutbound::ReceiveSumResult(payload))
     }
 
     /// Split into a sending half (a `Sink`) and a receiving half (a `Stream`).
