@@ -1,7 +1,8 @@
 // The runtime of the TypeScript SDKs that Gná generates.
 //
 // A `Client` holds one WebSocket connection with the global `WebSocket`
-// (Node 22+ and browsers) and keeps it up: it reconnects with exponential
+// (Node 22+ and browsers), or the constructor in `Config.webSocket`, and
+// keeps it up: it reconnects with exponential
 // backoff and jitter, and sends auth on each handshake.
 //
 // Behaviour shared with the Rust and Python runtimes (GNA-A-0003):
@@ -99,7 +100,24 @@ export interface Config {
    * decoders check only the tag, so they do not fail.
    */
   skipUndecodable?: boolean;
+  /**
+   * The WebSocket constructor. The global `WebSocket` by default. Give one
+   * where there is no global, such as the `ws` package on Node 20. It is
+   * called as `new webSocket(url, protocols, { headers })`, the form of `ws`.
+   */
+  webSocket?: WebSocketConstructor;
 }
+
+/** A WebSocket constructor, such as the global one or that of `ws`. */
+export type WebSocketConstructor = new (
+  url: string,
+  protocols?: string[],
+  options?: { headers?: Record<string, string> },
+) => WebSocket;
+
+// The values of `WebSocket.readyState`, so that no global is needed.
+const OPEN = 1;
+const CLOSED = 3;
 
 /** Counts of dropped messages. */
 export interface Dropped {
@@ -316,7 +334,7 @@ export class Client {
     if (this.timer) clearTimeout(this.timer);
     this.clearIdle();
     const socket = this.socket;
-    if (socket && socket.readyState !== WebSocket.CLOSED) {
+    if (socket && socket.readyState !== CLOSED) {
       await new Promise<void>((resolve) => {
         socket.addEventListener("close", () => resolve(), { once: true });
         socket.close(1000);
@@ -383,9 +401,11 @@ export class Client {
       const url = this.url(auth.query);
       let socket: WebSocket;
       try {
+        const custom = this.config.webSocket;
         // The init object is Node's (undici's) form; browsers take protocols.
-        socket =
-          Object.keys(init).length === 0
+        socket = custom
+          ? new custom(url, protocols.length > 0 ? protocols : undefined, { headers })
+          : Object.keys(init).length === 0
             ? new WebSocket(url)
             : (globalThis as { process?: unknown }).process !== undefined
               ? new WebSocket(url, init as unknown as string[])
@@ -414,7 +434,7 @@ export class Client {
         } catch (e) {
           this.push({ error: new GnaError(`onOpen failed: ${e}`) });
         }
-        if (!current() || socket.readyState !== WebSocket.OPEN) return;
+        if (!current() || socket.readyState !== OPEN) return;
         if (this.config.replay === false && !first) {
           // No message crosses a reconnect: drop and count what waited.
           this.droppedOutbound += this.outbox.length;
@@ -504,7 +524,7 @@ export class Client {
 
   private flush(): void {
     const socket = this.socket;
-    if (!this.connected || !socket || socket.readyState !== WebSocket.OPEN) return;
+    if (!this.connected || !socket || socket.readyState !== OPEN) return;
     while (this.outbox.length > 0) {
       const out = this.outbox.shift()!;
       socket.send(out.binary ? new TextEncoder().encode(out.text) : out.text);

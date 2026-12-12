@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import {
-  AuthStopError, BufferFullError, DecodeError, Client, ClosedByServerError, ClosedError, ConnectError, GaveUpError, backoffDelay, basic, bearer, type Backoff, type State,
+  AuthStopError, BufferFullError, DecodeError, Client, type WebSocketConstructor, ClosedByServerError, ClosedError, ConnectError, GaveUpError, backoffDelay, basic, bearer, type Backoff, type State,
 } from "../src/index.js";
 import { Mock, connections, received } from "./mock.js";
 
@@ -420,6 +420,32 @@ test("skipUndecodable skips and counts", async () => {
     const client = await open({ url: mock.channelUrl(), skipUndecodable: true });
     assert.equal(((await within(client.recv())) as any).username, "ok");
     assert.equal(client.dropped.undecodable, 1);
+  } finally {
+    mock.stop();
+  }
+});
+
+test("an injected WebSocket constructor is used, with the handshake headers", async () => {
+  const mock = await Mock.start({ connections: [{ on_connect: [{ send: join("ok") }] }] });
+  try {
+    const calls: Array<{ url: string; headers?: Record<string, string> }> = [];
+    // The form of the `ws` package: (url, protocols, { headers }).
+    class Injected {
+      constructor(url: string, protocols?: string[], options?: { headers?: Record<string, string> }) {
+        calls.push({ url, headers: options?.headers });
+        return new WebSocket(url, { protocols, headers: options?.headers } as unknown as string[]);
+      }
+    }
+    const client = await open({
+      url: mock.channelUrl(), headers: { "x-key": "k1" },
+      webSocket: Injected as unknown as WebSocketConstructor,
+    });
+    assert.equal(((await within(client.recv())) as any).username, "ok");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].headers?.["x-key"], "k1");
+    assert.ok(await mock.waitFor((e) => connections(e) === 1));
+    const connected = mock.events.find((e) => e.event === "connected") as any;
+    assert.equal(connected.headers["x-key"], "k1");
   } finally {
     mock.stop();
   }
