@@ -1,0 +1,3 @@
+# Corpus documents that must fail to load (GNA-A-0001), and a part of the error each must give.
+# Format: <path from corpus/> | <text in the error>
+asyncapi-spec/3.0/adeo-kafka-request-reply-asyncapi.yml | #.operations.requestCosting.reply.address: requires the channel's `address` to be `null` or absent

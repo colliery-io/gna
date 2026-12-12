@@ -1,0 +1,25 @@
+[package]
+name = "gna-asyncapi"
+description = "AsyncAPI 2.6, 3.0 and 3.1 parser of Gná, copied from roas-asyncapi 0.6.1"
+version.workspace = true
+edition.workspace = true
+license = "MIT OR Apache-2.0"
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[features]
+default = ["v2_6", "v3_0", "v3_1"]
+v2_6 = []
+v3_0 = []
+v3_1 = []
+# `clap::ValueEnum` impls for `validation::ValidationOptions`.
+clap = ["dep:clap"]
+
+[dependencies]
+clap = { workspace = true, optional = true }
+enumset.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde-saphyr.workspace = true
+serde_path_to_error.workspace = true

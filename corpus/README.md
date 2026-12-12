@@ -11,6 +11,7 @@ The AsyncAPI documents that the tests of Gná use. Each folder has a `SOURCE.md`
 ## Rules
 
 - A document is a file with the extension `.yml`, `.yaml` or `.json`. The tests find each document in this folder. To add a document, put it in a folder with a `SOURCE.md`. You do not change code.
+- A document that must fail to load is in `expected-invalid.txt`, with a part of the error it must give. Each other document must load.
 - Do not edit a copied document. When the source changes, copy it again and update `SOURCE.md`.
 
 ## Not included
