@@ -35,7 +35,7 @@ from urllib.parse import quote
 
 from pydantic import TypeAdapter, ValidationError
 
-from gna_runtime import Client, Config, DecodeError, State
+from gna_runtime import Client, Config, DecodeError, Handshake, State
 
 from .types import *  # noqa: F403
 
@@ -74,6 +74,11 @@ class HeartbeatClient:
     @property
     def state(self) -> State:
         return self._client.state
+
+    @property
+    def handshake(self) -> Handshake | None:
+        """What the server answered to the current connection's handshake."""
+        return self._client.handshake
 
     async def recv(self) -> HeartbeatInbound:
         """The next message. Raises `ClosedError` when the client stopped."""
@@ -134,6 +139,11 @@ class PingClient:
     def state(self) -> State:
         return self._client.state
 
+    @property
+    def handshake(self) -> Handshake | None:
+        """What the server answered to the current connection's handshake."""
+        return self._client.handshake
+
     async def send(self, message: PingOutbound) -> None:
         """Send a message."""
         await self._client.send(_ping_outbound.dump_python(message, mode="json"))
@@ -182,6 +192,11 @@ class SubscribeClient:
     def state(self) -> State:
         return self._client.state
 
+    @property
+    def handshake(self) -> Handshake | None:
+        """What the server answered to the current connection's handshake."""
+        return self._client.handshake
+
     async def send(self, message: SubscribeOutbound) -> None:
         """Send a message."""
         await self._client.send(_subscribe_outbound.dump_python(message, mode="json"))
@@ -229,6 +244,11 @@ class SystemStatusClient:
     @property
     def state(self) -> State:
         return self._client.state
+
+    @property
+    def handshake(self) -> Handshake | None:
+        """What the server answered to the current connection's handshake."""
+        return self._client.handshake
 
     async def recv(self) -> SystemStatusInbound:
         """The next message. Raises `ClosedError` when the client stopped."""
@@ -288,6 +308,11 @@ class UnsubscribeClient:
     @property
     def state(self) -> State:
         return self._client.state
+
+    @property
+    def handshake(self) -> Handshake | None:
+        """What the server answered to the current connection's handshake."""
+        return self._client.handshake
 
     async def send(self, message: UnsubscribeOutbound) -> None:
         """Send a message."""

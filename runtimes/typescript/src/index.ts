@@ -55,6 +55,20 @@ export interface Config {
   sendBuffer?: number;
   /** Stop after this many failed reconnect attempts in a row. */
   maxAttempts?: number | null;
+  /**
+   * Messages to send first on each connection, before those that wait, such
+   * as a `hello`. It can be async.
+   */
+  onOpen?: (handshake: Handshake) => unknown[] | Promise<unknown[]>;
+}
+
+/**
+ * What the server answered to a handshake. The standard WebSocket API hides
+ * the response headers, so `headers` is always empty here.
+ */
+export interface Handshake {
+  protocol: string | null;
+  headers: Record<string, string>;
 }
 
 /** Add `Authorization: Bearer <token>` to the handshake headers (Node only). */
@@ -98,6 +112,7 @@ export class Client {
   private idle: ReturnType<typeof setTimeout> | null = null;
   /** Events of an older socket are ignored. */
   private generation = 0;
+  private _handshake: Handshake | null = null;
 
   private constructor(config: Config) {
     this.config = config;
@@ -112,6 +127,11 @@ export class Client {
 
   get state(): State {
     return this._state;
+  }
+
+  /** What the server answered to the current connection's handshake. */
+  get handshake(): Handshake | null {
+    return this._handshake;
   }
 
   /**
@@ -221,13 +241,24 @@ export class Client {
       const generation = ++this.generation;
       const current = () => generation === this.generation;
       let opened = false;
-      socket.addEventListener("open", () => {
+      socket.addEventListener("open", async () => {
         if (!current()) return;
         opened = true;
-        this.connected = true;
         this.attempt = 0;
-        this._state = "open";
+        const handshake: Handshake = { protocol: socket.protocol || null, headers: {} };
+        this._handshake = handshake;
         this.touch();
+        // The on-open messages go first, before those that wait.
+        let opening: unknown[] = [];
+        try {
+          opening = (await this.config.onOpen?.(handshake)) ?? [];
+        } catch (e) {
+          this.push({ error: new GnaError(`onOpen failed: ${e}`) });
+        }
+        if (!current() || socket.readyState !== WebSocket.OPEN) return;
+        for (const message of opening) socket.send(JSON.stringify(message));
+        this.connected = true;
+        this._state = "open";
         this.flush();
         resolve();
       });

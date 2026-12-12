@@ -53,6 +53,9 @@ pub struct ConnectionScript {
     /// After this time, stop reading: no message and no ping is answered.
     #[serde(default)]
     pub stall_after_ms: Option<u64>,
+    /// Headers of the upgrade answer.
+    #[serde(default)]
+    pub response_headers: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -279,6 +282,7 @@ async fn serve(
 ) {
     let seen: Arc<Mutex<Option<Handshake>>> = Arc::new(Mutex::new(None));
     let refuse = script.refuse_handshake;
+    let response_headers = script.response_headers.clone();
     let callback = {
         let seen = seen.clone();
         move |req: &Request, resp: Response| -> Result<Response, ErrorResponse> {
@@ -303,6 +307,14 @@ async fn serve(
                     // Take the first subprotocol the client asks for, as a
                     // server that reads a token from it does.
                     let mut resp = resp;
+                    for (name, value) in &response_headers {
+                        if let (Ok(name), Ok(value)) = (
+                            name.parse::<tokio_tungstenite::tungstenite::http::HeaderName>(),
+                            value.parse(),
+                        ) {
+                            resp.headers_mut().insert(name, value);
+                        }
+                    }
                     let first = req
                         .headers()
                         .get("sec-websocket-protocol")

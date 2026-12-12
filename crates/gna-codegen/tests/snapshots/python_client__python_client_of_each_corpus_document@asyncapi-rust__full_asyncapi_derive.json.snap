@@ -35,7 +35,7 @@ from urllib.parse import quote
 
 from pydantic import TypeAdapter, ValidationError
 
-from gna_runtime import Client, Config, DecodeError, State
+from gna_runtime import Client, Config, DecodeError, Handshake, State
 
 from .types import *  # noqa: F403
 

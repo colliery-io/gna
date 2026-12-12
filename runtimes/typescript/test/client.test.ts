@@ -167,3 +167,30 @@ test("close stops the client", async () => {
     mock.stop();
   }
 });
+
+test("the handshake protocol and on-open messages", async () => {
+  const mock = await Mock.start({ connections: [{ on_connect: ["drop"] }, {}] });
+  try {
+    const client = await open({
+      url: mock.channelUrl(),
+      protocols: ["chat.v1"],
+      backoff: { initial: 300, max: 300, factor: 1 },
+      onOpen: async () => [join("hello")],
+    });
+    assert.equal(client.handshake?.protocol, "chat.v1");
+    await until(client, "reconnecting");
+    client.send(join("queued"));
+    assert.ok(
+      await mock.waitFor((e) => {
+        const names = e.filter((x) => x.event === "received" && x.connection === 1).map((x) => x.message.username);
+        return names.length === 2;
+      }),
+    );
+    const names = mock.events
+      .filter((x) => x.event === "received" && x.connection === 1)
+      .map((x) => x.message.username);
+    assert.deepEqual(names, ["hello", "queued"]);
+  } finally {
+    mock.stop();
+  }
+});

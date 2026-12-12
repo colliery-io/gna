@@ -35,7 +35,7 @@ from urllib.parse import quote
 
 from pydantic import TypeAdapter, ValidationError
 
-from gna_runtime import Client, Config, DecodeError, State
+from gna_runtime import Client, Config, DecodeError, Handshake, State
 
 from .types import *  # noqa: F403
 
@@ -82,6 +82,11 @@ class ChatClient:
     @property
     def state(self) -> State:
         return self._client.state
+
+    @property
+    def handshake(self) -> Handshake | None:
+        """What the server answered to the current connection's handshake."""
+        return self._client.handshake
 
     async def send(self, message: ChatOutbound) -> None:
         """Send a message."""
@@ -161,6 +166,11 @@ class RoomTopicClient:
     def state(self) -> State:
         return self._client.state
 
+    @property
+    def handshake(self) -> Handshake | None:
+        """What the server answered to the current connection's handshake."""
+        return self._client.handshake
+
     async def send(self, message: RoomTopicOutbound) -> None:
         """Send a message."""
         await self._client.send(_room_topic_outbound.dump_python(message, mode="json"))
@@ -234,6 +244,11 @@ class TopicHubClient:
     def state(self) -> State:
         return self._client.state
 
+    @property
+    def handshake(self) -> Handshake | None:
+        """What the server answered to the current connection's handshake."""
+        return self._client.handshake
+
     async def send(self, message: TopicHubOutbound) -> None:
         """Send a message."""
         await self._client.send(_topic_hub_outbound.dump_python(message, mode="json"))
@@ -284,6 +299,11 @@ class TopicHubRoomTopicClient:
     @property
     def state(self) -> State:
         return self._client.state
+
+    @property
+    def handshake(self) -> Handshake | None:
+        """What the server answered to the current connection's handshake."""
+        return self._client.handshake
 
     async def send(self, message: TopicHubRoomTopicOutbound) -> None:
         """Send a message."""

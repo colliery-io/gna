@@ -35,7 +35,7 @@ from urllib.parse import quote
 
 from pydantic import TypeAdapter, ValidationError
 
-from gna_runtime import Client, Config, DecodeError, State
+from gna_runtime import Client, Config, DecodeError, Handshake, State
 
 from .types import *  # noqa: F403
 
@@ -74,6 +74,11 @@ class SmartylightingStreetlights10ActionStreetlightIdDimClient:
     @property
     def state(self) -> State:
         return self._client.state
+
+    @property
+    def handshake(self) -> Handshake | None:
+        """What the server answered to the current connection's handshake."""
+        return self._client.handshake
 
     async def recv(self) -> SmartylightingStreetlights10ActionStreetlightIdDimInbound:
         """The next message. Raises `ClosedError` when the client stopped."""
@@ -134,6 +139,11 @@ class SmartylightingStreetlights10ActionStreetlightIdTurnOffClient:
     def state(self) -> State:
         return self._client.state
 
+    @property
+    def handshake(self) -> Handshake | None:
+        """What the server answered to the current connection's handshake."""
+        return self._client.handshake
+
     async def recv(self) -> SmartylightingStreetlights10ActionStreetlightIdTurnOffInbound:
         """The next message. Raises `ClosedError` when the client stopped."""
         value = await self._client.recv()
@@ -192,6 +202,11 @@ class SmartylightingStreetlights10ActionStreetlightIdTurnOnClient:
     @property
     def state(self) -> State:
         return self._client.state
+
+    @property
+    def handshake(self) -> Handshake | None:
+        """What the server answered to the current connection's handshake."""
+        return self._client.handshake
 
     async def recv(self) -> SmartylightingStreetlights10ActionStreetlightIdTurnOnInbound:
         """The next message. Raises `ClosedError` when the client stopped."""
@@ -253,6 +268,11 @@ class SmartylightingStreetlights10EventStreetlightIdLightingMeasuredClient:
     @property
     def state(self) -> State:
         return self._client.state
+
+    @property
+    def handshake(self) -> Handshake | None:
+        """What the server answered to the current connection's handshake."""
+        return self._client.handshake
 
     async def send(self, message: SmartylightingStreetlights10EventStreetlightIdLightingMeasuredOutbound) -> None:
         """Send a message."""

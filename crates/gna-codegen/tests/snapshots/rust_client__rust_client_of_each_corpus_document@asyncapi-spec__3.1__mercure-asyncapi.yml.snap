@@ -75,6 +75,11 @@ impl BooksClient {
         self.inner.state()
     }
 
+    /// What the server answered to the current connection's handshake.
+    pub fn handshake(&self) -> gna_runtime::HandshakeWatch {
+        self.inner.handshake()
+    }
+
     /// Close the connection. It does not reconnect.
     pub fn close(&self) {
         self.inner.close();

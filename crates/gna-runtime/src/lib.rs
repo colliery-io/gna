@@ -49,7 +49,47 @@ pub struct Config {
     /// Extra CA certificates (PEM) to trust for `wss://`, beside the webpki
     /// roots. Needs the `tls` feature.
     pub ca_pem: Vec<Vec<u8>>,
+    /// Subprotocols of each handshake (`Sec-WebSocket-Protocol`).
+    pub protocols: Vec<String>,
+    /// Messages to send first on each connection, before those that wait.
+    pub on_open: Option<OnOpen>,
 }
+
+/// A hook that runs after each handshake and gives the messages to send
+/// first, such as a `hello`.
+#[derive(Clone)]
+pub struct OnOpen(pub Arc<OnOpenFn>);
+
+/// The function of an [`OnOpen`] hook.
+pub type OnOpenFn = dyn Fn(&Handshake) -> Vec<serde_json::Value> + Send + Sync;
+
+impl fmt::Debug for OnOpen {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("OnOpen(..)")
+    }
+}
+
+/// What the server answered to a handshake.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Handshake {
+    /// The headers of the upgrade answer, names in lower case.
+    pub headers: Vec<(String, String)>,
+    /// The subprotocol that the server chose.
+    pub protocol: Option<String>,
+}
+
+impl Handshake {
+    /// The first value of a response header, by name in any case.
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
+    }
+}
+
+/// A watch of the [`Handshake`] of the current connection.
+pub type HandshakeWatch = watch::Receiver<Option<Arc<Handshake>>>;
 
 impl Config {
     pub fn new(url: impl Into<String>) -> Self {
@@ -62,7 +102,24 @@ impl Config {
             send_buffer: 100,
             max_attempts: None,
             ca_pem: Vec::new(),
+            protocols: Vec::new(),
+            on_open: None,
         }
+    }
+
+    /// Ask for this subprotocol on each handshake.
+    pub fn protocol(mut self, protocol: impl Into<String>) -> Self {
+        self.protocols.push(protocol.into());
+        self
+    }
+
+    /// Send the messages that `hook` gives first, on each connection.
+    pub fn on_open(
+        mut self,
+        hook: impl Fn(&Handshake) -> Vec<serde_json::Value> + Send + Sync + 'static,
+    ) -> Self {
+        self.on_open = Some(OnOpen(Arc::new(hook)));
+        self
     }
 
     pub fn header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
@@ -247,12 +304,16 @@ where
         });
         let (inbound_tx, inbound_rx) = mpsc::channel(256);
         let (state_tx, state_rx) = watch::channel(State::Connecting);
+        let (handshake_tx, handshake_rx) = watch::channel(None);
         let (first_tx, first_rx) = oneshot::channel();
         tokio::spawn(run::<In>(
             config,
             shared.clone(),
             inbound_tx,
-            state_tx,
+            Watches {
+                state: state_tx,
+                handshake: handshake_tx,
+            },
             first_tx,
         ));
         first_rx.await.map_err(|_| Error::Closed)??;
@@ -266,8 +327,15 @@ where
                 rx: inbound_rx,
                 shared,
                 state: state_rx,
+                handshake: handshake_rx,
             },
         })
+    }
+
+    /// A watch of what the server answered to the current connection's
+    /// handshake. It changes on each reconnect.
+    pub fn handshake(&self) -> HandshakeWatch {
+        self.receiver.handshake.clone()
     }
 
     /// Send a message. See [`Sender::send`].
@@ -370,6 +438,13 @@ pub struct Receiver<In> {
     rx: mpsc::Receiver<Result<In, Error>>,
     shared: Arc<Shared>,
     state: watch::Receiver<State>,
+    handshake: HandshakeWatch,
+}
+
+/// The watches that the connection task writes.
+struct Watches {
+    state: watch::Sender<State>,
+    handshake: watch::Sender<Option<Arc<Handshake>>>,
 }
 
 impl<In> Receiver<In> {
@@ -443,7 +518,7 @@ fn tls(config: &Config) -> Result<Tls, Error> {
     Ok(())
 }
 
-async fn open(config: &Config, tls: &Tls) -> Result<Ws, Error> {
+async fn open(config: &Config, tls: &Tls) -> Result<(Ws, Handshake), Error> {
     let mut url = config.url.clone();
     for (i, (k, v)) in config.query.iter().enumerate() {
         let sep = if i == 0 && !url.contains('?') {
@@ -465,6 +540,13 @@ async fn open(config: &Config, tls: &Tls) -> Result<Ws, Error> {
         let value = HeaderValue::from_str(v).map_err(|e| Error::Connect(e.to_string()))?;
         request.headers_mut().append(name, value);
     }
+    if !config.protocols.is_empty() {
+        let value = HeaderValue::from_str(&config.protocols.join(", "))
+            .map_err(|e| Error::Connect(e.to_string()))?;
+        request
+            .headers_mut()
+            .insert("sec-websocket-protocol", value);
+    }
     #[cfg(feature = "tls")]
     let connected =
         tokio_tungstenite::connect_async_tls_with_config(request, None, false, tls.clone()).await;
@@ -474,7 +556,19 @@ async fn open(config: &Config, tls: &Tls) -> Result<Ws, Error> {
         tokio_tungstenite::connect_async(request).await
     };
     match connected {
-        Ok((ws, _)) => Ok(ws),
+        Ok((ws, response)) => {
+            let headers = response
+                .headers()
+                .iter()
+                .map(|(k, v)| (k.as_str().to_owned(), v.to_str().unwrap_or("").to_owned()))
+                .collect::<Vec<_>>();
+            let protocol = response
+                .headers()
+                .get("sec-websocket-protocol")
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_owned);
+            Ok((ws, Handshake { headers, protocol }))
+        }
         Err(tungstenite::Error::Http(response)) if response.status().is_client_error() => {
             Err(Error::Refused {
                 status: response.status().as_u16(),
@@ -502,9 +596,10 @@ async fn run<In: DeserializeOwned + Send + 'static>(
     config: Config,
     shared: Arc<Shared>,
     inbound: mpsc::Sender<Result<In, Error>>,
-    state: watch::Sender<State>,
+    watches: Watches,
     first: oneshot::Sender<Result<(), Error>>,
 ) {
+    let state = &watches.state;
     let mut first = Some(first);
     let tls = match tls(&config) {
         Ok(tls) => tls,
@@ -517,8 +612,8 @@ async fn run<In: DeserializeOwned + Send + 'static>(
     let mut random = Random::new();
     let mut attempt: u32 = 0;
     loop {
-        let ws = match open(&config, &tls).await {
-            Ok(ws) => ws,
+        let (ws, handshake) = match open(&config, &tls).await {
+            Ok(opened) => opened,
             Err(e) => {
                 if let Some(first) = first.take() {
                     let _ = state.send(State::Closed);
@@ -526,30 +621,39 @@ async fn run<In: DeserializeOwned + Send + 'static>(
                     return;
                 }
                 if let Error::Refused { .. } = e {
-                    finish(&shared, &state, &inbound, e).await;
+                    finish(&shared, state, &inbound, e).await;
                     return;
                 }
                 attempt += 1;
-                if !wait(&config, &shared, &state, &inbound, attempt, &mut random).await {
+                if !wait(&config, &shared, state, &inbound, attempt, &mut random).await {
                     return;
                 }
                 continue;
             }
         };
         attempt = 0;
+        let opening: Vec<String> = config
+            .on_open
+            .as_ref()
+            .map(|hook| (hook.0)(&handshake))
+            .unwrap_or_default()
+            .iter()
+            .map(|v| v.to_string())
+            .collect();
+        let _ = watches.handshake.send(Some(Arc::new(handshake)));
         shared.connected.store(true, Ordering::SeqCst);
         let _ = state.send(State::Open);
         if let Some(first) = first.take() {
             let _ = first.send(Ok(()));
         }
-        session(ws, &config, &shared, &inbound).await;
+        session(ws, opening, &config, &shared, &inbound).await;
         shared.connected.store(false, Ordering::SeqCst);
         if shared.closed.load(Ordering::SeqCst) {
             let _ = state.send(State::Closed);
             return;
         }
         attempt += 1;
-        if !wait(&config, &shared, &state, &inbound, attempt, &mut random).await {
+        if !wait(&config, &shared, state, &inbound, attempt, &mut random).await {
             return;
         }
     }
@@ -598,11 +702,18 @@ async fn finish<In>(
 /// One open connection, until it ends.
 async fn session<In: DeserializeOwned>(
     ws: Ws,
+    opening: Vec<String>,
     config: &Config,
     shared: &Shared,
     inbound: &mpsc::Sender<Result<In, Error>>,
 ) {
     let (mut sink, mut stream) = ws.split();
+    // The on-open messages go first, before those that wait.
+    for text in opening {
+        if sink.send(Message::text(text)).await.is_err() {
+            return;
+        }
+    }
     let mut last_seen = Instant::now();
     let mut ticker = config.heartbeat.map(|h| tokio::time::interval(h.interval));
     if let Some(t) = &mut ticker {

@@ -35,7 +35,7 @@ from urllib.parse import quote
 
 from pydantic import TypeAdapter, ValidationError
 
-from gna_runtime import Client, Config, DecodeError, State
+from gna_runtime import Client, Config, DecodeError, Handshake, State
 
 from .types import *  # noqa: F403
 
@@ -74,6 +74,11 @@ class AuthRevokeClient:
     @property
     def state(self) -> State:
         return self._client.state
+
+    @property
+    def handshake(self) -> Handshake | None:
+        """What the server answered to the current connection's handshake."""
+        return self._client.handshake
 
     async def recv(self) -> AuthRevokeInbound:
         """The next message. Raises `ClosedError` when the client stopped."""

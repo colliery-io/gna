@@ -11,7 +11,9 @@ from gna_runtime._client import (
     EncodeError,
     GaveUpError,
     GnaError,
+    Handshake,
     Heartbeat,
+    OnOpen,
     RefusedError,
     State,
 )
@@ -27,7 +29,9 @@ __all__ = [
     "EncodeError",
     "GaveUpError",
     "GnaError",
+    "Handshake",
     "Heartbeat",
+    "OnOpen",
     "RefusedError",
     "State",
 ]

@@ -23,11 +23,13 @@ import random
 import urllib.parse
 from collections import deque
 from dataclasses import dataclass, field, replace
-from typing import Any
+import inspect
+from typing import Any, Awaitable, Callable, Union
 
 from websockets.asyncio.client import ClientConnection
 from websockets.asyncio.client import connect as ws_connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
+from websockets.typing import Subprotocol
 
 
 class GnaError(Exception):
@@ -95,6 +97,24 @@ class Heartbeat:
 
 
 @dataclass(frozen=True)
+class Handshake:
+    """What the server answered to a handshake."""
+
+    headers: dict[str, str]
+    """The headers of the upgrade answer, names in lower case."""
+    protocol: str | None
+    """The subprotocol that the server chose."""
+
+    def header(self, name: str) -> str | None:
+        return self.headers.get(name.lower())
+
+
+OnOpen = Callable[[Handshake], Union[list[Any], Awaitable[list[Any]]]]
+"""A hook that runs after each handshake and gives the messages to send
+first, such as a `hello`. It can be async."""
+
+
+@dataclass(frozen=True)
 class Config:
     """How to connect."""
 
@@ -110,6 +130,10 @@ class Config:
     """The most messages that wait while the client reconnects."""
     max_attempts: int | None = None
     """Stop after this many failed reconnect attempts in a row."""
+    protocols: list[str] = field(default_factory=list)
+    """Subprotocols of each handshake."""
+    on_open: OnOpen | None = None
+    """Messages to send first on each connection, before those that wait."""
 
     def bearer(self, token: str) -> Config:
         """A copy with `Authorization: Bearer <token>` on each handshake."""
@@ -142,6 +166,7 @@ class Client:
         self._closed = False
         self._state = State.CONNECTING
         self._task: asyncio.Task[None] | None = None
+        self._handshake: Handshake | None = None
         self._random = random.Random()
 
     @classmethod
@@ -162,6 +187,11 @@ class Client:
     @property
     def state(self) -> State:
         return self._state
+
+    @property
+    def handshake(self) -> Handshake | None:
+        """What the server answered to the current connection's handshake."""
+        return self._handshake
 
     async def send(self, message: Any) -> None:
         """Queue a JSON value. It goes out at once when the client is
@@ -220,6 +250,7 @@ class Client:
             return await ws_connect(
                 self._url(),
                 additional_headers=self._config.headers,
+                subprotocols=[Subprotocol(p) for p in self._config.protocols] or None,
                 ping_interval=hb.interval if hb else None,
                 ping_timeout=hb.timeout if hb else None,
                 # A dead server sends no close frame: do not wait long for it.
@@ -258,11 +289,22 @@ class Client:
                     return
                 continue
             attempt = 0
+            response = ws.response
+            self._handshake = Handshake(
+                headers={k.lower(): v for k, v in response.headers.raw_items()} if response else {},
+                protocol=ws.subprotocol,
+            )
+            opening: list[str] = []
+            if self._config.on_open is not None:
+                messages = self._config.on_open(self._handshake)
+                if inspect.isawaitable(messages):
+                    messages = await messages
+                opening = [json.dumps(m) for m in messages]
             self._connected = True
             self._set(State.OPEN)
             if not first.done():
                 first.set_result(None)
-            await self._session(ws)
+            await self._session(ws, opening)
             self._connected = False
             if self._closed:
                 self._set(State.CLOSED)
@@ -297,8 +339,13 @@ class Client:
         self._inbound.put_nowait(error)
         self._inbound.put_nowait(_END)
 
-    async def _session(self, ws: ClientConnection) -> None:
-        """One open connection, until it ends."""
+    async def _session(self, ws: ClientConnection, opening: list[str]) -> None:
+        """One open connection, until it ends. The on-open messages go first."""
+        try:
+            for text in opening:
+                await ws.send(text)
+        except ConnectionClosed:
+            return
         reader = asyncio.create_task(self._read(ws))
         shutdown = asyncio.create_task(self._shutdown.wait())
         try:

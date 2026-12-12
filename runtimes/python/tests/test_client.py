@@ -9,6 +9,7 @@ import pytest
 from mock import Mock, connections
 
 from gna_runtime import (
+    Handshake,
     Backoff,
     BufferFullError,
     Client,
@@ -197,3 +198,35 @@ def test_close_sends_what_waits_first() -> None:
 
         asyncio.run(main())
         assert mock.wait_for(lambda e: len(received(e)) == 3)
+
+
+def test_the_handshake_answer_and_on_open() -> None:
+    script = {
+        "connections": [
+            {"response_headers": {"x-capabilities": "telemetry"}, "on_connect": [{"sleep_ms": 50}, "drop"]},
+            {},
+        ]
+    }
+    with Mock(script) as mock:
+
+        async def main() -> None:
+            seen: list[str | None] = []
+
+            def hello(h: Handshake) -> list[Any]:
+                seen.append(h.header("X-Capabilities"))
+                return [join("hello")]
+
+            config = Config(mock.channel_url(), backoff=FAST, protocols=["chat.v1"], on_open=hello)
+            async with await Client.connect(config) as client:
+                assert client.handshake is not None
+                assert client.handshake.protocol == "chat.v1"
+                await until(client, State.RECONNECTING)
+                await client.send(join("queued"))
+                assert await asyncio.to_thread(
+                    mock.wait_for, lambda e: [m["username"] for m in received(e)][-2:] == ["hello", "queued"]
+                )
+            assert seen[0] == "telemetry"
+
+        asyncio.run(main())
+        connected = next(e for e in mock.events if e["event"] == "connected")
+        assert connected["headers"]["sec-websocket-protocol"] == "chat.v1"

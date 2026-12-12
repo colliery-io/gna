@@ -90,6 +90,11 @@ impl ChatClient {
         self.inner.state()
     }
 
+    /// What the server answered to the current connection's handshake.
+    pub fn handshake(&self) -> gna_runtime::HandshakeWatch {
+        self.inner.handshake()
+    }
+
     /// Close the connection. It does not reconnect.
     pub fn close(&self) {
         self.inner.close();
@@ -151,6 +156,11 @@ impl RoomTopicClient {
         self.inner.state()
     }
 
+    /// What the server answered to the current connection's handshake.
+    pub fn handshake(&self) -> gna_runtime::HandshakeWatch {
+        self.inner.handshake()
+    }
+
     /// Close the connection. It does not reconnect.
     pub fn close(&self) {
         self.inner.close();
@@ -200,6 +210,11 @@ impl TopicHubClient {
 
     pub fn state(&self) -> StateWatch {
         self.inner.state()
+    }
+
+    /// What the server answered to the current connection's handshake.
+    pub fn handshake(&self) -> gna_runtime::HandshakeWatch {
+        self.inner.handshake()
     }
 
     /// Close the connection. It does not reconnect.
@@ -261,6 +276,11 @@ impl TopicHubRoomTopicClient {
 
     pub fn state(&self) -> StateWatch {
         self.inner.state()
+    }
+
+    /// What the server answered to the current connection's handshake.
+    pub fn handshake(&self) -> gna_runtime::HandshakeWatch {
+        self.inner.handshake()
     }
 
     /// Close the connection. It does not reconnect.

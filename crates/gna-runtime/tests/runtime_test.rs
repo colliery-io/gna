@@ -334,3 +334,108 @@ async fn close_sends_what_waits_first() {
             .await
     );
 }
+
+#[tokio::test]
+async fn the_handshake_answer_is_visible_after_each_connect() {
+    let mut headers = std::collections::BTreeMap::new();
+    headers.insert(
+        "x-capabilities".to_owned(),
+        "work-order-telemetry".to_owned(),
+    );
+    let script = Script {
+        connections: vec![
+            ConnectionScript {
+                response_headers: headers.clone(),
+                on_connect: vec![Step::SleepMs(50), Step::Drop],
+                ..Default::default()
+            },
+            ConnectionScript {
+                response_headers: Default::default(),
+                ..Default::default()
+            },
+        ],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let config = Config::new(mock.channel_url("chat").unwrap())
+        .backoff(fast())
+        .protocol("chat.v1");
+    let client: Client<Value, Value> = Client::connect(config).await.unwrap();
+    let mut handshake = client.handshake();
+    {
+        let first = handshake.borrow_and_update().clone().unwrap();
+        assert_eq!(first.header("X-Capabilities"), Some("work-order-telemetry"));
+        assert_eq!(first.protocol.as_deref(), Some("chat.v1"));
+    }
+    // After the reconnect, the second answer has no such header.
+    tokio::time::timeout(WAIT, handshake.changed())
+        .await
+        .unwrap()
+        .unwrap();
+    let second = handshake.borrow().clone().unwrap();
+    assert_eq!(second.header("x-capabilities"), None);
+    let Event::Connected { headers, .. } = &mock.events()[0] else {
+        panic!()
+    };
+    assert_eq!(
+        headers.get("sec-websocket-protocol").map(String::as_str),
+        Some("chat.v1")
+    );
+}
+
+#[tokio::test]
+async fn on_open_messages_go_first_on_each_connect() {
+    let script = Script {
+        connections: vec![
+            ConnectionScript {
+                on_connect: vec![Step::Drop],
+                ..Default::default()
+            },
+            ConnectionScript::default(),
+        ],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let config = Config::new(mock.channel_url("chat").unwrap())
+        .backoff(Backoff {
+            initial: Duration::from_millis(300),
+            max: Duration::from_millis(300),
+            factor: 1.0,
+        })
+        .on_open(|_| vec![join("hello")]);
+    let client: Client<Value, Value> = Client::connect(config).await.unwrap();
+    let mut state = client.state();
+    tokio::time::timeout(
+        WAIT,
+        state.wait_for(|s| matches!(s, State::Reconnecting { .. })),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    client.send(&join("queued")).unwrap();
+    assert!(
+        mock.wait_for(WAIT, |e| e
+            .iter()
+            .filter(|e| matches!(e, Event::Received { connection: 1, .. }))
+            .count()
+            == 2)
+            .await
+    );
+    let got: Vec<(usize, Value)> = mock
+        .events()
+        .iter()
+        .filter_map(|e| match e {
+            Event::Received {
+                connection,
+                message,
+            } => Some((*connection, message["username"].clone())),
+            _ => None,
+        })
+        .collect();
+    // The mock drops connection 0 before it reads; on connection 1 the
+    // on-open hello goes before the queued message.
+    let second: Vec<&Value> = got
+        .iter()
+        .filter(|(c, _)| *c == 1)
+        .map(|(_, v)| v)
+        .collect();
+    assert_eq!(second, [&json!("hello"), &json!("queued")]);
+}
