@@ -159,3 +159,66 @@ fn generate_writes_a_typescript_package() {
     }
     let _ = std::fs::remove_dir_all(&out);
 }
+
+/// GNA-T-0041: a relative `--runtime-path` is written as an absolute path,
+/// so the package installs from anywhere.
+#[test]
+fn a_relative_runtime_path_becomes_absolute() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    for (lang, runtime, manifest) in [
+        ("python", "runtimes/python", "pyproject.toml"),
+        ("rust", "crates/gna-runtime", "Cargo.toml"),
+        ("typescript", "runtimes/typescript", "package.json"),
+    ] {
+        let out = std::env::temp_dir().join(format!(
+            "gna-cli-runtime-path-{lang}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&out);
+        let result = Command::new(env!("CARGO_BIN_EXE_gna"))
+            .current_dir(&root)
+            .args([
+                "generate",
+                "corpus/asyncapi-rust/chat_api.json",
+                "--lang",
+                lang,
+                "--out",
+                out.to_str().unwrap(),
+                "--runtime-path",
+                runtime,
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let text = std::fs::read_to_string(out.join(manifest)).unwrap();
+        let absolute = root.join(runtime);
+        assert!(text.contains(absolute.to_str().unwrap()), "{lang}: {text}");
+        let _ = std::fs::remove_dir_all(&out);
+    }
+}
+
+#[test]
+fn a_runtime_path_that_does_not_exist_fails() {
+    let out = std::env::temp_dir().join(format!("gna-cli-runtime-missing-{}", std::process::id()));
+    let result = gna(&[
+        "generate",
+        &corpus("asyncapi-rust/chat_api.json"),
+        "--lang",
+        "python",
+        "--out",
+        out.to_str().unwrap(),
+        "--runtime-path",
+        "no/such/runtime",
+    ]);
+    assert!(!result.status.success());
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(stderr.contains("no/such/runtime"), "{stderr}");
+    assert!(!out.exists());
+}

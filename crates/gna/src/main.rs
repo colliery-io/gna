@@ -104,20 +104,35 @@ fn main() -> ExitCode {
             typed_formats,
             types_only,
             rust_dependencies,
-        } => generate(
-            &document,
-            lang,
-            &out,
-            document_describes.into(),
-            gna_codegen::package::PackageOptions {
-                name,
-                version: package_version,
-                runtime_path,
-                types_only,
-                rust_dependencies,
-            },
-            gna_codegen::model::ModelOptions { typed_formats },
-        ),
+        } => {
+            // A manifest needs an absolute path: a relative one is read from
+            // wherever the package is installed (GNA-T-0041).
+            let runtime_path = match runtime_path.map(|p| p.canonicalize().map_err(|e| (p, e))) {
+                None => None,
+                Some(Ok(path)) => Some(path),
+                Some(Err((path, e))) => {
+                    eprintln!(
+                        "error: the runtime path {} does not open: {e}",
+                        path.display()
+                    );
+                    return ExitCode::FAILURE;
+                }
+            };
+            generate(
+                &document,
+                lang,
+                &out,
+                document_describes.into(),
+                gna_codegen::package::PackageOptions {
+                    name,
+                    version: package_version,
+                    runtime_path,
+                    types_only,
+                    rust_dependencies,
+                },
+                gna_codegen::model::ModelOptions { typed_formats },
+            )
+        }
         Command::Ir {
             document,
             document_describes,
