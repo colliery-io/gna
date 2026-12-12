@@ -179,6 +179,24 @@ impl<'a> Doc<'a> {
                 messages.push(self.message(key, mvalue, &mpointer)?);
             }
 
+            let mut stop_close_codes = Vec::new();
+            if let Some(codes) = channel.get("x-gna-stop-close-codes") {
+                let list = codes
+                    .as_array()
+                    .ok_or_else(|| Error::new(&at, "`x-gna-stop-close-codes` must be a list"))?;
+                for code in list {
+                    let code = code
+                        .as_u64()
+                        .filter(|c| (1000..=4999).contains(c))
+                        .ok_or_else(|| {
+                            Error::new(
+                                &at,
+                                format!("close code {code} is not a number from 1000 to 4999"),
+                            )
+                        })?;
+                    stop_close_codes.push(code as u16);
+                }
+            }
             channels.push(Channel {
                 name: name.clone(),
                 address: string(channel, "address"),
@@ -186,6 +204,7 @@ impl<'a> Doc<'a> {
                 messages,
                 inbound: None,
                 outbound: None,
+                stop_close_codes,
                 description: string(channel, "description"),
             });
         }

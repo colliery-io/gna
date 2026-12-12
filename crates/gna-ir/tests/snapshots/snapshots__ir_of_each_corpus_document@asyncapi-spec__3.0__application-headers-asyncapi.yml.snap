@@ -5,7 +5,7 @@ expression: ir
 input_file: corpus/asyncapi-spec/3.0/application-headers-asyncapi.yml
 ---
 {
-  "ir_version": 3,
+  "ir_version": 4,
   "source_version": "3.0.0",
   "document_describes": "server",
   "info": {

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import {
-  BufferFullError, Client, ClosedError, ConnectError, GaveUpError, backoffDelay, basic, bearer, type Backoff, type State,
+  BufferFullError, Client, ClosedByServerError, ClosedError, ConnectError, GaveUpError, backoffDelay, basic, bearer, type Backoff, type State,
 } from "../src/index.js";
 import { Mock, connections, received } from "./mock.js";
 
@@ -227,6 +227,50 @@ test("basic auth goes on the handshake", async () => {
     assert.ok(await mock.waitFor((e) => connections(e) === 1));
     const connected = mock.events.find((e) => e.event === "connected")!;
     assert.equal(connected.headers.authorization, "Basic cm9iaW46cHc=");
+  } finally {
+    mock.stop();
+  }
+});
+
+test("a close code reaches the caller and the client reconnects", async () => {
+  const mock = await Mock.start({ connections: [{ on_connect: [{ close: 4001 }] }, { on_connect: [{ send: join("back") }] }] });
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: FAST });
+    assert.equal(((await within(client.recv())) as any).username, "back");
+    assert.equal(client.lastClose?.code, 4001);
+  } finally {
+    mock.stop();
+  }
+});
+
+test("a stop code ends the client with the code", async () => {
+  const mock = await Mock.start({ connections: [{ on_connect: [{ close: 4404 }] }] });
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: FAST, stopOnClose: [4404] });
+    await assert.rejects(within(client.recv()), (e: unknown) => e instanceof ClosedByServerError && e.code === 4404);
+    assert.equal(connections(mock.events), 1);
+  } finally {
+    mock.stop();
+  }
+});
+
+test("the first connect can retry", async () => {
+  const mock = await Mock.start({ connections: [{ refuse_handshake: 401 }, { on_connect: [{ send: join("first") }] }] });
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: FAST, retryFirstConnect: true });
+    assert.equal(((await within(client.recv())) as any).username, "first");
+  } finally {
+    mock.stop();
+  }
+});
+
+test("a redirect is followed, or the attempt fails", async () => {
+  const mock = await Mock.start({ connections: [{ redirect_to: "/ws/chat?replica=2" }, { on_connect: [{ send: join("moved") }] }] });
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: FAST, retryFirstConnect: true });
+    // Node's WebSocket may follow the 307 itself; if it does not, the retry
+    // reaches the second connection. Either way a message arrives.
+    assert.equal(((await within(client.recv())) as any).username, "moved");
   } finally {
     mock.stop();
   }

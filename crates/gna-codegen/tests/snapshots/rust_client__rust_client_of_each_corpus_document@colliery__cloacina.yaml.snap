@@ -67,7 +67,9 @@ impl AccumulatorClient {
     }
 
     /// Connect with a full config. `config.url` is the channel URL.
+    /// The close codes 4404 end the client.
     pub async fn connect_with(config: Config) -> Result<Self, Error> {
+        let config = config.stop_on_close([4404]);
         Ok(Self {
             inner: gna_runtime::Client::connect(config).await?,
         })
@@ -123,7 +125,9 @@ impl DeliveryClient {
     }
 
     /// Connect with a full config. `config.url` is the channel URL.
+    /// The close codes 4400, 4426 end the client.
     pub async fn connect_with(config: Config) -> Result<Self, Error> {
+        let config = config.stop_on_close([4400, 4426]);
         Ok(Self {
             inner: gna_runtime::Client::connect(config).await?,
         })

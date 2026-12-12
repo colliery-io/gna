@@ -61,8 +61,11 @@ export class {{ c.name }} {
     return {{ c.name }}.connectWith({ ...options, url: {{ c.name }}.url(server{% for p in c.params %}, {{ p.0 }}{% endfor %}) });
   }
 
-  /** Connect with a full config. `config.url` is the channel URL. */
+  /** Connect with a full config. `config.url` is the channel URL.{% if c.stop_codes %} The close codes {{ c.stop_codes | join(", ") }} end the client.{% endif %} */
   static async connectWith(config: Config): Promise<{{ c.name }}> {
+{% if c.stop_codes %}
+    config = { ...config, stopOnClose: [...(config.stopOnClose ?? []), {{ c.stop_codes | join(", ") }}] };
+{% endif %}
     return new {{ c.name }}(await Client.connect(config));
   }
 

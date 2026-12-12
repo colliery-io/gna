@@ -17,7 +17,7 @@ mod unions;
 pub use normalize::{Error, Options, normalize};
 
 /// The version of the IR shape. Change it when the shape changes.
-pub const IR_VERSION: u32 = 3;
+pub const IR_VERSION: u32 = 4;
 
 /// Which application the document describes (GNA-A-0002).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -121,6 +121,10 @@ pub struct Channel {
     /// The messages that the client sends on this channel.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outbound: Option<Union>,
+    /// Close codes of the server that end the client, from the channel
+    /// extension `x-gna-stop-close-codes`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stop_close_codes: Vec<u16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
 }

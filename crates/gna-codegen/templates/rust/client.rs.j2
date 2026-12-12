@@ -67,7 +67,13 @@ impl {{ c.name }} {
     }
 
     /// Connect with a full config. `config.url` is the channel URL.
+{% if c.stop_codes %}
+    /// The close codes {{ c.stop_codes | join(", ") }} end the client.
+{% endif %}
     pub async fn connect_with(config: Config) -> Result<Self, Error> {
+{% if c.stop_codes %}
+        let config = config.stop_on_close([{{ c.stop_codes | join(", ") }}]);
+{% endif %}
         Ok(Self {
             inner: gna_runtime::Client::connect(config).await?,
         })

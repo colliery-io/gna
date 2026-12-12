@@ -513,3 +513,135 @@ fn connections_in(events: &[Event]) -> usize {
         .filter(|e| matches!(e, Event::Connected { .. }))
         .count()
 }
+
+#[tokio::test]
+async fn a_close_code_reaches_the_caller_and_the_client_reconnects() {
+    let script = Script {
+        connections: vec![
+            ConnectionScript {
+                on_connect: vec![Step::Close(4001)],
+                ..Default::default()
+            },
+            ConnectionScript {
+                on_connect: vec![Step::Send(join("back"))],
+                ..Default::default()
+            },
+        ],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let mut client: Client<Value, Value> =
+        Client::connect(Config::new(mock.channel_url("chat").unwrap()).backoff(fast()))
+            .await
+            .unwrap();
+    assert_eq!(next(&mut client).await["username"], "back");
+    let close = client.last_close().borrow().clone().unwrap();
+    assert_eq!(close.code, 4001);
+}
+
+#[tokio::test]
+async fn a_stop_code_ends_the_client_with_the_code() {
+    let script = Script {
+        connections: vec![ConnectionScript {
+            on_connect: vec![Step::Close(4404)],
+            ..Default::default()
+        }],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let config = Config::new(mock.channel_url("chat").unwrap())
+        .backoff(fast())
+        .stop_on_close([4404]);
+    let mut client: Client<Value, Value> = Client::connect(config).await.unwrap();
+    let end = tokio::time::timeout(WAIT, client.recv()).await.unwrap();
+    assert!(
+        matches!(end, Some(Err(Error::ClosedByServer { code: 4404, .. }))),
+        "{end:?}"
+    );
+    assert_eq!(
+        tokio::time::timeout(WAIT, client.recv()).await.unwrap(),
+        None
+    );
+    assert_eq!(connections_in(&mock.events()), 1);
+}
+
+#[tokio::test]
+async fn refusals_below_the_limit_are_retried() {
+    let script = Script {
+        connections: vec![
+            ConnectionScript {
+                on_connect: vec![Step::Drop],
+                ..Default::default()
+            },
+            ConnectionScript {
+                refuse_handshake: Some(401),
+                ..Default::default()
+            },
+            ConnectionScript {
+                refuse_handshake: Some(401),
+                ..Default::default()
+            },
+            ConnectionScript {
+                on_connect: vec![Step::Send(join("in"))],
+                ..Default::default()
+            },
+        ],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let config = Config::new(mock.channel_url("chat").unwrap())
+        .backoff(fast())
+        .max_refusals(3);
+    let mut client: Client<Value, Value> = Client::connect(config).await.unwrap();
+    assert_eq!(next(&mut client).await["username"], "in");
+}
+
+#[tokio::test]
+async fn the_first_connect_can_retry() {
+    let script = Script {
+        connections: vec![
+            ConnectionScript {
+                refuse_handshake: Some(401),
+                ..Default::default()
+            },
+            ConnectionScript {
+                on_connect: vec![Step::Send(join("first"))],
+                ..Default::default()
+            },
+        ],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let config = Config::new(mock.channel_url("chat").unwrap())
+        .backoff(fast())
+        .max_refusals(2)
+        .retry_first_connect(true);
+    let mut client: Client<Value, Value> = Client::connect(config).await.unwrap();
+    assert_eq!(next(&mut client).await["username"], "first");
+}
+
+#[tokio::test]
+async fn a_redirect_is_followed() {
+    let script = Script {
+        connections: vec![
+            ConnectionScript {
+                redirect_to: Some("/ws/chat?replica=2".into()),
+                ..Default::default()
+            },
+            ConnectionScript {
+                on_connect: vec![Step::Send(join("moved"))],
+                ..Default::default()
+            },
+        ],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let mut client: Client<Value, Value> =
+        Client::connect(Config::new(mock.channel_url("chat").unwrap()))
+            .await
+            .unwrap();
+    assert_eq!(next(&mut client).await["username"], "moved");
+    let Some(Event::Connected { query, .. }) = mock
+        .events()
+        .into_iter()
+        .find(|e| matches!(e, Event::Connected { .. }))
+    else {
+        panic!()
+    };
+    assert_eq!(query.as_deref(), Some("replica=2"));
+}

@@ -36,6 +36,8 @@ servers:
 channels:
   accumulator:
     address: /ws/accumulator/{name}
+    # Gná: a 4404 close ends the client (the accumulator is gone).
+    x-gna-stop-close-codes: [4404]
     title: Accumulator stream
     description: >-
       External producers push events into the accumulators of this name. Each
@@ -84,6 +86,8 @@ channels:
         $ref: '#/components/messages/ReactorError'
   delivery:
     address: /ws/delivery/{recipient}
+    # Gná: 4400 (invalid frame) and 4426 (protocol version) end the client.
+    x-gna-stop-close-codes: [4400, 4426]
     title: Delivery stream
     description: >-
       The substrate delivery socket. JSON text frames in both directions, tag

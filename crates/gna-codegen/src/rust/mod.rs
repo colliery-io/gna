@@ -406,6 +406,7 @@ struct ClientView {
     has_inbound: bool,
     has_outbound: bool,
     sends: Vec<SendView>,
+    stop_codes: Vec<u16>,
 }
 
 #[derive(Serialize)]
@@ -488,6 +489,7 @@ pub fn client(ir: &gna_ir::Ir, model: &Model) -> String {
             has_inbound: channel.inbound.is_some(),
             has_outbound: channel.outbound.is_some(),
             sends,
+            stop_codes: channel.stop_close_codes.clone(),
         });
     }
     let mut used_consts = HashSet::new();

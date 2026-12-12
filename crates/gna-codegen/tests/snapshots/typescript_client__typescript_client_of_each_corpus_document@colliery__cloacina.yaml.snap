@@ -100,8 +100,9 @@ export class AccumulatorClient {
     return AccumulatorClient.connectWith({ ...options, url: AccumulatorClient.url(server, name) });
   }
 
-  /** Connect with a full config. `config.url` is the channel URL. */
+  /** Connect with a full config. `config.url` is the channel URL. The close codes 4404 end the client. */
   static async connectWith(config: Config): Promise<AccumulatorClient> {
+    config = { ...config, stopOnClose: [...(config.stopOnClose ?? []), 4404] };
     return new AccumulatorClient(await Client.connect(config));
   }
 
@@ -146,8 +147,9 @@ export class DeliveryClient {
     return DeliveryClient.connectWith({ ...options, url: DeliveryClient.url(server, recipient) });
   }
 
-  /** Connect with a full config. `config.url` is the channel URL. */
+  /** Connect with a full config. `config.url` is the channel URL. The close codes 4400, 4426 end the client. */
   static async connectWith(config: Config): Promise<DeliveryClient> {
+    config = { ...config, stopOnClose: [...(config.stopOnClose ?? []), 4400, 4426] };
     return new DeliveryClient(await Client.connect(config));
   }
 

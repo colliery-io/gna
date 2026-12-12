@@ -5,7 +5,7 @@ expression: ir
 input_file: corpus/colliery/cloacina.yaml
 ---
 {
-  "ir_version": 3,
+  "ir_version": 4,
   "source_version": "3.0.0",
   "document_describes": "server",
   "info": {
@@ -67,6 +67,9 @@ input_file: corpus/colliery/cloacina.yaml
         ],
         "unknown_name": "Unknown"
       },
+      "stop_close_codes": [
+        4404
+      ],
       "description": "External producers push events into the accumulators of this name. Each event is a binary frame that holds the JSON of the accumulator's event type; text frames are ignored. The server sends no data frames: when the accumulator cannot be reached it closes the socket with code 4404. When another replica runs the reactor of the accumulator, the handshake answers 307 with the URL of that replica."
     },
     {
@@ -227,6 +230,10 @@ input_file: corpus/colliery/cloacina.yaml
         ],
         "unknown_name": "Unknown"
       },
+      "stop_close_codes": [
+        4400,
+        4426
+      ],
       "description": "The substrate delivery socket. JSON text frames in both directions, tag `type`. The server sends `welcome` first, then a `push` for each delivery-outbox row of the recipient; the client acks each push. Delivery is at least once: recipients are idempotent on the row `id`. The fleet agent opens it as `agent:<agent_id>` and also sends reactor checkpoints, status and metrics. An invalid client frame closes the socket with 4400; a `hello` with another protocol version closes it with 4426. Binary frames are ignored."
     },
     {

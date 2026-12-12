@@ -10,6 +10,8 @@
 //   send with `BufferFullError`;
 // - the client stops reconnecting when it is closed or after `maxAttempts`;
 // - the first connect does not retry.
+// Options amend these rules, with the defaults kept (GNA-A-0004): close codes
+// that stop the client, and a retry of the first connect.
 //
 // Two limits of the standard WebSocket API:
 // - it cannot send pings and hides the server's pings, so the heartbeat is an
@@ -65,6 +67,20 @@ export interface Config {
    * such as one that mints a single-use ticket. A throw fails the attempt.
    */
   auth?: () => Auth | Promise<Auth>;
+  /** Close codes from the server that stop the client (no reconnect). */
+  stopOnClose?: number[];
+  /**
+   * Retry the first connect too, like a reconnect. Off by default
+   * (GNA-A-0003). The standard API gives no handshake status, so a refused
+   * handshake counts as a failed attempt toward `maxAttempts`.
+   */
+  retryFirstConnect?: boolean;
+}
+
+/** A close frame from the server. */
+export interface Close {
+  code: number;
+  reason: string;
 }
 
 /** Auth for one handshake. It adds to the query, subprotocols and headers. */
@@ -108,6 +124,11 @@ export class BufferFullError extends GnaError {}
 export class ClosedError extends GnaError {}
 export class DecodeError extends GnaError {}
 export class EncodeError extends GnaError {}
+export class ClosedByServerError extends GnaError {
+  constructor(readonly code: number, readonly reason: string) {
+    super(`the server closed the connection with code ${code}: ${reason}`);
+  }
+}
 export class GaveUpError extends GnaError {
   constructor(readonly attempts: number) {
     super(`the client stopped after ${attempts} failed attempts`);
@@ -132,6 +153,9 @@ export class Client {
   /** Events of an older socket are ignored. */
   private generation = 0;
   private _handshake: Handshake | null = null;
+  private _lastClose: Close | null = null;
+  /** The `connect` call that waits for the first connection. */
+  private first: { resolve: () => void; reject: (e: GnaError) => void } | null = null;
 
   private constructor(config: Config) {
     this.config = config;
@@ -140,8 +164,30 @@ export class Client {
   /** Open the connection. Rejects when the first connection fails. */
   static async connect(config: Config): Promise<Client> {
     const client = new Client(config);
-    await client.open(true);
+    await new Promise<void>((resolve, reject) => {
+      client.first = { resolve, reject };
+      client.open(true).catch((e) => client.fail(e instanceof GnaError ? e : new ConnectError(String(e))));
+    });
     return client;
+  }
+
+  /** The last close frame from the server, with its code. */
+  get lastClose(): Close | null {
+    return this._lastClose;
+  }
+
+  /** Stop with an error: `connect` gets it before the first connection, else `recv`. */
+  private fail(error: GnaError): void {
+    this.closed = true;
+    if (this.first) {
+      const first = this.first;
+      this.first = null;
+      this._state = "closed";
+      first.reject(error);
+      return;
+    }
+    this.push({ error });
+    this.end();
   }
 
   get state(): State {
@@ -243,9 +289,7 @@ export class Client {
     try {
       auth = (await this.config.auth?.()) ?? {};
     } catch (e) {
-      if (first) {
-        this.closed = true;
-        this._state = "closed";
+      if (first && !this.config.retryFirstConnect) {
         throw new ConnectError(`the auth hook failed: ${e}`);
       }
       this.retry();
@@ -294,6 +338,10 @@ export class Client {
         this.connected = true;
         this._state = "open";
         this.flush();
+        if (this.first) {
+          this.first.resolve();
+          this.first = null;
+        }
         resolve();
       });
       socket.addEventListener("message", (event: MessageEvent) => {
@@ -306,17 +354,23 @@ export class Client {
           this.push({ error: new DecodeError(String(e)) });
         }
       });
-      socket.addEventListener("close", () => {
+      socket.addEventListener("close", (event: CloseEvent) => {
         if (!current()) return;
         this.connected = false;
         this.clearIdle();
-        if (!opened && first) {
-          this.closed = true;
-          this._state = "closed";
+        if (!opened && first && !this.config.retryFirstConnect) {
           reject(new ConnectError(`cannot connect to ${this.config.url}`));
           return;
         }
+        if (opened && event.code !== 1006) {
+          this._lastClose = { code: event.code, reason: event.reason };
+        }
         if (this.closed) return;
+        if (opened && (this.config.stopOnClose ?? []).includes(event.code)) {
+          this.fail(new ClosedByServerError(event.code, event.reason));
+          return;
+        }
+        resolve();
         this.retry();
       });
     });
@@ -326,9 +380,7 @@ export class Client {
     this.attempt += 1;
     const limit = this.config.maxAttempts ?? null;
     if (limit !== null && this.attempt > limit) {
-      this.closed = true;
-      this.push({ error: new GaveUpError(limit) });
-      this.end();
+      this.fail(new GaveUpError(limit));
       return;
     }
     this._state = "reconnecting";

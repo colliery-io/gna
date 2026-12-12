@@ -5,7 +5,7 @@ expression: ir
 input_file: corpus/asyncapi-spec/2.6/rpc-client.yml
 ---
 {
-  "ir_version": 3,
+  "ir_version": 4,
   "source_version": "2.6.0",
   "document_describes": "server",
   "info": {

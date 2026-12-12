@@ -56,6 +56,9 @@ pub struct ConnectionScript {
     /// Headers of the upgrade answer.
     #[serde(default)]
     pub response_headers: BTreeMap<String, String>,
+    /// Answer the handshake with HTTP 307 to this location.
+    #[serde(default)]
+    pub redirect_to: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -283,6 +286,7 @@ async fn serve(
     let seen: Arc<Mutex<Option<Handshake>>> = Arc::new(Mutex::new(None));
     let refuse = script.refuse_handshake;
     let response_headers = script.response_headers.clone();
+    let redirect = script.redirect_to.clone();
     let callback = {
         let seen = seen.clone();
         move |req: &Request, resp: Response| -> Result<Response, ErrorResponse> {
@@ -296,6 +300,14 @@ async fn serve(
                 req.uri().query().map(str::to_owned),
                 headers,
             ));
+            if let Some(location) = &redirect {
+                let mut response = ErrorResponse::new(None);
+                *response.status_mut() = StatusCode::TEMPORARY_REDIRECT;
+                if let Ok(value) = location.parse() {
+                    response.headers_mut().insert("location", value);
+                }
+                return Err(response);
+            }
             match refuse {
                 Some(status) => {
                     let mut response = ErrorResponse::new(Some("refused by the mock".into()));

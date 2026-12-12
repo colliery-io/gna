@@ -113,6 +113,8 @@ pub struct ChannelModel {
     /// The name of the channel's client class in every SDK. `None` when the
     /// channel has no messages.
     pub client_name: Option<String>,
+    /// Close codes that end the client (`x-gna-stop-close-codes`).
+    pub stop_close_codes: Vec<u16>,
 }
 
 /// Why the model cannot be built.
@@ -552,6 +554,7 @@ impl Builder<'_> {
                 inbound,
                 outbound,
                 client_name,
+                stop_close_codes: channel.stop_close_codes.clone(),
             });
         }
         Ok(out)

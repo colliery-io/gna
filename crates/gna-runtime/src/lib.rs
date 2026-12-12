@@ -12,6 +12,10 @@
 //! - the client stops reconnecting when it is closed, when the server
 //!   refuses a handshake with an HTTP 4xx status, or after the attempt limit;
 //! - the first connect does not retry: a bad URL or bad auth fails at once.
+//!
+//! Options amend these rules, with the defaults above kept (GNA-A-0004):
+//! close codes that stop the client, a refusal limit, a retry of the first
+//! connect, and handshake redirects.
 
 use std::collections::VecDeque;
 use std::fmt;
@@ -55,7 +59,25 @@ pub struct Config {
     pub on_open: Option<OnOpen>,
     /// A hook that gives auth for each handshake, such as a fresh ticket.
     pub auth: Option<AuthHook>,
+    /// Close codes from the server that stop the client (no reconnect).
+    pub stop_on_close: Vec<u16>,
+    /// Stop after this many refused handshakes (HTTP 4xx) in a row. 1 by
+    /// default (GNA-A-0003).
+    pub max_refusals: u32,
+    /// Retry the first connect too, like a reconnect. Off by default
+    /// (GNA-A-0003): a bad URL or bad auth then fails `connect` at once.
+    pub retry_first_connect: bool,
 }
+
+/// A close frame from the server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Close {
+    pub code: u16,
+    pub reason: String,
+}
+
+/// A watch of the last close frame from the server.
+pub type CloseWatch = watch::Receiver<Option<Close>>;
 
 /// Auth for one handshake. It adds to the headers, query and subprotocols
 /// of the config.
@@ -150,7 +172,28 @@ impl Config {
             protocols: Vec::new(),
             on_open: None,
             auth: None,
+            stop_on_close: Vec::new(),
+            max_refusals: 1,
+            retry_first_connect: false,
         }
+    }
+
+    /// Stop the client when the server closes with one of these codes.
+    pub fn stop_on_close(mut self, codes: impl IntoIterator<Item = u16>) -> Self {
+        self.stop_on_close.extend(codes);
+        self
+    }
+
+    /// Stop after `refusals` refused handshakes in a row (default 1).
+    pub fn max_refusals(mut self, refusals: u32) -> Self {
+        self.max_refusals = refusals.max(1);
+        self
+    }
+
+    /// Retry the first connect too, like a reconnect.
+    pub fn retry_first_connect(mut self, retry: bool) -> Self {
+        self.retry_first_connect = retry;
+        self
     }
 
     /// `Authorization: Basic <user:password>` on each handshake.
@@ -309,6 +352,8 @@ pub enum Error {
     Encode(String),
     /// The client stopped after this many failed attempts.
     GaveUp { attempts: u32 },
+    /// The server closed with a code of `Config::stop_on_close`.
+    ClosedByServer { code: u16, reason: String },
 }
 
 impl fmt::Display for Error {
@@ -324,6 +369,12 @@ impl fmt::Display for Error {
             Self::Encode(e) => write!(f, "a message did not encode: {e}"),
             Self::GaveUp { attempts } => {
                 write!(f, "the client stopped after {attempts} failed attempts")
+            }
+            Self::ClosedByServer { code, reason } => {
+                write!(
+                    f,
+                    "the server closed the connection with code {code}: {reason}"
+                )
             }
         }
     }
@@ -371,6 +422,7 @@ where
         let (inbound_tx, inbound_rx) = mpsc::channel(256);
         let (state_tx, state_rx) = watch::channel(State::Connecting);
         let (handshake_tx, handshake_rx) = watch::channel(None);
+        let (close_tx, close_rx) = watch::channel(None);
         let (first_tx, first_rx) = oneshot::channel();
         tokio::spawn(run::<In>(
             config,
@@ -379,6 +431,7 @@ where
             Watches {
                 state: state_tx,
                 handshake: handshake_tx,
+                close: close_tx,
             },
             first_tx,
         ));
@@ -394,6 +447,7 @@ where
                 shared,
                 state: state_rx,
                 handshake: handshake_rx,
+                close: close_rx,
             },
         })
     }
@@ -402,6 +456,11 @@ where
     /// handshake. It changes on each reconnect.
     pub fn handshake(&self) -> HandshakeWatch {
         self.receiver.handshake.clone()
+    }
+
+    /// A watch of the last close frame from the server, with its code.
+    pub fn last_close(&self) -> CloseWatch {
+        self.receiver.close.clone()
     }
 
     /// Send a message. See [`Sender::send`].
@@ -505,12 +564,14 @@ pub struct Receiver<In> {
     shared: Arc<Shared>,
     state: watch::Receiver<State>,
     handshake: HandshakeWatch,
+    close: CloseWatch,
 }
 
 /// The watches that the connection task writes.
 struct Watches {
     state: watch::Sender<State>,
     handshake: watch::Sender<Option<Arc<Handshake>>>,
+    close: watch::Sender<Option<Close>>,
 }
 
 impl<In> Receiver<In> {
@@ -603,6 +664,23 @@ async fn open(config: &Config, tls: &Tls) -> Result<(Ws, Handshake), Error> {
         url.push('=');
         url.push_str(&encode(v));
     }
+    // Follow a few redirects, as a server that sends a client to the
+    // replica that owns a resource does (HTTP 307).
+    for _ in 0..4 {
+        match handshake(config, tls, &auth, &url).await? {
+            Opened::Done(ws, handshake) => return Ok((*ws, handshake)),
+            Opened::Redirect(location) => url = resolve(&url, &location),
+        }
+    }
+    Err(Error::Connect("too many redirects".into()))
+}
+
+enum Opened {
+    Done(Box<Ws>, Handshake),
+    Redirect(String),
+}
+
+async fn handshake(config: &Config, tls: &Tls, auth: &Auth, url: &str) -> Result<Opened, Error> {
     let mut request = url
         .into_client_request()
         .map_err(|e| Error::Connect(e.to_string()))?;
@@ -612,11 +690,15 @@ async fn open(config: &Config, tls: &Tls) -> Result<(Ws, Handshake), Error> {
         let value = HeaderValue::from_str(v).map_err(|e| Error::Connect(e.to_string()))?;
         request.headers_mut().append(name, value);
     }
-    let protocols: Vec<&String> = config.protocols.iter().chain(&auth.protocols).collect();
+    let protocols: Vec<&str> = config
+        .protocols
+        .iter()
+        .chain(&auth.protocols)
+        .map(String::as_str)
+        .collect();
     if !protocols.is_empty() {
-        let joined: Vec<&str> = protocols.iter().map(|p| p.as_str()).collect();
-        let value =
-            HeaderValue::from_str(&joined.join(", ")).map_err(|e| Error::Connect(e.to_string()))?;
+        let value = HeaderValue::from_str(&protocols.join(", "))
+            .map_err(|e| Error::Connect(e.to_string()))?;
         request
             .headers_mut()
             .insert("sec-websocket-protocol", value);
@@ -641,7 +723,20 @@ async fn open(config: &Config, tls: &Tls) -> Result<(Ws, Handshake), Error> {
                 .get("sec-websocket-protocol")
                 .and_then(|v| v.to_str().ok())
                 .map(str::to_owned);
-            Ok((ws, Handshake { headers, protocol }))
+            Ok(Opened::Done(Box::new(ws), Handshake { headers, protocol }))
+        }
+        Err(tungstenite::Error::Http(response)) if response.status().is_redirection() => {
+            match response
+                .headers()
+                .get("location")
+                .and_then(|v| v.to_str().ok())
+            {
+                Some(location) => Ok(Opened::Redirect(location.to_owned())),
+                None => Err(Error::Connect(format!(
+                    "HTTP {} with no Location",
+                    response.status()
+                ))),
+            }
         }
         Err(tungstenite::Error::Http(response)) if response.status().is_client_error() => {
             Err(Error::Refused {
@@ -650,6 +745,23 @@ async fn open(config: &Config, tls: &Tls) -> Result<(Ws, Handshake), Error> {
         }
         Err(e) => Err(Error::Connect(e.to_string())),
     }
+}
+
+/// A redirect target: absolute, or a path on the same server.
+fn resolve(base: &str, location: &str) -> String {
+    if location.contains("://") {
+        return location.to_owned();
+    }
+    let scheme_end = base.find("://").map(|i| i + 3).unwrap_or(0);
+    let host_end = base[scheme_end..]
+        .find('/')
+        .map(|i| scheme_end + i)
+        .unwrap_or(base.len());
+    let host_end = base[scheme_end..host_end]
+        .find('?')
+        .map(|i| scheme_end + i)
+        .unwrap_or(host_end);
+    format!("{}/{}", &base[..host_end], location.trim_start_matches('/'))
 }
 
 /// Standard base64 with padding.
@@ -688,6 +800,8 @@ pub fn encode(s: &str) -> String {
     out
 }
 
+type First = Option<oneshot::Sender<Result<(), Error>>>;
+
 async fn run<In: DeserializeOwned + Send + 'static>(
     config: Config,
     shared: Arc<Shared>,
@@ -696,38 +810,47 @@ async fn run<In: DeserializeOwned + Send + 'static>(
     first: oneshot::Sender<Result<(), Error>>,
 ) {
     let state = &watches.state;
-    let mut first = Some(first);
+    let mut first: First = Some(first);
     let tls = match tls(&config) {
         Ok(tls) => tls,
         Err(e) => {
-            let _ = state.send(State::Closed);
-            let _ = first.take().map(|f| f.send(Err(e)));
+            finish(&shared, state, &inbound, &mut first, e).await;
             return;
         }
     };
     let mut random = Random::new();
     let mut attempt: u32 = 0;
+    let mut refusals: u32 = 0;
     loop {
         let (ws, handshake) = match open(&config, &tls).await {
             Ok(opened) => opened,
             Err(e) => {
-                if let Some(first) = first.take() {
-                    let _ = state.send(State::Closed);
-                    let _ = first.send(Err(e));
-                    return;
-                }
-                if let Error::Refused { .. } = e {
-                    finish(&shared, state, &inbound, e).await;
+                let refused = matches!(e, Error::Refused { .. });
+                refusals = if refused { refusals + 1 } else { 0 };
+                let stop = refused && refusals >= config.max_refusals.max(1);
+                if stop || (first.is_some() && !config.retry_first_connect) {
+                    finish(&shared, state, &inbound, &mut first, e).await;
                     return;
                 }
                 attempt += 1;
-                if !wait(&config, &shared, state, &inbound, attempt, &mut random).await {
+                if !wait(
+                    &config,
+                    &shared,
+                    state,
+                    &inbound,
+                    &mut first,
+                    attempt,
+                    &mut random,
+                )
+                .await
+                {
                     return;
                 }
                 continue;
             }
         };
         attempt = 0;
+        refusals = 0;
         let opening: Vec<String> = config
             .on_open
             .as_ref()
@@ -742,14 +865,37 @@ async fn run<In: DeserializeOwned + Send + 'static>(
         if let Some(first) = first.take() {
             let _ = first.send(Ok(()));
         }
-        session(ws, opening, &config, &shared, &inbound).await;
+        let close = session(ws, opening, &config, &shared, &inbound).await;
         shared.connected.store(false, Ordering::SeqCst);
+        if let Some(close) = &close {
+            let _ = watches.close.send(Some(close.clone()));
+        }
         if shared.closed.load(Ordering::SeqCst) {
             let _ = state.send(State::Closed);
             return;
         }
+        if let Some(close) = close
+            && config.stop_on_close.contains(&close.code)
+        {
+            let error = Error::ClosedByServer {
+                code: close.code,
+                reason: close.reason,
+            };
+            finish(&shared, state, &inbound, &mut first, error).await;
+            return;
+        }
         attempt += 1;
-        if !wait(&config, &shared, state, &inbound, attempt, &mut random).await {
+        if !wait(
+            &config,
+            &shared,
+            state,
+            &inbound,
+            &mut first,
+            attempt,
+            &mut random,
+        )
+        .await
+        {
             return;
         }
     }
@@ -761,13 +907,21 @@ async fn wait<In>(
     shared: &Shared,
     state: &watch::Sender<State>,
     inbound: &mpsc::Sender<Result<In, Error>>,
+    first: &mut First,
     attempt: u32,
     random: &mut Random,
 ) -> bool {
     if let Some(max) = config.max_attempts
         && attempt > max
     {
-        finish(shared, state, inbound, Error::GaveUp { attempts: max }).await;
+        finish(
+            shared,
+            state,
+            inbound,
+            first,
+            Error::GaveUp { attempts: max },
+        )
+        .await;
         return false;
     }
     let _ = state.send(State::Reconnecting { attempt });
@@ -778,21 +932,34 @@ async fn wait<In>(
     }
     if shared.closed.load(Ordering::SeqCst) {
         let _ = state.send(State::Closed);
+        if let Some(first) = first.take() {
+            let _ = first.send(Err(Error::Closed));
+        }
         return false;
     }
     let _ = state.send(State::Connecting);
     true
 }
 
+/// Stop the client with an error: `connect` gets it while the first
+/// connection is not made yet, else the receiver does.
 async fn finish<In>(
     shared: &Shared,
     state: &watch::Sender<State>,
     inbound: &mpsc::Sender<Result<In, Error>>,
+    first: &mut First,
     error: Error,
 ) {
     shared.closed.store(true, Ordering::SeqCst);
     let _ = state.send(State::Closed);
-    let _ = inbound.send(Err(error)).await;
+    match first.take() {
+        Some(first) => {
+            let _ = first.send(Err(error));
+        }
+        None => {
+            let _ = inbound.send(Err(error)).await;
+        }
+    }
 }
 
 /// One open connection, until it ends.
@@ -802,12 +969,12 @@ async fn session<In: DeserializeOwned>(
     config: &Config,
     shared: &Shared,
     inbound: &mpsc::Sender<Result<In, Error>>,
-) {
+) -> Option<Close> {
     let (mut sink, mut stream) = ws.split();
     // The on-open messages go first, before those that wait.
     for text in opening {
         if sink.send(Message::text(text)).await.is_err() {
-            return;
+            return None;
         }
     }
     let mut last_seen = Instant::now();
@@ -822,7 +989,7 @@ async fn session<In: DeserializeOwned>(
             let Some(text) = next else { break };
             if sink.send(Message::text(text.clone())).await.is_err() {
                 shared.queue.lock().unwrap().push_front(text);
-                return;
+                return None;
             }
         }
         let tick = async {
@@ -841,19 +1008,19 @@ async fn session<In: DeserializeOwned>(
                     let next = shared.queue.lock().unwrap().pop_front();
                     let Some(text) = next else { break };
                     if sink.send(Message::text(text)).await.is_err() {
-                        return;
+                        return None;
                     }
                 }
                 let _ = sink.send(Message::Close(None)).await;
-                return;
+                return None;
             }
             () = tick => {
                 let heartbeat = config.heartbeat.expect("a ticker means a heartbeat");
                 if last_seen.elapsed() > heartbeat.interval + heartbeat.timeout {
-                    return;
+                    return None;
                 }
                 if sink.send(Message::Ping(Vec::new().into())).await.is_err() {
-                    return;
+                    return None;
                 }
             }
             next = stream.next() => {
@@ -867,7 +1034,13 @@ async fn session<In: DeserializeOwned>(
                         let item = serde_json::from_slice::<In>(&bytes).map_err(|e| Error::Decode(e.to_string()));
                         let _ = inbound.send(item).await;
                     }
-                    Some(Ok(Message::Close(_))) | None | Some(Err(_)) => return,
+                    Some(Ok(Message::Close(frame))) => {
+                        return frame.map(|f| Close {
+                            code: u16::from(f.code),
+                            reason: f.reason.to_string(),
+                        });
+                    }
+                    None | Some(Err(_)) => return None,
                     Some(Ok(_)) => {}
                 }
             }

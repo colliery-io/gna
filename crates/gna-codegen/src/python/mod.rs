@@ -546,6 +546,7 @@ struct ClientView {
     inbound: Option<String>,
     outbound: Option<String>,
     sends: Vec<SendView>,
+    stop_codes: Vec<u16>,
 }
 
 #[derive(Serialize)]
@@ -635,6 +636,7 @@ pub fn client(ir: &gna_ir::Ir, model: &Model) -> String {
             inbound: channel.inbound.clone(),
             outbound: channel.outbound.clone(),
             sends,
+            stop_codes: channel.stop_close_codes.clone(),
         });
     }
     let servers: Vec<(String, String)> = crate::package::ws_servers(ir)

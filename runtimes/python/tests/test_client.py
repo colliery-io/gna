@@ -9,6 +9,7 @@ import pytest
 from mock import Mock, connections
 
 from gna_runtime import (
+    ClosedByServerError,
     Auth,
     ConnectError,
     Handshake,
@@ -276,3 +277,72 @@ def test_basic_auth_goes_on_the_handshake() -> None:
         asyncio.run(main())
         connected = next(e for e in mock.events if e["event"] == "connected")
         assert connected["headers"]["authorization"] == "Basic cm9iaW46cHc="
+
+
+def test_a_close_code_reaches_the_caller_and_the_client_reconnects() -> None:
+    script = {"connections": [{"on_connect": [{"close": 4001}]}, {"on_connect": [{"send": join("back")}]}]}
+    with Mock(script) as mock:
+
+        async def main() -> None:
+            async with await Client.connect(Config(mock.channel_url(), backoff=FAST)) as client:
+                assert (await asyncio.wait_for(client.recv(), WAIT))["username"] == "back"
+                assert client.last_close is not None and client.last_close.code == 4001
+
+        asyncio.run(main())
+
+
+def test_a_stop_code_ends_the_client_with_the_code() -> None:
+    with Mock({"connections": [{"on_connect": [{"close": 4404}]}]}) as mock:
+
+        async def main() -> None:
+            config = Config(mock.channel_url(), backoff=FAST, stop_on_close=frozenset({4404}))
+            client = await Client.connect(config)
+            with pytest.raises(ClosedByServerError) as err:
+                await asyncio.wait_for(client.recv(), WAIT)
+            assert err.value.code == 4404
+
+        asyncio.run(main())
+        assert connections(mock.events) == 1
+
+
+def test_refusals_below_the_limit_are_retried() -> None:
+    script = {
+        "connections": [
+            {"on_connect": ["drop"]},
+            {"refuse_handshake": 401},
+            {"refuse_handshake": 401},
+            {"on_connect": [{"send": join("in")}]},
+        ]
+    }
+    with Mock(script) as mock:
+
+        async def main() -> None:
+            async with await Client.connect(Config(mock.channel_url(), backoff=FAST, max_refusals=3)) as client:
+                assert (await asyncio.wait_for(client.recv(), WAIT))["username"] == "in"
+
+        asyncio.run(main())
+
+
+def test_the_first_connect_can_retry() -> None:
+    script = {"connections": [{"refuse_handshake": 401}, {"on_connect": [{"send": join("first")}]}]}
+    with Mock(script) as mock:
+
+        async def main() -> None:
+            config = Config(mock.channel_url(), backoff=FAST, max_refusals=2, retry_first_connect=True)
+            async with await Client.connect(config) as client:
+                assert (await asyncio.wait_for(client.recv(), WAIT))["username"] == "first"
+
+        asyncio.run(main())
+
+
+def test_a_redirect_is_followed() -> None:
+    script = {"connections": [{"redirect_to": "/ws/chat?replica=2"}, {"on_connect": [{"send": join("moved")}]}]}
+    with Mock(script) as mock:
+
+        async def main() -> None:
+            async with await Client.connect(Config(mock.channel_url())) as client:
+                assert (await asyncio.wait_for(client.recv(), WAIT))["username"] == "moved"
+
+        asyncio.run(main())
+        connected = next(e for e in mock.events if e["event"] == "connected")
+        assert connected["query"] == "replica=2"

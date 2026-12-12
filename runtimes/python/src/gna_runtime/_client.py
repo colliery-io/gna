@@ -12,6 +12,10 @@ Behaviour shared with the Rust and TypeScript runtimes (GNA-A-0003):
 - the client stops reconnecting when it is closed, when the server refuses a
   handshake with an HTTP 4xx status, or after the attempt limit;
 - the first connect does not retry: a bad URL or bad auth fails at once.
+
+Options amend these rules, with the defaults above kept (GNA-A-0004): close
+codes that stop the client, a refusal limit, a retry of the first connect.
+websockets follows handshake redirects itself.
 """
 
 from __future__ import annotations
@@ -65,6 +69,15 @@ class EncodeError(GnaError):
     """A message did not encode."""
 
 
+class ClosedByServerError(GnaError):
+    """The server closed with a code of `Config.stop_on_close`."""
+
+    def __init__(self, code: int, reason: str) -> None:
+        super().__init__(f"the server closed the connection with code {code}: {reason}")
+        self.code = code
+        self.reason = reason
+
+
 class GaveUpError(GnaError):
     """The client stopped after the attempt limit."""
 
@@ -111,6 +124,14 @@ class Handshake:
 
 
 @dataclass(frozen=True)
+class Close:
+    """A close frame from the server."""
+
+    code: int
+    reason: str
+
+
+@dataclass(frozen=True)
 class Auth:
     """Auth for one handshake. It adds to the headers, query and subprotocols
     of the config."""
@@ -152,6 +173,12 @@ class Config:
     """Messages to send first on each connection, before those that wait."""
     auth: AuthHook | None = None
     """A hook that gives auth for each handshake."""
+    stop_on_close: frozenset[int] = frozenset()
+    """Close codes from the server that stop the client (no reconnect)."""
+    max_refusals: int = 1
+    """Stop after this many refused handshakes (HTTP 4xx) in a row (GNA-A-0003)."""
+    retry_first_connect: bool = False
+    """Retry the first connect too, like a reconnect (off by default, GNA-A-0003)."""
 
     def bearer(self, token: str) -> Config:
         """A copy with `Authorization: Bearer <token>` on each handshake."""
@@ -190,6 +217,8 @@ class Client:
         self._state = State.CONNECTING
         self._task: asyncio.Task[None] | None = None
         self._handshake: Handshake | None = None
+        self._last_close: Close | None = None
+        self._first: asyncio.Future[None] | None = None
         self._random = random.Random()
 
     @classmethod
@@ -210,6 +239,11 @@ class Client:
     @property
     def state(self) -> State:
         return self._state
+
+    @property
+    def last_close(self) -> Close | None:
+        """The last close frame from the server, with its code."""
+        return self._last_close
 
     @property
     def handshake(self) -> Handshake | None:
@@ -297,29 +331,25 @@ class Client:
             raise ConnectError(str(e)) from e
 
     async def _run(self, first: asyncio.Future[None]) -> None:
+        self._first = first
         attempt = 0
+        refusals = 0
         while True:
             try:
                 ws = await self._open()
-            except RefusedError as e:
-                if not first.done():
-                    self._closed = True
-                    self._set(State.CLOSED)
-                    first.set_exception(e)
-                else:
+            except (RefusedError, ConnectError) as e:
+                refused = isinstance(e, RefusedError)
+                refusals = refusals + 1 if refused else 0
+                stop = refused and refusals >= max(self._config.max_refusals, 1)
+                if stop or (not first.done() and not self._config.retry_first_connect):
                     self._finish(e)
-                return
-            except ConnectError as e:
-                if not first.done():
-                    self._closed = True
-                    self._set(State.CLOSED)
-                    first.set_exception(e)
                     return
                 attempt += 1
                 if not await self._wait(attempt):
                     return
                 continue
             attempt = 0
+            refusals = 0
             response = ws.response
             self._handshake = Handshake(
                 headers={k.lower(): v for k, v in response.headers.raw_items()} if response else {},
@@ -337,9 +367,15 @@ class Client:
                 first.set_result(None)
             await self._session(ws, opening)
             self._connected = False
+            rcvd = ws.protocol.close_rcvd
+            if rcvd is not None:
+                self._last_close = Close(code=rcvd.code, reason=rcvd.reason)
             if self._closed:
                 self._set(State.CLOSED)
                 self._inbound.put_nowait(_END)
+                return
+            if rcvd is not None and rcvd.code in self._config.stop_on_close:
+                self._finish(ClosedByServerError(rcvd.code, rcvd.reason))
                 return
             attempt += 1
             if not await self._wait(attempt):
@@ -359,15 +395,22 @@ class Client:
             pass
         if self._closed:
             self._set(State.CLOSED)
+            if self._first is not None and not self._first.done():
+                self._first.set_exception(ClosedError("the client is closed"))
             self._inbound.put_nowait(_END)
             return False
         self._set(State.CONNECTING)
         return True
 
     def _finish(self, error: GnaError) -> None:
+        """Stop with an error: `connect` raises it while the first connection is
+        not made yet, else `recv` does."""
         self._closed = True
         self._set(State.CLOSED)
-        self._inbound.put_nowait(error)
+        if self._first is not None and not self._first.done():
+            self._first.set_exception(error)
+        else:
+            self._inbound.put_nowait(error)
         self._inbound.put_nowait(_END)
 
     async def _session(self, ws: ClientConnection, opening: list[str]) -> None:
