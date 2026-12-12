@@ -95,7 +95,7 @@ export function authWsTicket(options: ConnectOptions, value: string): ConnectOpt
 /**
  * The client of channel `accumulator` (`/ws/accumulator/{name}`).
  *
- * External producers push events into the accumulators of this name. Each event is a binary frame that holds the JSON of the accumulator's event type; text frames are ignored. The server sends no data frames: when the accumulator cannot be reached it closes the socket with code 4404. When another replica runs the reactor of the accumulator, the handshake answers 307 with the URL of that replica.
+ * External producers push events into the accumulators of this name. Each event is a binary frame that holds the JSON of the accumulator's event type; text frames are ignored. The handshake refuses a name that is not registered, or that the key may not use, with HTTP 403. The server sends no data frames: when the accumulator goes away after the socket opens, it closes the socket with code 4404. When another replica runs the reactor of the accumulator, the handshake answers 307 with the URL of that replica.
  */
 export class AccumulatorClient {
   private constructor(private readonly client: Client) {}
