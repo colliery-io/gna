@@ -73,15 +73,28 @@ pub fn documents() -> Vec<Document> {
             if skip.contains(&rel) {
                 return None;
             }
-            let loaded = gna_asyncapi::load::load_path(&path).unwrap_or_else(|e| panic!("{rel}: {e}"));
-            let ir = gna_ir::normalize(&loaded, Default::default()).unwrap_or_else(|e| panic!("{rel}: {e}"));
+            let loaded =
+                gna_asyncapi::load::load_path(&path).unwrap_or_else(|e| panic!("{rel}: {e}"));
+            let ir = gna_ir::normalize(&loaded, Default::default())
+                .unwrap_or_else(|e| panic!("{rel}: {e}"));
             let model = model::build(&ir).unwrap_or_else(|e| panic!("{rel}: {e}"));
             let mut module: String = rel
                 .chars()
-                .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' })
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() {
+                        c.to_ascii_lowercase()
+                    } else {
+                        '_'
+                    }
+                })
                 .collect();
             module.insert_str(0, "d_");
-            Some(Document { rel, module, ir, model })
+            Some(Document {
+                rel,
+                module,
+                ir,
+                model,
+            })
         })
         .collect()
 }
@@ -107,12 +120,21 @@ pub fn cases(docs: &[Document]) -> Vec<Case> {
             if channel.client_name.is_none() {
                 continue;
             }
-            let ir_channel = doc.ir.channels.iter().find(|c| c.name == channel.name).unwrap();
+            let ir_channel = doc
+                .ir
+                .channels
+                .iter()
+                .find(|c| c.name == channel.name)
+                .unwrap();
             let unknown_name = channel.inbound.as_ref().and_then(|n| {
-                doc.model.types.iter().find(|t| &t.name == n).and_then(|t| match &t.body {
-                    TypeBody::Tagged { unknown, .. } => Some(unknown.clone()),
-                    _ => None,
-                })
+                doc.model
+                    .types
+                    .iter()
+                    .find(|t| &t.name == n)
+                    .and_then(|t| match &t.body {
+                        TypeBody::Tagged { unknown, .. } => Some(unknown.clone()),
+                        _ => None,
+                    })
             });
             out.push(Case {
                 id: format!("c{}", out.len()),
@@ -120,7 +142,10 @@ pub fn cases(docs: &[Document]) -> Vec<Case> {
                 channel: channel.clone(),
                 inbound: gna_mock::inbound_samples(ir_channel, &doc.ir),
                 outbound: gna_mock::outbound_samples(ir_channel, &doc.ir),
-                unknown: ir_channel.inbound.as_ref().and_then(gna_mock::unknown_sample),
+                unknown: ir_channel
+                    .inbound
+                    .as_ref()
+                    .and_then(gna_mock::unknown_sample),
                 inbound_tag: ir_channel.inbound.as_ref().and_then(|u| u.tag.clone()),
                 inbound_unknown: unknown_name,
             });
@@ -191,7 +216,10 @@ pub async fn check(
         }
         let want = case.outbound.len();
         mock.wait_for(Duration::from_secs(5), |e| {
-            e.iter().filter(|e| matches!(e, Event::Received { .. })).count() >= want
+            e.iter()
+                .filter(|e| matches!(e, Event::Received { .. }))
+                .count()
+                >= want
         })
         .await;
         let events = mock.events();

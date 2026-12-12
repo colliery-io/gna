@@ -23,11 +23,16 @@ fn value(schema: &Schema, ir: &Ir, depth: usize) -> Value {
     if let Some(v) = &schema.const_value {
         return v.clone();
     }
-    if let Some(v) = schema.enum_values.first() {
+    if let Some(v) = schema.enum_values.first()
+        && fits(&schema.kind, v)
+    {
         return v.clone();
     }
+    // A document can give a default of the wrong type (`default: 'false'`
+    // on a boolean): use it only when it fits.
     if let Some(v) = &schema.default
         && !v.is_null()
+        && fits(&schema.kind, v)
     {
         return v.clone();
     }
@@ -103,5 +108,20 @@ fn value(schema: &Schema, ir: &Ir, depth: usize) -> Value {
                 Value::Object(map)
             }
         }
+    }
+}
+
+/// True when `value` is of the type of `kind`. Kinds with no simple type
+/// take any value.
+fn fits(kind: &SchemaKind, value: &Value) -> bool {
+    match kind {
+        SchemaKind::String => value.is_string(),
+        SchemaKind::Integer => value.is_i64() || value.is_u64(),
+        SchemaKind::Number => value.is_number(),
+        SchemaKind::Boolean => value.is_boolean(),
+        SchemaKind::Null => value.is_null(),
+        SchemaKind::Array { .. } => value.is_array(),
+        SchemaKind::Object { .. } => value.is_object(),
+        _ => true,
     }
 }

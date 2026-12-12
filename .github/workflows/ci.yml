@@ -33,12 +33,18 @@ jobs:
       - run: cargo fmt --all -- --check
 
   test:
-    name: Test
+    name: Test (with the type checks and round trips of the generated SDKs)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      # The emitter tests run ty and tsc, and the round trips (crates/gna-e2e)
+      # run the Python and TypeScript SDKs.
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - run: cargo test --workspace
 
   python-runtime:
