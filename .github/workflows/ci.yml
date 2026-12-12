@@ -70,15 +70,21 @@ jobs:
         working-directory: runtimes/python
 
   typescript-runtime:
-    name: TypeScript runtime
+    name: TypeScript runtime (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # Node 22 is the oldest with a global WebSocket (GNA-T-0043).
+        node: ["22", "24"]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: ${{ matrix.node }}
       - run: cargo build -p gna-mock
       - run: npm ci
         working-directory: runtimes/typescript

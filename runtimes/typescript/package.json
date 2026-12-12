@@ -25,7 +25,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "tsc -p tsconfig.test.json && node --test --test-concurrency=1 build-test/test/*.test.js"
+    "test": "tsc -p tsconfig.test.json && node --test --test-concurrency=1 --test-timeout=30000 build-test/test/*.test.js"
   },
   "devDependencies": {
     "@types/node": "^22",
