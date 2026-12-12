@@ -88,6 +88,7 @@ struct Socket {
     _on_open: Closure<dyn FnMut()>,
     _on_message: Closure<dyn FnMut(MessageEvent)>,
     _on_close: Closure<dyn FnMut(CloseEvent)>,
+    _on_error: Closure<dyn FnMut()>,
 }
 
 impl Drop for Socket {
@@ -95,6 +96,7 @@ impl Drop for Socket {
         self.ws.set_onopen(None);
         self.ws.set_onmessage(None);
         self.ws.set_onclose(None);
+        self.ws.set_onerror(None);
         let state = self.ws.ready_state();
         if state == WebSocket::CONNECTING || state == WebSocket::OPEN {
             let _ = self.ws.close();
@@ -130,7 +132,8 @@ pub(crate) async fn handshake(
     let socket = Rc::new(Socket {
         _on_open: handler_open(&ws, tx.clone()),
         _on_message: handler_message(&ws, tx.clone()),
-        _on_close: handler_close(&ws, tx),
+        _on_close: handler_close(&ws, tx.clone()),
+        _on_error: handler_error(&ws, tx),
         ws,
     });
     match rx.next().await {
@@ -181,6 +184,18 @@ fn handler_close(ws: &WebSocket, tx: UnboundedSender<Event>) -> Closure<dyn FnMu
         tx.close_channel();
     });
     ws.set_onclose(Some(f.as_ref().unchecked_ref()));
+    f
+}
+
+/// An error ends the connection: it comes only with an abnormal close
+/// (1006, no close frame). Node 22 fires `error` and no `close` when a
+/// handshake fails (GNA-T-0043).
+fn handler_error(ws: &WebSocket, tx: UnboundedSender<Event>) -> Closure<dyn FnMut()> {
+    let f = Closure::<dyn FnMut()>::new(move || {
+        let _ = tx.unbounded_send(Event::Closed(None));
+        tx.close_channel();
+    });
+    ws.set_onerror(Some(f.as_ref().unchecked_ref()));
     f
 }
 
