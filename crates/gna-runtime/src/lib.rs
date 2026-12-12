@@ -46,6 +46,9 @@ pub struct Config {
     pub send_buffer: usize,
     /// Stop after this many failed reconnect attempts in a row.
     pub max_attempts: Option<u32>,
+    /// Extra CA certificates (PEM) to trust for `wss://`, beside the webpki
+    /// roots. Needs the `tls` feature.
+    pub ca_pem: Vec<Vec<u8>>,
 }
 
 impl Config {
@@ -58,6 +61,7 @@ impl Config {
             heartbeat: Some(Heartbeat::default()),
             send_buffer: 100,
             max_attempts: None,
+            ca_pem: Vec::new(),
         }
     }
 
@@ -89,6 +93,12 @@ impl Config {
 
     pub fn send_buffer(mut self, messages: usize) -> Self {
         self.send_buffer = messages;
+        self
+    }
+
+    /// Trust the CA certificates in this PEM text too, for `wss://`.
+    pub fn ca_pem(mut self, pem: impl Into<Vec<u8>>) -> Self {
+        self.ca_pem.push(pem.into());
         self
     }
 
@@ -390,7 +400,50 @@ impl<In> Drop for Receiver<In> {
 type Ws =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
-async fn open(config: &Config) -> Result<Ws, Error> {
+/// The TLS connector of a client: the webpki roots plus the config's CAs.
+#[cfg(feature = "tls")]
+type Tls = Option<tokio_tungstenite::Connector>;
+#[cfg(not(feature = "tls"))]
+type Tls = ();
+
+#[cfg(feature = "tls")]
+fn tls(config: &Config) -> Result<Tls, Error> {
+    use rustls::pki_types::CertificateDer;
+    use rustls::pki_types::pem::PemObject;
+
+    let mut roots = rustls::RootCertStore::empty();
+    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    for pem in &config.ca_pem {
+        for cert in CertificateDer::pem_slice_iter(pem) {
+            let cert =
+                cert.map_err(|e| Error::Connect(format!("a CA certificate does not read: {e}")))?;
+            roots
+                .add(cert)
+                .map_err(|e| Error::Connect(format!("a CA certificate is not valid: {e}")))?;
+        }
+    }
+    let provider = std::sync::Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let client = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|e| Error::Connect(e.to_string()))?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    Ok(Some(tokio_tungstenite::Connector::Rustls(
+        std::sync::Arc::new(client),
+    )))
+}
+
+#[cfg(not(feature = "tls"))]
+fn tls(config: &Config) -> Result<Tls, Error> {
+    if config.url.starts_with("wss:") || !config.ca_pem.is_empty() {
+        return Err(Error::Connect(
+            "wss:// needs the `tls` feature of gna-runtime".into(),
+        ));
+    }
+    Ok(())
+}
+
+async fn open(config: &Config, tls: &Tls) -> Result<Ws, Error> {
     let mut url = config.url.clone();
     for (i, (k, v)) in config.query.iter().enumerate() {
         let sep = if i == 0 && !url.contains('?') {
@@ -412,7 +465,15 @@ async fn open(config: &Config) -> Result<Ws, Error> {
         let value = HeaderValue::from_str(v).map_err(|e| Error::Connect(e.to_string()))?;
         request.headers_mut().append(name, value);
     }
-    match tokio_tungstenite::connect_async(request).await {
+    #[cfg(feature = "tls")]
+    let connected =
+        tokio_tungstenite::connect_async_tls_with_config(request, None, false, tls.clone()).await;
+    #[cfg(not(feature = "tls"))]
+    let connected = {
+        let () = tls;
+        tokio_tungstenite::connect_async(request).await
+    };
+    match connected {
         Ok((ws, _)) => Ok(ws),
         Err(tungstenite::Error::Http(response)) if response.status().is_client_error() => {
             Err(Error::Refused {
@@ -445,10 +506,18 @@ async fn run<In: DeserializeOwned + Send + 'static>(
     first: oneshot::Sender<Result<(), Error>>,
 ) {
     let mut first = Some(first);
+    let tls = match tls(&config) {
+        Ok(tls) => tls,
+        Err(e) => {
+            let _ = state.send(State::Closed);
+            let _ = first.take().map(|f| f.send(Err(e)));
+            return;
+        }
+    };
     let mut random = Random::new();
     let mut attempt: u32 = 0;
     loop {
-        let ws = match open(&config).await {
+        let ws = match open(&config, &tls).await {
             Ok(ws) => ws,
             Err(e) => {
                 if let Some(first) = first.take() {
