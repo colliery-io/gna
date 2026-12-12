@@ -145,6 +145,9 @@ impl Default for Heartbeat {
     }
 }
 
+/// A watch of the [`State`] of a connection.
+pub type StateWatch = watch::Receiver<State>;
+
 /// The state of the connection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
@@ -420,8 +423,9 @@ async fn open(config: &Config) -> Result<Ws, Error> {
     }
 }
 
-/// Percent-encode a query component.
-fn encode(s: &str) -> String {
+/// Percent-encode a path segment or a query component. The generated
+/// clients put channel parameters in the URL with it.
+pub fn encode(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
         if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {

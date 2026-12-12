@@ -17,11 +17,30 @@ fn help_lists_the_commands() {
 }
 
 #[test]
-fn generate_is_a_stub_that_fails_with_a_message() {
-    let out = gna(&["generate", "doc.yaml", "--lang", "rust", "--out", "out"]);
-    assert!(!out.status.success());
-    let stderr = String::from_utf8(out.stderr).unwrap();
-    assert!(stderr.contains("not implemented"), "{stderr}");
+fn generate_writes_a_rust_crate() {
+    let out = std::env::temp_dir().join(format!("gna-cli-generate-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out);
+    let result = gna(&[
+        "generate",
+        &corpus("asyncapi-rust/chat_api.json"),
+        "--lang",
+        "rust",
+        "--out",
+        out.to_str().unwrap(),
+        "--name",
+        "chat-sdk",
+    ]);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    for file in ["Cargo.toml", "src/lib.rs", "src/types.rs", "src/client.rs"] {
+        assert!(out.join(file).is_file(), "{file}");
+    }
+    let cargo = std::fs::read_to_string(out.join("Cargo.toml")).unwrap();
+    assert!(cargo.contains("name = \"chat-sdk\""), "{cargo}");
+    let _ = std::fs::remove_dir_all(&out);
 }
 
 fn corpus(path: &str) -> String {

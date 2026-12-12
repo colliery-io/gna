@@ -26,6 +26,15 @@ enum Command {
         /// Which application the document describes.
         #[arg(long, value_enum, default_value_t = Describes::Server)]
         document_describes: Describes,
+        /// The package name. Default: from the document title.
+        #[arg(long)]
+        name: Option<String>,
+        /// The package version. Default: 0.1.0.
+        #[arg(long)]
+        package_version: Option<String>,
+        /// Depend on the gna runtime at this path, not on a published version.
+        #[arg(long)]
+        runtime_path: Option<PathBuf>,
     },
     /// Print the intermediate representation of an AsyncAPI document as JSON.
     Ir {
@@ -54,6 +63,16 @@ impl From<Describes> for gna_ir::Side {
     }
 }
 
+impl Lang {
+    fn name(self) -> &'static str {
+        match self {
+            Lang::Rust => "rust",
+            Lang::Python => "python",
+            Lang::Typescript => "typescript",
+        }
+    }
+}
+
 #[derive(Clone, Copy, ValueEnum)]
 enum Lang {
     Rust,
@@ -63,7 +82,25 @@ enum Lang {
 
 fn main() -> ExitCode {
     match Cli::parse().command {
-        Command::Generate { .. } => not_implemented("generate"),
+        Command::Generate {
+            document,
+            lang,
+            out,
+            document_describes,
+            name,
+            package_version,
+            runtime_path,
+        } => generate(
+            &document,
+            lang,
+            &out,
+            document_describes.into(),
+            gna_codegen::package::PackageOptions {
+                name,
+                version: package_version,
+                runtime_path,
+            },
+        ),
         Command::Ir {
             document,
             document_describes,
@@ -73,17 +110,9 @@ fn main() -> ExitCode {
 
 /// `gna ir`: print the IR as JSON. Warnings and notes go to stderr.
 fn ir(document: &Path, document_describes: gna_ir::Side) -> ExitCode {
-    let loaded = match gna_asyncapi::load::load_path(document) {
-        Ok(loaded) => loaded,
-        Err(e) => return fail(document, &e),
-    };
-    for line in loaded.warnings.iter().chain(&loaded.notes) {
-        eprintln!("warning: {line}");
-    }
-    let options = gna_ir::Options { document_describes };
-    let ir = match gna_ir::normalize(&loaded, options) {
+    let ir = match load(document, document_describes) {
         Ok(ir) => ir,
-        Err(e) => return fail(document, &e),
+        Err(code) => return code,
     };
     println!(
         "{}",
@@ -97,7 +126,50 @@ fn fail(document: &Path, error: &dyn std::fmt::Display) -> ExitCode {
     ExitCode::FAILURE
 }
 
-fn not_implemented(command: &str) -> ExitCode {
-    eprintln!("error: `gna {command}` is not implemented yet");
-    ExitCode::FAILURE
+/// Load the document and build its IR. Warnings and notes go to stderr.
+fn load(document: &Path, document_describes: gna_ir::Side) -> Result<gna_ir::Ir, ExitCode> {
+    let loaded = gna_asyncapi::load::load_path(document).map_err(|e| fail(document, &e))?;
+    for line in loaded.warnings.iter().chain(&loaded.notes) {
+        eprintln!("warning: {line}");
+    }
+    let options = gna_ir::Options { document_describes };
+    gna_ir::normalize(&loaded, options).map_err(|e| fail(document, &e))
+}
+
+/// `gna generate`: write an SDK package.
+fn generate(
+    document: &Path,
+    lang: Lang,
+    out: &Path,
+    document_describes: gna_ir::Side,
+    options: gna_codegen::package::PackageOptions,
+) -> ExitCode {
+    let ir = match load(document, document_describes) {
+        Ok(ir) => ir,
+        Err(code) => return code,
+    };
+    let model = match gna_codegen::model::build(&ir) {
+        Ok(m) => m,
+        Err(e) => return fail(document, &e),
+    };
+    let files = match lang {
+        Lang::Rust => gna_codegen::rust::package(&ir, &model, &options),
+        Lang::Python | Lang::Typescript => {
+            eprintln!("error: `--lang {}` is not implemented yet", lang.name());
+            return ExitCode::FAILURE;
+        }
+    };
+    for file in files {
+        let path = out.join(&file.path);
+        let written = path
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(&path, file.contents));
+        if let Err(e) = written {
+            eprintln!("error: cannot write {}: {e}", path.display());
+            return ExitCode::FAILURE;
+        }
+    }
+    eprintln!("wrote the {} package to {}", lang.name(), out.display());
+    ExitCode::SUCCESS
 }

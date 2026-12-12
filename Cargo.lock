@@ -404,6 +404,7 @@ version = "0.0.0"
 dependencies = [
  "clap",
  "gna-asyncapi",
+ "gna-codegen",
  "gna-ir",
  "serde_json",
 ]
