@@ -198,13 +198,16 @@ test("ws: a 20 MiB message arrives with the default limit", async () => {
   }
 });
 
-test("ws: a message over the limit stops the client", async () => {
+test("ws: a message over the limit stops the client, with no warning", async (t) => {
+  // ws applies the limit before it reads a message (GNA-T-0076).
+  const warn = t.mock.method(console, "warn", () => {});
   const mock = await Mock.start(padded(2 * 1024 * 1024));
   try {
     const client = await open({ url: mock.channelUrl(), backoff: FAST, maxMessageBytes: 1024 * 1024 });
     await assert.rejects(within(client.recv()), (e: unknown) => e instanceof MessageTooLargeError);
     await new Promise((r) => setTimeout(r, 200));
     assert.equal(connections(mock.events), 1);
+    assert.equal(warn.mock.callCount(), 0);
   } finally {
     mock.stop();
   }

@@ -94,9 +94,11 @@ export interface Config {
   /**
    * The largest message to accept, in bytes. Unset: the document's value,
    * else 64 MiB. A value set here wins over the document's (GNA-T-0067). With `ws`
-   * it is its `maxPayload`; Node's global WebSocket has no setting. A larger
-   * message (close code 1009) stops the client with `MessageTooLargeError`
-   * (GNA-T-0051).
+   * it is its `maxPayload`: `ws` refuses the message before it is read. A
+   * browser or Node's global WebSocket has no setting: the client checks the
+   * size after the message arrives, and warns once at connect when a limit is
+   * set (GNA-T-0076). A larger message stops the client with
+   * `MessageTooLargeError` (GNA-T-0051).
    */
   maxMessageBytes?: number;
   /**
@@ -275,6 +277,17 @@ export class ReadError extends GnaError {}
 /** A message was larger than `Config.maxMessageBytes` (close code 1009). */
 export class MessageTooLargeError extends GnaError {}
 
+/**
+ * The size of a message in bytes: UTF-8 bytes of a text message, the length
+ * of a binary one. Counts the text only when its length cannot settle the
+ * answer: each UTF-16 unit is 1 to 3 UTF-8 bytes.
+ */
+function messageBytes(data: unknown, limit: number): number {
+  if (typeof data !== "string") return (data as ArrayBuffer).byteLength ?? 0;
+  if (data.length > limit || data.length * 3 <= limit) return data.length;
+  return new TextEncoder().encode(data).length;
+}
+
 /** The default of `Config.maxMessageBytes`: 64 MiB. */
 export const defaultMaxMessageBytes = 64 * 1024 * 1024;
 
@@ -319,6 +332,14 @@ export class Client {
 
   /** Open the connection. Rejects when the first connection fails. */
   static async connect(config: Config): Promise<Client> {
+    // A limit that the WebSocket cannot apply before a message is read
+    // (GNA-T-0076): say so once, at connect.
+    if (config.maxMessageBytes !== undefined && !config.webSocket) {
+      console.warn(
+        `gna: maxMessageBytes (${config.maxMessageBytes}) is checked only after a message arrives: ` +
+          "this WebSocket has no size limit. Give the ws package in Config.webSocket to limit memory.",
+      );
+    }
     const client = new Client(config);
     await new Promise<void>((resolve, reject) => {
       client.first = { resolve, reject };
@@ -604,6 +625,20 @@ export class Client {
       socket.addEventListener("message", (event: { data: unknown }) => {
         if (!current()) return;
         this.touch();
+        // A WebSocket that is not `ws` has no size limit: check it here
+        // (GNA-T-0076). The message is already in memory.
+        if (!this.config.webSocket) {
+          const limit = this.config.maxMessageBytes ?? defaultMaxMessageBytes;
+          if (messageBytes(event.data, limit) > limit) {
+            this.generation += 1;
+            this.connected = false;
+            this.clearIdle();
+            // Browsers let a client close only with 1000 or 3000-4999.
+            socket.close(1000, "message too large");
+            this.fail(new MessageTooLargeError(`a message is larger than the limit of ${limit} bytes`));
+            return;
+          }
+        }
         const data =
           typeof event.data === "string" ? event.data : new TextDecoder().decode(event.data as ArrayBuffer);
         const full = this.inbox.length >= (this.config.inboundCapacity ?? 256);

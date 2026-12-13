@@ -136,7 +136,9 @@ const options = { url, maxMessageBytes: 256 * 1024 * 1024 };
 
 A value in `Config` wins over the value of the document, also when it is lower. With no value in `Config`, the limit is the value of the document, else 64 MiB.
 
-Where the client cannot set the limit, it ignores this value, and the WebSocket implementation sets the limit:
+What each WebSocket does with the limit:
 
-- Rust on wasm32: the browser.
-- TypeScript: the value applies only when you give the `ws` package in `Config.webSocket`. The browser `WebSocket` and the global `WebSocket` of Node have no setting.
+- Rust (native) and Python: the client refuses a message over the limit before it reads all of it.
+- TypeScript with the `ws` package in `Config.webSocket`: the same, with `maxPayload` of `ws`.
+- TypeScript with the browser `WebSocket` or the global `WebSocket` of Node: these have no setting. The client checks the size after the message arrives, and stops with `MessageTooLargeError`. The message is then already in memory, so the limit does not limit memory. When a limit is set (in the document or in `Config`), the client writes a warning once, at connect. To limit memory in Node, give the `ws` package.
+- Rust on wasm32: the browser sets the limit, and the client ignores this value.

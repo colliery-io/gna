@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import {
-  AuthStopError, BufferFullError, DecodeError, Client, type WebSocketConstructor, ClosedByServerError, ClosedError, ConnectError, GaveUpError, backoffDelay, basic, bearer, wsBase, type Backoff, type State,
+  AuthStopError, BufferFullError, DecodeError, MessageTooLargeError, Client, type WebSocketConstructor, ClosedByServerError, ClosedError, ConnectError, GaveUpError, backoffDelay, basic, bearer, wsBase, type Backoff, type State,
 } from "../src/index.js";
 import { Mock, connections, received } from "./mock.js";
 
@@ -554,4 +554,51 @@ test("http bases become websocket bases", () => {
   assert.equal(wsBase("http://h"), "ws://h");
   assert.equal(wsBase("wss://h/v1"), "wss://h/v1");
   assert.equal(wsBase("ws://h"), "ws://h");
+});
+
+// GNA-T-0076: Node's global WebSocket has no size limit. The client checks
+// the size after a message arrives, and warns once when a limit is set.
+const paddedJoin = (bytes: number) => ({
+  connections: [{ on_connect: [{ send_padded: { value: join("big"), bytes } }] }],
+});
+
+test("global WebSocket: a message over the limit stops the client, with one warning", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const mock = await Mock.start(paddedJoin(2 * 1024 * 1024));
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: FAST, maxMessageBytes: 1024 * 1024 });
+    await assert.rejects(within(client.recv()), (e: unknown) => e instanceof MessageTooLargeError);
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(connections(mock.events), 1);
+    assert.equal(warn.mock.callCount(), 1);
+    assert.match(String(warn.mock.calls[0]?.arguments[0]), /checked only after a message arrives/);
+  } finally {
+    mock.stop();
+  }
+});
+
+test("global WebSocket: the size is in UTF-8 bytes", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  // 400 three-byte characters: fewer than 1000 UTF-16 units, more than 1000 bytes.
+  const mock = await Mock.start({
+    connections: [{ on_connect: [{ send: { ...join("x"), room: "€".repeat(400) } }] }],
+  });
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: FAST, maxMessageBytes: 1000 });
+    await assert.rejects(within(client.recv()), (e: unknown) => e instanceof MessageTooLargeError);
+  } finally {
+    mock.stop();
+  }
+});
+
+test("global WebSocket: no limit set, no warning, and a message under 64 MiB arrives", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const mock = await Mock.start(paddedJoin(2 * 1024 * 1024));
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: FAST });
+    assert.equal(((await within(client.recv())) as any).username, "big");
+    assert.equal(warn.mock.callCount(), 0);
+  } finally {
+    mock.stop();
+  }
 });
