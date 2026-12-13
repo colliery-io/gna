@@ -171,6 +171,49 @@ export interface UnsubscribeSubscription {
 }
 
 /**
+ * The messages that the client receives on channel `currencyInfo`.
+ */
+export type CurrencyInfoInbound =
+  | DummyCurrencyInfo & { event: "currencyInfo" }
+  | SubscriptionStatus & { event: "subscriptionStatus" }
+  | CurrencyInfoInboundUnknown;
+
+/** A message of `CurrencyInfoInbound` that this SDK does not know. `raw` is the JSON value. */
+export interface CurrencyInfoInboundUnknown {
+  event: typeof unknownMessage;
+  raw: unknown;
+}
+
+/**
+ * Decode a JSON value as `CurrencyInfoInbound`. Only the tag is checked: the
+ * other fields are not validated.
+ */
+export function decodeCurrencyInfoInbound(value: unknown): CurrencyInfoInbound {
+  if (typeof value === "object" && value !== null) {
+    const tag = (value as Record<string, unknown>)["event"];
+    switch (tag) {
+      case "currencyInfo":
+      case "subscriptionStatus":
+        return value as CurrencyInfoInbound;
+    }
+  }
+  return { event: unknownMessage, raw: value };
+}
+
+/** Encode `CurrencyInfoInbound` as a JSON value. */
+export function encodeCurrencyInfoInbound(message: CurrencyInfoInbound): unknown {
+  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["event"] === unknownMessage) {
+    return (message as CurrencyInfoInboundUnknown).raw;
+  }
+  return message;
+}
+
+export interface DummyCurrencyInfo {
+  data?: Record<string, unknown>;
+  reqid?: Reqid;
+}
+
+/**
  * The messages that the client receives on channel `heartbeat`.
  */
 export type HeartbeatInbound =
@@ -238,6 +281,42 @@ export function decodePingOutbound(value: unknown): PingOutbound {
 export function encodePingOutbound(message: PingOutbound): unknown {
   if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["event"] === unknownMessage) {
     return (message as PingOutboundUnknown).raw;
+  }
+  return message;
+}
+
+/**
+ * The messages that the client receives on channel `pong`.
+ */
+export type PongInbound =
+  | { event: "pong"; reqid: Reqid }
+  | PongInboundUnknown;
+
+/** A message of `PongInbound` that this SDK does not know. `raw` is the JSON value. */
+export interface PongInboundUnknown {
+  event: typeof unknownMessage;
+  raw: unknown;
+}
+
+/**
+ * Decode a JSON value as `PongInbound`. Only the tag is checked: the
+ * other fields are not validated.
+ */
+export function decodePongInbound(value: unknown): PongInbound {
+  if (typeof value === "object" && value !== null) {
+    const tag = (value as Record<string, unknown>)["event"];
+    switch (tag) {
+      case "pong":
+        return value as PongInbound;
+    }
+  }
+  return { event: unknownMessage, raw: value };
+}
+
+/** Encode `PongInbound` as a JSON value. */
+export function encodePongInbound(message: PongInbound): unknown {
+  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["event"] === unknownMessage) {
+    return (message as PongInboundUnknown).raw;
   }
   return message;
 }

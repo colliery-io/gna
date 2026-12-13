@@ -71,6 +71,9 @@ input_file: corpus/asyncapi-spec/3.1/application-headers-asyncapi.yml
                 }
               }
             ]
+          },
+          "correlation_id": {
+            "location": "$message.header#/MQMD/CorrelId"
           }
         }
       ],

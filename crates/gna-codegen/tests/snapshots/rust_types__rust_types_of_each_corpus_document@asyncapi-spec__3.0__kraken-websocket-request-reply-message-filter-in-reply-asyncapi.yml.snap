@@ -51,9 +51,6 @@ pub struct Ping {
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Pong {
-    /// Always `"pong"`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub event: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reqid: Option<Reqid>,
 }
@@ -243,6 +240,9 @@ pub struct UnsubscribeSubscription {
 pub enum CurrencyExchangeInbound {
     Heartbeat(Heartbeat),
     SystemStatus(SystemStatus),
+    Pong(Pong),
+    SubscriptionStatus(SubscriptionStatus),
+    DummyCurrencyInfo(DummyCurrencyInfo),
     /// A message that this SDK does not know, as JSON.
     Unknown(serde_json::Value),
 }
@@ -269,6 +269,27 @@ impl serde::Serialize for CurrencyExchangeInbound {
                 }
                 value.serialize(serializer)
             }
+            Self::Pong(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("event".to_owned(), serde_json::Value::from("pong"));
+                }
+                value.serialize(serializer)
+            }
+            Self::SubscriptionStatus(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("event".to_owned(), serde_json::Value::from("subscriptionStatus"));
+                }
+                value.serialize(serializer)
+            }
+            Self::DummyCurrencyInfo(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("event".to_owned(), serde_json::Value::from("currencyInfo"));
+                }
+                value.serialize(serializer)
+            }
             Self::Unknown(value) => value.serialize(serializer),
         }
     }
@@ -284,8 +305,25 @@ impl<'de> serde::Deserialize<'de> for CurrencyExchangeInbound {
         if tag == Some(serde_json::Value::from("systemStatus")) {
             return serde_json::from_value(value).map(Self::SystemStatus).map_err(serde::de::Error::custom);
         }
+        if tag == Some(serde_json::Value::from("pong")) {
+            return serde_json::from_value(value).map(Self::Pong).map_err(serde::de::Error::custom);
+        }
+        if tag == Some(serde_json::Value::from("subscriptionStatus")) {
+            return serde_json::from_value(value).map(Self::SubscriptionStatus).map_err(serde::de::Error::custom);
+        }
+        if tag == Some(serde_json::Value::from("currencyInfo")) {
+            return serde_json::from_value(value).map(Self::DummyCurrencyInfo).map_err(serde::de::Error::custom);
+        }
         Ok(Self::Unknown(value))
     }
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct DummyCurrencyInfo {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<indexmap::IndexMap<String, serde_json::Value>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reqid: Option<Reqid>,
 }
 
 /// The messages that the client sends on channel `currencyExchange`.

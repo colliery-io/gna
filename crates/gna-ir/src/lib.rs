@@ -198,6 +198,34 @@ pub struct Message {
     /// `x-gna-frame` on the message or its channel. Text by default.
     #[serde(default, skip_serializing_if = "Frame::is_text")]
     pub frame: Frame,
+    /// Where the message holds the ID that ties a reply to its request
+    /// (GNA-T-0080).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub correlation_id: Option<CorrelationId>,
+}
+
+/// The `correlationId` of a message.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CorrelationId {
+    /// A runtime expression, such as `$message.payload#/reqid`.
+    pub location: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+/// The reply of a request/reply operation (GNA-T-0080).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Reply {
+    /// The channel of the reply: the operation's channel when the document
+    /// names none.
+    pub channel: String,
+    /// The keys of the reply messages, in the reply channel. All of its
+    /// messages when the document lists none.
+    pub messages: Vec<String>,
+    /// The runtime expression of a reply address, such as
+    /// `$message.header#/replyTo`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
 }
 
 /// The WebSocket frame type of a message. The payload is JSON either way.
@@ -225,6 +253,9 @@ pub struct Operation {
     pub channel: String,
     /// The keys of the messages, in the channel.
     pub messages: Vec<String>,
+    /// The reply, for a request/reply operation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply: Option<Reply>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

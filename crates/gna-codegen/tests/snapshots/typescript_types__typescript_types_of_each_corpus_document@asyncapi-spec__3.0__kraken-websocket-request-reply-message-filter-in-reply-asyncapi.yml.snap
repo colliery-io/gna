@@ -44,10 +44,6 @@ export interface Ping {
 }
 
 export interface Pong {
-  /**
-   * Always `"pong"`.
-   */
-  event?: string;
   reqid?: Reqid;
 }
 
@@ -175,6 +171,9 @@ export interface UnsubscribeSubscription {
 export type CurrencyExchangeInbound =
   | Heartbeat & { event: "heartbeat" }
   | SystemStatus & { event: "systemStatus" }
+  | Pong & { event: "pong" }
+  | SubscriptionStatus & { event: "subscriptionStatus" }
+  | DummyCurrencyInfo & { event: "currencyInfo" }
   | CurrencyExchangeInboundUnknown;
 
 /** A message of `CurrencyExchangeInbound` that this SDK does not know. `raw` is the JSON value. */
@@ -193,6 +192,9 @@ export function decodeCurrencyExchangeInbound(value: unknown): CurrencyExchangeI
     switch (tag) {
       case "heartbeat":
       case "systemStatus":
+      case "pong":
+      case "subscriptionStatus":
+      case "currencyInfo":
         return value as CurrencyExchangeInbound;
     }
   }
@@ -205,6 +207,11 @@ export function encodeCurrencyExchangeInbound(message: CurrencyExchangeInbound):
     return (message as CurrencyExchangeInboundUnknown).raw;
   }
   return message;
+}
+
+export interface DummyCurrencyInfo {
+  data?: Record<string, unknown>;
+  reqid?: Reqid;
 }
 
 /**

@@ -51,6 +51,9 @@ input_file: corpus/asyncapi-spec/3.1/kraken-websocket-request-reply-multiple-cha
                 }
               }
             ]
+          },
+          "correlation_id": {
+            "location": "$message.payload#/reqid"
           }
         },
         {
@@ -61,7 +64,21 @@ input_file: corpus/asyncapi-spec/3.1/kraken-websocket-request-reply-multiple-cha
             "name": "subscriptionStatus"
           }
         }
-      ]
+      ],
+      "inbound": {
+        "tag": "event",
+        "members": [
+          {
+            "message": "dummyCurrencyInfo",
+            "tag_value": "currencyInfo"
+          },
+          {
+            "message": "subscriptionStatus",
+            "tag_value": "subscriptionStatus"
+          }
+        ],
+        "unknown_name": "Unknown"
+      }
     },
     {
       "name": "heartbeat",
@@ -98,6 +115,9 @@ input_file: corpus/asyncapi-spec/3.1/kraken-websocket-request-reply-multiple-cha
           "payload": {
             "kind": "ref",
             "name": "ping"
+          },
+          "correlation_id": {
+            "location": "$message.payload#/reqid"
           }
         }
       ],
@@ -124,9 +144,23 @@ input_file: corpus/asyncapi-spec/3.1/kraken-websocket-request-reply-multiple-cha
           "payload": {
             "kind": "ref",
             "name": "pong"
+          },
+          "correlation_id": {
+            "location": "$message.payload#/reqid"
           }
         }
-      ]
+      ],
+      "inbound": {
+        "tag": "event",
+        "members": [
+          {
+            "message": "pong",
+            "tag_value": "pong"
+          }
+        ],
+        "unknown_name": "Unknown",
+        "content": "reqid"
+      }
     },
     {
       "name": "subscribe",
@@ -138,6 +172,9 @@ input_file: corpus/asyncapi-spec/3.1/kraken-websocket-request-reply-multiple-cha
           "payload": {
             "kind": "ref",
             "name": "subscribe"
+          },
+          "correlation_id": {
+            "location": "$message.payload#/reqid"
           }
         }
       ],
@@ -186,6 +223,9 @@ input_file: corpus/asyncapi-spec/3.1/kraken-websocket-request-reply-multiple-cha
           "payload": {
             "kind": "ref",
             "name": "unsubscribe"
+          },
+          "correlation_id": {
+            "location": "$message.payload#/reqid"
           }
         }
       ],
@@ -216,7 +256,13 @@ input_file: corpus/asyncapi-spec/3.1/kraken-websocket-request-reply-multiple-cha
       "channel": "ping",
       "messages": [
         "ping"
-      ]
+      ],
+      "reply": {
+        "channel": "pong",
+        "messages": [
+          "pong"
+        ]
+      }
     },
     {
       "name": "subscribe",
@@ -224,7 +270,14 @@ input_file: corpus/asyncapi-spec/3.1/kraken-websocket-request-reply-multiple-cha
       "channel": "subscribe",
       "messages": [
         "subscribe"
-      ]
+      ],
+      "reply": {
+        "channel": "currencyInfo",
+        "messages": [
+          "dummyCurrencyInfo",
+          "subscriptionStatus"
+        ]
+      }
     },
     {
       "name": "systemStatus",
@@ -240,7 +293,13 @@ input_file: corpus/asyncapi-spec/3.1/kraken-websocket-request-reply-multiple-cha
       "channel": "unsubscribe",
       "messages": [
         "unsubscribe"
-      ]
+      ],
+      "reply": {
+        "channel": "currencyInfo",
+        "messages": [
+          "subscriptionStatus"
+        ]
+      }
     }
   ],
   "schemas": [

@@ -239,7 +239,7 @@ impl RoomTopicClient {
 
 /// The client of channel `topic_hub` (`/ws/topics`).
 pub struct TopicHubClient {
-    inner: super::runtime::Client<serde_json::Value, TopicHubOutbound>,
+    inner: super::runtime::Client<TopicHubInbound, TopicHubOutbound>,
 }
 
 impl TopicHubClient {
@@ -291,8 +291,13 @@ impl TopicHubClient {
         self.send(&TopicHubOutbound::PingMessage(payload))
     }
 
+    /// The next message, or `None` when the client stopped.
+    pub async fn recv(&mut self) -> Option<Result<TopicHubInbound, Error>> {
+        self.inner.recv().await
+    }
+
     /// Split into a sending half (a `Sink`) and a receiving half (a `Stream`).
-    pub fn split(self) -> (Sender<TopicHubOutbound>, Receiver<serde_json::Value>) {
+    pub fn split(self) -> (Sender<TopicHubOutbound>, Receiver<TopicHubInbound>) {
         self.inner.split()
     }
 

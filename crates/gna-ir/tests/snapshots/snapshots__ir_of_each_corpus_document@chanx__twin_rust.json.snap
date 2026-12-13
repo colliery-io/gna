@@ -56,6 +56,10 @@ input_file: corpus/chanx/twin_rust.json
           "payload": {
             "kind": "ref",
             "name": "PingMessage"
+          },
+          "correlation_id": {
+            "location": "$message.payload#/ref",
+            "description": "A reply carries the `ref` of the request it answers."
           }
         },
         {
@@ -63,6 +67,10 @@ input_file: corpus/chanx/twin_rust.json
           "payload": {
             "kind": "ref",
             "name": "PongMessage"
+          },
+          "correlation_id": {
+            "location": "$message.payload#/ref",
+            "description": "A reply carries the `ref` of the request it answers."
           }
         },
         {
@@ -70,6 +78,10 @@ input_file: corpus/chanx/twin_rust.json
           "payload": {
             "kind": "ref",
             "name": "ReportMessage"
+          },
+          "correlation_id": {
+            "location": "$message.payload#/ref",
+            "description": "A reply carries the `ref` of the request it answers."
           }
         },
         {
@@ -77,6 +89,10 @@ input_file: corpus/chanx/twin_rust.json
           "payload": {
             "kind": "ref",
             "name": "ReportedMessage"
+          },
+          "correlation_id": {
+            "location": "$message.payload#/ref",
+            "description": "A reply carries the `ref` of the request it answers."
           }
         }
       ],
@@ -90,6 +106,14 @@ input_file: corpus/chanx/twin_rust.json
           {
             "message": "announcement_message",
             "tag_value": "announcement"
+          },
+          {
+            "message": "pong_message",
+            "tag_value": "pong"
+          },
+          {
+            "message": "reported_message",
+            "tag_value": "reported"
           }
         ],
         "unknown_name": "Unknown",
@@ -130,6 +154,10 @@ input_file: corpus/chanx/twin_rust.json
           "payload": {
             "kind": "ref",
             "name": "EchoMessage"
+          },
+          "correlation_id": {
+            "location": "$message.payload#/ref",
+            "description": "A reply carries the `ref` of the request it answers."
           }
         },
         {
@@ -144,6 +172,10 @@ input_file: corpus/chanx/twin_rust.json
           "payload": {
             "kind": "ref",
             "name": "PostedMessage"
+          },
+          "correlation_id": {
+            "location": "$message.payload#/ref",
+            "description": "A reply carries the `ref` of the request it answers."
           }
         },
         {
@@ -171,6 +203,10 @@ input_file: corpus/chanx/twin_rust.json
           {
             "message": "room_event",
             "tag_value": "room_event"
+          },
+          {
+            "message": "posted_message",
+            "tag_value": "posted"
           }
         ],
         "unknown_name": "Unknown",
@@ -201,6 +237,10 @@ input_file: corpus/chanx/twin_rust.json
           "payload": {
             "kind": "ref",
             "name": "PingMessage"
+          },
+          "correlation_id": {
+            "location": "$message.payload#/ref",
+            "description": "A reply carries the `ref` of the request it answers."
           }
         },
         {
@@ -208,9 +248,24 @@ input_file: corpus/chanx/twin_rust.json
           "payload": {
             "kind": "ref",
             "name": "PongMessage"
+          },
+          "correlation_id": {
+            "location": "$message.payload#/ref",
+            "description": "A reply carries the `ref` of the request it answers."
           }
         }
       ],
+      "inbound": {
+        "tag": "action",
+        "members": [
+          {
+            "message": "pong_message",
+            "tag_value": "pong"
+          }
+        ],
+        "unknown_name": "Unknown",
+        "content": "payload"
+      },
       "outbound": {
         "tag": "action",
         "members": [
@@ -232,6 +287,10 @@ input_file: corpus/chanx/twin_rust.json
           "payload": {
             "kind": "ref",
             "name": "EchoMessage"
+          },
+          "correlation_id": {
+            "location": "$message.payload#/ref",
+            "description": "A reply carries the `ref` of the request it answers."
           }
         },
         {
@@ -246,6 +305,10 @@ input_file: corpus/chanx/twin_rust.json
           "payload": {
             "kind": "ref",
             "name": "PostedMessage"
+          },
+          "correlation_id": {
+            "location": "$message.payload#/ref",
+            "description": "A reply carries the `ref` of the request it answers."
           }
         },
         {
@@ -273,6 +336,10 @@ input_file: corpus/chanx/twin_rust.json
           {
             "message": "roster_message",
             "tag_value": "roster"
+          },
+          {
+            "message": "posted_message",
+            "tag_value": "posted"
           }
         ],
         "unknown_name": "Unknown",
@@ -333,6 +400,12 @@ input_file: corpus/chanx/twin_rust.json
       "messages": [
         "echo_message"
       ],
+      "reply": {
+        "channel": "topic_hub_room_topic",
+        "messages": [
+          "posted_message"
+        ]
+      },
       "summary": "",
       "description": ""
     },
@@ -353,6 +426,12 @@ input_file: corpus/chanx/twin_rust.json
       "messages": [
         "ping_message"
       ],
+      "reply": {
+        "channel": "chat",
+        "messages": [
+          "pong_message"
+        ]
+      },
       "summary": "",
       "description": ""
     },
@@ -373,6 +452,12 @@ input_file: corpus/chanx/twin_rust.json
       "messages": [
         "report_message"
       ],
+      "reply": {
+        "channel": "chat",
+        "messages": [
+          "reported_message"
+        ]
+      },
       "summary": "",
       "description": ""
     },
@@ -393,6 +478,12 @@ input_file: corpus/chanx/twin_rust.json
       "messages": [
         "echo_message"
       ],
+      "reply": {
+        "channel": "room_topic",
+        "messages": [
+          "posted_message"
+        ]
+      },
       "summary": "",
       "description": ""
     },
@@ -423,6 +514,12 @@ input_file: corpus/chanx/twin_rust.json
       "messages": [
         "ping_message"
       ],
+      "reply": {
+        "channel": "topic_hub",
+        "messages": [
+          "pong_message"
+        ]
+      },
       "summary": "",
       "description": ""
     },

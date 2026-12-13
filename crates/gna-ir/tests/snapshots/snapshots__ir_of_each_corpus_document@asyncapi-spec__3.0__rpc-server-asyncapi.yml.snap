@@ -43,6 +43,9 @@ input_file: corpus/asyncapi-spec/3.0/rpc-server-asyncapi.yml
                 }
               }
             ]
+          },
+          "correlation_id": {
+            "location": "$message.header#/correlation_id"
           }
         }
       ],
@@ -75,6 +78,9 @@ input_file: corpus/asyncapi-spec/3.0/rpc-server-asyncapi.yml
                 }
               }
             ]
+          },
+          "correlation_id": {
+            "location": "$message.header#/correlation_id"
           }
         }
       ],

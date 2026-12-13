@@ -60,6 +60,9 @@ input_file: corpus/asyncapi-spec/3.0/correlation-id-asyncapi.yml
           "payload": {
             "kind": "ref",
             "name": "lightMeasuredPayload"
+          },
+          "correlation_id": {
+            "location": "$message.header#/MQMD/CorrelId"
           }
         }
       ],
@@ -90,6 +93,10 @@ input_file: corpus/asyncapi-spec/3.0/correlation-id-asyncapi.yml
           "payload": {
             "kind": "ref",
             "name": "dimLightPayload"
+          },
+          "correlation_id": {
+            "location": "$message.payload#/sentAt",
+            "description": "Data from message payload used as correlation ID"
           }
         }
       ],

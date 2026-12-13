@@ -210,6 +210,16 @@ class CurrencyExchangeInboundUnknown(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
 
 
+class DummyCurrencyInfo(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    data: dict[str, Any] | None = Field(None, exclude_if=_is_none)
+
+    event: Literal["currencyInfo"] = "currencyInfo"
+
+    reqid: Reqid | None = Field(None, exclude_if=_is_none)
+
+
 class CurrencyExchangeOutboundUnknown(BaseModel):
     """A message of `CurrencyExchangeOutbound` that this SDK does not know. Its fields are kept as they came."""
 
@@ -253,11 +263,14 @@ def _currency_exchange_inbound_tag(value: Any) -> str:
     else:
         tag = getattr(value, "event", None)
     key = json.dumps(tag, ensure_ascii=False, separators=(",", ":"))
-    return key if key in ("\"heartbeat\"", "\"systemStatus\"", ) else "__unknown__"
+    return key if key in ("\"heartbeat\"", "\"systemStatus\"", "\"pong\"", "\"subscriptionStatus\"", "\"currencyInfo\"", ) else "__unknown__"
 
 CurrencyExchangeInbound = Annotated[
     Annotated[Heartbeat, Tag("\"heartbeat\"")]
     | Annotated[SystemStatus, Tag("\"systemStatus\"")]
+    | Annotated[Pong, Tag("\"pong\"")]
+    | Annotated[SubscriptionStatus, Tag("\"subscriptionStatus\"")]
+    | Annotated[DummyCurrencyInfo, Tag("\"currencyInfo\"")]
     | Annotated[CurrencyExchangeInboundUnknown, Tag("__unknown__")],
     Discriminator(_currency_exchange_inbound_tag),
 ]
@@ -297,6 +310,7 @@ SystemStatus.model_rebuild()
 Unsubscribe.model_rebuild()
 UnsubscribeSubscription.model_rebuild()
 CurrencyExchangeInboundUnknown.model_rebuild()
+DummyCurrencyInfo.model_rebuild()
 CurrencyExchangeOutboundUnknown.model_rebuild()
 
 
@@ -317,6 +331,7 @@ __all__ = [
     "Unsubscribe",
     "UnsubscribeSubscription",
     "CurrencyExchangeInboundUnknown",
+    "DummyCurrencyInfo",
     "CurrencyExchangeOutboundUnknown",
     "Depth",
     "Interval",

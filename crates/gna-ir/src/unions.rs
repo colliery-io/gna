@@ -55,6 +55,28 @@ pub(crate) fn channel_unions(ir: &mut Ir, root: &Value) -> Result<(), Error> {
                 }
             }
         }
+        // The reply to an operation goes the other way (GNA-T-0080): the
+        // client receives the reply to what it sends, and sends the reply
+        // to what it receives.
+        for operation in ir.operations.iter() {
+            let Some(reply) = operation.reply.as_ref().filter(|r| r.channel == name) else {
+                continue;
+            };
+            let client_receives = matches!(
+                (ir.document_describes, operation.action),
+                (Side::Server, Action::Send) | (Side::Client, Action::Receive)
+            );
+            let keys = if client_receives {
+                &mut outbound
+            } else {
+                &mut inbound
+            };
+            for key in &reply.messages {
+                if !keys.contains(key) {
+                    keys.push(key.clone());
+                }
+            }
+        }
 
         let channel = &ir.channels[index];
         let build = |direction: &str, keys: &[String]| {
@@ -409,6 +431,21 @@ fn tag_properties(
         SchemaKind::AllOf { parts } => {
             for part in parts {
                 found.extend(tag_properties(part, components, depth + 1));
+            }
+        }
+        // A `oneOf` or `anyOf` whose variants all have the same tag value
+        // has that tag, such as the Kraken `subscriptionStatus` reply: an
+        // error and a success that share `event: subscriptionStatus`
+        // (GNA-T-0080).
+        SchemaKind::OneOf { variants } | SchemaKind::AnyOf { variants } => {
+            let mut each = variants
+                .iter()
+                .map(|v| tag_properties(v, components, depth + 1));
+            if let Some(first) = each.next() {
+                found = first;
+                for other in each {
+                    found.retain(|name, value| other.get(name) == Some(value));
+                }
             }
         }
         _ => {}

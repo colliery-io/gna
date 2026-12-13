@@ -177,6 +177,8 @@ export type ValidationFailureProperty = string | number;
  */
 export type ChatInbound =
   | { action: "announcement"; payload: AnnouncementPayload }
+  | { action: "pong"; payload: null }
+  | { action: "reported"; payload: null }
   | ChatInboundUnknown;
 
 /** A message of `ChatInbound` that this SDK does not know. `raw` is the JSON value. */
@@ -194,6 +196,8 @@ export function decodeChatInbound(value: unknown): ChatInbound {
     const tag = (value as Record<string, unknown>)["action"];
     switch (tag) {
       case "announcement":
+      case "pong":
+      case "reported":
         return value as ChatInbound;
     }
   }
@@ -253,6 +257,7 @@ export function encodeChatOutbound(message: ChatOutbound): unknown {
  */
 export type RoomTopicInbound =
   | { action: "room_event"; payload: PostPayload }
+  | { action: "posted"; payload: PostPayload }
   | RoomTopicInboundUnknown;
 
 /** A message of `RoomTopicInbound` that this SDK does not know. `raw` is the JSON value. */
@@ -270,6 +275,7 @@ export function decodeRoomTopicInbound(value: unknown): RoomTopicInbound {
     const tag = (value as Record<string, unknown>)["action"];
     switch (tag) {
       case "room_event":
+      case "posted":
         return value as RoomTopicInbound;
     }
   }
@@ -323,6 +329,42 @@ export function encodeRoomTopicOutbound(message: RoomTopicOutbound): unknown {
 }
 
 /**
+ * The messages that the client receives on channel `topic_hub`.
+ */
+export type TopicHubInbound =
+  | { action: "pong"; payload: null }
+  | TopicHubInboundUnknown;
+
+/** A message of `TopicHubInbound` that this SDK does not know. `raw` is the JSON value. */
+export interface TopicHubInboundUnknown {
+  action: typeof unknownMessage;
+  raw: unknown;
+}
+
+/**
+ * Decode a JSON value as `TopicHubInbound`. Only the tag is checked: the
+ * other fields are not validated.
+ */
+export function decodeTopicHubInbound(value: unknown): TopicHubInbound {
+  if (typeof value === "object" && value !== null) {
+    const tag = (value as Record<string, unknown>)["action"];
+    switch (tag) {
+      case "pong":
+        return value as TopicHubInbound;
+    }
+  }
+  return { action: unknownMessage, raw: value };
+}
+
+/** Encode `TopicHubInbound` as a JSON value. */
+export function encodeTopicHubInbound(message: TopicHubInbound): unknown {
+  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["action"] === unknownMessage) {
+    return (message as TopicHubInboundUnknown).raw;
+  }
+  return message;
+}
+
+/**
  * The messages that the client sends on channel `topic_hub`.
  */
 export type TopicHubOutbound =
@@ -363,6 +405,7 @@ export function encodeTopicHubOutbound(message: TopicHubOutbound): unknown {
  */
 export type TopicHubRoomTopicInbound =
   | { action: "room_event"; payload: PostPayload }
+  | { action: "posted"; payload: PostPayload }
   | TopicHubRoomTopicInboundUnknown;
 
 /** A message of `TopicHubRoomTopicInbound` that this SDK does not know. `raw` is the JSON value. */
@@ -380,6 +423,7 @@ export function decodeTopicHubRoomTopicInbound(value: unknown): TopicHubRoomTopi
     const tag = (value as Record<string, unknown>)["action"];
     switch (tag) {
       case "room_event":
+      case "posted":
         return value as TopicHubRoomTopicInbound;
     }
   }

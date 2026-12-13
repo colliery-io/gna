@@ -231,8 +231,19 @@ impl<'a> Doc<'a> {
             None => None,
         };
         let frame = frame(message, &at)?;
+        let correlation_id = match message.get("correlationId") {
+            Some(c) => {
+                let (c, _) = self.resolve(c, &format!("{at}/correlationId"))?;
+                string(c, "location").map(|location| crate::CorrelationId {
+                    location,
+                    description: string(c, "description"),
+                })
+            }
+            None => None,
+        };
         Ok(Message {
             frame,
+            correlation_id,
             key: key.to_owned(),
             name: string(message, "name"),
             title: string(message, "title"),
@@ -297,23 +308,43 @@ impl<'a> Doc<'a> {
                 .find(|c| c.name == channel_name)
                 .ok_or_else(|| Error::new(&at, format!("no channel `{channel_name}`")))?;
 
-            let messages = match operation.get("messages").and_then(Value::as_array) {
-                None => channel.messages.iter().map(|m| m.key.clone()).collect(),
-                Some(list) => {
-                    let prefix = format!("{channel_ref}/messages/");
-                    let mut keys = Vec::new();
-                    for (i, m) in list.iter().enumerate() {
-                        let target = m.get("$ref").and_then(Value::as_str).unwrap_or_default();
-                        let key = target.strip_prefix(&prefix).map(unescape).ok_or_else(|| {
-                            Error::new(
-                                &format!("{at}/messages/{i}"),
-                                format!("message `{target}` is not a message of `{channel_ref}`"),
-                            )
-                        })?;
-                        keys.push(key);
-                    }
-                    keys
+            let messages = message_keys(operation, channel, channel_ref, &at)?;
+            let reply = match operation.get("reply") {
+                Some(r) => {
+                    let (r, rat) = self.resolve(r, &format!("{at}/reply"))?;
+                    // No channel: the reply goes on the operation's channel.
+                    let (reply_ref, reply_channel) =
+                        match r.pointer("/channel/$ref").and_then(Value::as_str) {
+                            Some(reply_ref) => {
+                                let reply_name =
+                                    self::channel_name(reply_ref).ok_or_else(|| {
+                                        Error::new(
+                                            &rat,
+                                            format!("channel `{reply_ref}` is not in `#/channels`"),
+                                        )
+                                    })?;
+                                let reply_channel =
+                                    channels.iter().find(|c| c.name == reply_name).ok_or_else(
+                                        || Error::new(&rat, format!("no channel `{reply_name}`")),
+                                    )?;
+                                (reply_ref, reply_channel)
+                            }
+                            None => (channel_ref, channel),
+                        };
+                    let address = match r.get("address") {
+                        Some(a) => {
+                            let (a, _) = self.resolve(a, &format!("{rat}/address"))?;
+                            string(a, "location")
+                        }
+                        None => None,
+                    };
+                    Some(crate::Reply {
+                        channel: reply_channel.name.clone(),
+                        messages: message_keys(r, reply_channel, reply_ref, &rat)?,
+                        address,
+                    })
                 }
+                None => None,
             };
 
             operations.push(Operation {
@@ -321,6 +352,7 @@ impl<'a> Doc<'a> {
                 action,
                 channel: channel_name,
                 messages,
+                reply,
                 summary: string(operation, "summary"),
                 description: string(operation, "description"),
             });
@@ -458,6 +490,34 @@ pub(crate) fn local_pointer(target: &str, at: &str) -> Result<String, Error> {
             format!("`$ref` `{target}` points out of the document, which Gná does not follow"),
         )),
     }
+}
+
+/// The message keys that `holder` (an operation or a reply) lists, in the
+/// channel of `channel_ref`; all of the channel's messages when it lists
+/// none.
+fn message_keys(
+    holder: &Value,
+    channel: &Channel,
+    channel_ref: &str,
+    at: &str,
+) -> Result<Vec<String>, Error> {
+    let list = match holder.get("messages").and_then(Value::as_array) {
+        Some(list) if !list.is_empty() => list,
+        _ => return Ok(channel.messages.iter().map(|m| m.key.clone()).collect()),
+    };
+    let prefix = format!("{channel_ref}/messages/");
+    let mut keys = Vec::new();
+    for (i, m) in list.iter().enumerate() {
+        let target = m.get("$ref").and_then(Value::as_str).unwrap_or_default();
+        let key = target.strip_prefix(&prefix).map(unescape).ok_or_else(|| {
+            Error::new(
+                &format!("{at}/messages/{i}"),
+                format!("message `{target}` is not a message of `{channel_ref}`"),
+            )
+        })?;
+        keys.push(key);
+    }
+    Ok(keys)
 }
 
 fn channel_name(channel_ref: &str) -> Option<String> {

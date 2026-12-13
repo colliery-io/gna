@@ -38,6 +38,7 @@ import { Client, wsBase, type Config, type Dropped, type Handshake, type State }
 import {
   decodeChatInbound,
   decodeRoomTopicInbound,
+  decodeTopicHubInbound,
   decodeTopicHubRoomTopicInbound,
   encodeChatOutbound,
   encodeRoomTopicOutbound,
@@ -50,6 +51,7 @@ import {
   type ReportPayload,
   type RoomTopicInbound,
   type RoomTopicOutbound,
+  type TopicHubInbound,
   type TopicHubOutbound,
   type TopicHubRoomTopicInbound,
   type TopicHubRoomTopicOutbound,
@@ -299,6 +301,17 @@ export class TopicHubClient {
   /** Send `PingMessage`. */
   sendPingMessage(payload: null): void {
     this.send({ action: "ping", payload: payload });
+  }
+
+  /** The next message. Rejects with `ClosedError` when the client stopped. */
+  async recv(): Promise<TopicHubInbound> {
+    return decodeTopicHubInbound(await this.client.recv());
+  }
+
+  async *[Symbol.asyncIterator](): AsyncIterator<TopicHubInbound> {
+    for await (const value of this.client) {
+      yield decodeTopicHubInbound(value);
+    }
   }
 
   /** Close the connection. It does not reconnect. */

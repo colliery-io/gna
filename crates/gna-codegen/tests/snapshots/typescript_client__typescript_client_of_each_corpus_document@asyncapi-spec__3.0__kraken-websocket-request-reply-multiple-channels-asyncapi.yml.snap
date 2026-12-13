@@ -36,13 +36,17 @@ input_file: corpus/asyncapi-spec/3.0/kraken-websocket-request-reply-multiple-cha
 
 import { Client, wsBase, type Config, type Dropped, type Handshake, type State } from "./runtime.js";
 import {
+  decodeCurrencyInfoInbound,
   decodeHeartbeatInbound,
+  decodePongInbound,
   decodeSystemStatusInbound,
   encodePingOutbound,
   encodeSubscribeOutbound,
   encodeUnsubscribeOutbound,
+  type CurrencyInfoInbound,
   type HeartbeatInbound,
   type PingOutbound,
+  type PongInbound,
   type Reqid,
   type Subscribe,
   type SubscribeOutbound,
@@ -53,6 +57,57 @@ import {
 
 /** Options of `connect`: a `Config` with no `url`. */
 export type ConnectOptions = Omit<Config, "url">;
+
+/** The client of channel `currencyInfo` (`/`). */
+export class CurrencyInfoClient {
+  private constructor(private readonly client: Client) {}
+
+  /** The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`. */
+  static url(server: string): string {
+    const path = "/";
+    return wsBase(server).replace(/\/+$/, "") + "/" + path.replace(/^\/+/, "");
+  }
+
+  /** Connect to the channel on a server. */
+  static connect(server: string, options: ConnectOptions = {}): Promise<CurrencyInfoClient> {
+    return CurrencyInfoClient.connectWith({ ...options, url: CurrencyInfoClient.url(server) });
+  }
+
+  /** Connect with a full config. `config.url` is the channel URL. */
+  static async connectWith(config: Config): Promise<CurrencyInfoClient> {
+    return new CurrencyInfoClient(await Client.connect(config));
+  }
+
+  get state(): State {
+    return this.client.state;
+  }
+
+  /** Counts of dropped messages. */
+  get dropped(): Dropped {
+    return this.client.dropped;
+  }
+
+  /** What the server answered to the current connection's handshake. */
+  get handshake(): Handshake | null {
+    return this.client.handshake;
+  }
+
+  /** The next message. Rejects with `ClosedError` when the client stopped. */
+  async recv(): Promise<CurrencyInfoInbound> {
+    return decodeCurrencyInfoInbound(await this.client.recv());
+  }
+
+  async *[Symbol.asyncIterator](): AsyncIterator<CurrencyInfoInbound> {
+    for await (const value of this.client) {
+      yield decodeCurrencyInfoInbound(value);
+    }
+  }
+
+  /** Close the connection. It does not reconnect. */
+  close(): Promise<void> {
+    return this.client.close();
+  }
+}
 
 /** The client of channel `heartbeat` (`/`). */
 export class HeartbeatClient {
@@ -166,6 +221,57 @@ export class PingClient {
   /** Send `Ping`. */
   sendPing(payload: Reqid): void {
     this.send({ event: "ping", reqid: payload });
+  }
+
+  /** Close the connection. It does not reconnect. */
+  close(): Promise<void> {
+    return this.client.close();
+  }
+}
+
+/** The client of channel `pong` (`/`). */
+export class PongClient {
+  private constructor(private readonly client: Client) {}
+
+  /** The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`. */
+  static url(server: string): string {
+    const path = "/";
+    return wsBase(server).replace(/\/+$/, "") + "/" + path.replace(/^\/+/, "");
+  }
+
+  /** Connect to the channel on a server. */
+  static connect(server: string, options: ConnectOptions = {}): Promise<PongClient> {
+    return PongClient.connectWith({ ...options, url: PongClient.url(server) });
+  }
+
+  /** Connect with a full config. `config.url` is the channel URL. */
+  static async connectWith(config: Config): Promise<PongClient> {
+    return new PongClient(await Client.connect(config));
+  }
+
+  get state(): State {
+    return this.client.state;
+  }
+
+  /** Counts of dropped messages. */
+  get dropped(): Dropped {
+    return this.client.dropped;
+  }
+
+  /** What the server answered to the current connection's handshake. */
+  get handshake(): Handshake | null {
+    return this.client.handshake;
+  }
+
+  /** The next message. Rejects with `ClosedError` when the client stopped. */
+  async recv(): Promise<PongInbound> {
+    return decodePongInbound(await this.client.recv());
+  }
+
+  async *[Symbol.asyncIterator](): AsyncIterator<PongInbound> {
+    for await (const value of this.client) {
+      yield decodePongInbound(value);
+    }
   }
 
   /** Close the connection. It does not reconnect. */

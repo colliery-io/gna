@@ -192,6 +192,8 @@ pub enum ValidationFailureProperty {
 pub enum ChatInbound {
     ChatNotification(ChatNotificationPayload),
     AnnouncementMessage(AnnouncementPayload),
+    PongMessage(()),
+    ReportedMessage(()),
     /// A message that this SDK does not know, as JSON.
     Unknown(serde_json::Value),
 }
@@ -216,6 +218,18 @@ impl serde::Serialize for ChatInbound {
                 map.insert("payload".to_owned(), serde_json::to_value(payload).map_err(serde::ser::Error::custom)?);
                 map.serialize(serializer)
             }
+            Self::PongMessage(payload) => {
+                let mut map = serde_json::Map::new();
+                map.insert("action".to_owned(), serde_json::Value::from("pong"));
+                map.insert("payload".to_owned(), serde_json::to_value(payload).map_err(serde::ser::Error::custom)?);
+                map.serialize(serializer)
+            }
+            Self::ReportedMessage(payload) => {
+                let mut map = serde_json::Map::new();
+                map.insert("action".to_owned(), serde_json::Value::from("reported"));
+                map.insert("payload".to_owned(), serde_json::to_value(payload).map_err(serde::ser::Error::custom)?);
+                map.serialize(serializer)
+            }
             Self::Unknown(value) => value.serialize(serializer),
         }
     }
@@ -232,6 +246,14 @@ impl<'de> serde::Deserialize<'de> for ChatInbound {
         if tag == Some(serde_json::Value::from("announcement")) {
             let body = value.get("payload").cloned().unwrap_or(serde_json::Value::Null);
             return serde_json::from_value(body).map(Self::AnnouncementMessage).map_err(serde::de::Error::custom);
+        }
+        if tag == Some(serde_json::Value::from("pong")) {
+            let body = value.get("payload").cloned().unwrap_or(serde_json::Value::Null);
+            return serde_json::from_value(body).map(Self::PongMessage).map_err(serde::de::Error::custom);
+        }
+        if tag == Some(serde_json::Value::from("reported")) {
+            let body = value.get("payload").cloned().unwrap_or(serde_json::Value::Null);
+            return serde_json::from_value(body).map(Self::ReportedMessage).map_err(serde::de::Error::custom);
         }
         Ok(Self::Unknown(value))
     }
@@ -303,6 +325,7 @@ impl<'de> serde::Deserialize<'de> for ChatOutbound {
 pub enum RoomTopicInbound {
     RosterMessage(RosterPayload),
     RoomEvent(PostPayload),
+    PostedMessage(PostPayload),
     /// A message that this SDK does not know, as JSON.
     Unknown(serde_json::Value),
 }
@@ -327,6 +350,12 @@ impl serde::Serialize for RoomTopicInbound {
                 map.insert("payload".to_owned(), serde_json::to_value(payload).map_err(serde::ser::Error::custom)?);
                 map.serialize(serializer)
             }
+            Self::PostedMessage(payload) => {
+                let mut map = serde_json::Map::new();
+                map.insert("action".to_owned(), serde_json::Value::from("posted"));
+                map.insert("payload".to_owned(), serde_json::to_value(payload).map_err(serde::ser::Error::custom)?);
+                map.serialize(serializer)
+            }
             Self::Unknown(value) => value.serialize(serializer),
         }
     }
@@ -343,6 +372,10 @@ impl<'de> serde::Deserialize<'de> for RoomTopicInbound {
         if tag == Some(serde_json::Value::from("room_event")) {
             let body = value.get("payload").cloned().unwrap_or(serde_json::Value::Null);
             return serde_json::from_value(body).map(Self::RoomEvent).map_err(serde::de::Error::custom);
+        }
+        if tag == Some(serde_json::Value::from("posted")) {
+            let body = value.get("payload").cloned().unwrap_or(serde_json::Value::Null);
+            return serde_json::from_value(body).map(Self::PostedMessage).map_err(serde::de::Error::custom);
         }
         Ok(Self::Unknown(value))
     }
@@ -398,6 +431,45 @@ impl<'de> serde::Deserialize<'de> for RoomTopicOutbound {
     }
 }
 
+/// The messages that the client receives on channel `topic_hub`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TopicHubInbound {
+    PongMessage(()),
+    /// A message that this SDK does not know, as JSON.
+    Unknown(serde_json::Value),
+}
+
+impl TopicHubInbound {
+    /// The payload property whose value names the message.
+    pub const TAG: Option<&'static str> = Some("action");
+}
+
+impl serde::Serialize for TopicHubInbound {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::PongMessage(payload) => {
+                let mut map = serde_json::Map::new();
+                map.insert("action".to_owned(), serde_json::Value::from("pong"));
+                map.insert("payload".to_owned(), serde_json::to_value(payload).map_err(serde::ser::Error::custom)?);
+                map.serialize(serializer)
+            }
+            Self::Unknown(value) => value.serialize(serializer),
+        }
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for TopicHubInbound {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        let tag = value.get("action").cloned();
+        if tag == Some(serde_json::Value::from("pong")) {
+            let body = value.get("payload").cloned().unwrap_or(serde_json::Value::Null);
+            return serde_json::from_value(body).map(Self::PongMessage).map_err(serde::de::Error::custom);
+        }
+        Ok(Self::Unknown(value))
+    }
+}
+
 /// The messages that the client sends on channel `topic_hub`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TopicHubOutbound {
@@ -442,6 +514,7 @@ impl<'de> serde::Deserialize<'de> for TopicHubOutbound {
 pub enum TopicHubRoomTopicInbound {
     RoomEvent(PostPayload),
     RosterMessage(RosterPayload),
+    PostedMessage(PostPayload),
     /// A message that this SDK does not know, as JSON.
     Unknown(serde_json::Value),
 }
@@ -466,6 +539,12 @@ impl serde::Serialize for TopicHubRoomTopicInbound {
                 map.insert("payload".to_owned(), serde_json::to_value(payload).map_err(serde::ser::Error::custom)?);
                 map.serialize(serializer)
             }
+            Self::PostedMessage(payload) => {
+                let mut map = serde_json::Map::new();
+                map.insert("action".to_owned(), serde_json::Value::from("posted"));
+                map.insert("payload".to_owned(), serde_json::to_value(payload).map_err(serde::ser::Error::custom)?);
+                map.serialize(serializer)
+            }
             Self::Unknown(value) => value.serialize(serializer),
         }
     }
@@ -482,6 +561,10 @@ impl<'de> serde::Deserialize<'de> for TopicHubRoomTopicInbound {
         if tag == Some(serde_json::Value::from("roster")) {
             let body = value.get("payload").cloned().unwrap_or(serde_json::Value::Null);
             return serde_json::from_value(body).map(Self::RosterMessage).map_err(serde::de::Error::custom);
+        }
+        if tag == Some(serde_json::Value::from("posted")) {
+            let body = value.get("payload").cloned().unwrap_or(serde_json::Value::Null);
+            return serde_json::from_value(body).map(Self::PostedMessage).map_err(serde::de::Error::custom);
         }
         Ok(Self::Unknown(value))
     }

@@ -17,6 +17,7 @@ futures-util = { version = "0.3", default-features = false, features = ["sink", 
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+indexmap = { version = "2", features = ["serde"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 tokio = { version = "1", features = ["rt", "net", "macros", "time", "sync"] }
@@ -48,6 +49,61 @@ preserve_order = ["serde_json/preserve_order"]
 #[allow(unused_imports)]
 use super::types::*;
 use super::runtime::{Config, Error, Receiver, Sender, StateWatch};
+
+/// The client of channel `currencyInfo` (`/`).
+pub struct CurrencyInfoClient {
+    inner: super::runtime::Client<CurrencyInfoInbound, serde_json::Value>,
+}
+
+impl CurrencyInfoClient {
+    /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
+    pub fn url(server: &str) -> String {
+        let path = String::from("/");
+        let base = super::runtime::ws_base(server);
+        format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
+    }
+
+    /// Connect to the channel on a server, with the default config.
+    pub async fn connect(server: &str) -> Result<Self, Error> {
+        Self::connect_with(Config::new(Self::url(server))).await
+    }
+
+    /// Connect with a full config. `config.url` is the channel URL.
+    pub async fn connect_with(config: Config) -> Result<Self, Error> {
+        Ok(Self {
+            inner: super::runtime::Client::connect(config).await?,
+        })
+    }
+
+    /// The next message, or `None` when the client stopped.
+    pub async fn recv(&mut self) -> Option<Result<CurrencyInfoInbound, Error>> {
+        self.inner.recv().await
+    }
+
+    /// Split into a sending half (a `Sink`) and a receiving half (a `Stream`).
+    pub fn split(self) -> (Sender<serde_json::Value>, Receiver<CurrencyInfoInbound>) {
+        self.inner.split()
+    }
+
+    pub fn state(&self) -> StateWatch {
+        self.inner.state()
+    }
+
+    /// Counts of dropped messages.
+    pub fn dropped(&self) -> super::runtime::Dropped {
+        self.inner.dropped()
+    }
+
+    /// What the server answered to the current connection's handshake.
+    pub fn handshake(&self) -> super::runtime::HandshakeWatch {
+        self.inner.handshake()
+    }
+
+    /// Close the connection. It does not reconnect.
+    pub fn close(&self) {
+        self.inner.close();
+    }
+}
 
 /// The client of channel `heartbeat` (`/`).
 pub struct HeartbeatClient {
@@ -160,6 +216,61 @@ impl PingClient {
 
     /// Split into a sending half (a `Sink`) and a receiving half (a `Stream`).
     pub fn split(self) -> (Sender<PingOutbound>, Receiver<serde_json::Value>) {
+        self.inner.split()
+    }
+
+    pub fn state(&self) -> StateWatch {
+        self.inner.state()
+    }
+
+    /// Counts of dropped messages.
+    pub fn dropped(&self) -> super::runtime::Dropped {
+        self.inner.dropped()
+    }
+
+    /// What the server answered to the current connection's handshake.
+    pub fn handshake(&self) -> super::runtime::HandshakeWatch {
+        self.inner.handshake()
+    }
+
+    /// Close the connection. It does not reconnect.
+    pub fn close(&self) {
+        self.inner.close();
+    }
+}
+
+/// The client of channel `pong` (`/`).
+pub struct PongClient {
+    inner: super::runtime::Client<PongInbound, serde_json::Value>,
+}
+
+impl PongClient {
+    /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
+    pub fn url(server: &str) -> String {
+        let path = String::from("/");
+        let base = super::runtime::ws_base(server);
+        format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
+    }
+
+    /// Connect to the channel on a server, with the default config.
+    pub async fn connect(server: &str) -> Result<Self, Error> {
+        Self::connect_with(Config::new(Self::url(server))).await
+    }
+
+    /// Connect with a full config. `config.url` is the channel URL.
+    pub async fn connect_with(config: Config) -> Result<Self, Error> {
+        Ok(Self {
+            inner: super::runtime::Client::connect(config).await?,
+        })
+    }
+
+    /// The next message, or `None` when the client stopped.
+    pub async fn recv(&mut self) -> Option<Result<PongInbound, Error>> {
+        self.inner.recv().await
+    }
+
+    /// Split into a sending half (a `Sink`) and a receiving half (a `Stream`).
+    pub fn split(self) -> (Sender<serde_json::Value>, Receiver<PongInbound>) {
         self.inner.split()
     }
 

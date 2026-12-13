@@ -266,6 +266,7 @@ class RoomTopicClient:
         await self._client.close()
 
 
+_topic_hub_inbound: TypeAdapter[TopicHubInbound] = TypeAdapter(TopicHubInbound)
 _topic_hub_outbound: TypeAdapter[TopicHubOutbound] = TypeAdapter(TopicHubOutbound)
 
 
@@ -341,6 +342,29 @@ class TopicHubClient:
     async def send_ping_message(self, payload: None) -> None:
         """Send `PingMessage`."""
         await self.send(TopicHubOutboundPingMessage(payload=payload))
+
+    async def recv(self) -> TopicHubInbound:
+        """The next message. Raises `ClosedError` when the client stopped, or
+        `DecodeError` when a message does not decode and
+        `Config.skip_undecodable` is off."""
+        while True:
+            value = await self._client.recv()
+            try:
+                return _topic_hub_inbound.validate_python(value)
+            except ValidationError as e:
+                if not self._client.skip_undecodable():
+                    raise DecodeError(str(e)) from e
+
+    def __aiter__(self) -> TopicHubClient:
+        return self
+
+    async def __anext__(self) -> TopicHubInbound:
+        from ._runtime import ClosedError
+
+        try:
+            return await self.recv()
+        except ClosedError:
+            raise StopAsyncIteration from None
 
     async def close(self) -> None:
         """Close the connection. It does not reconnect."""

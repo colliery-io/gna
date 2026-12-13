@@ -204,6 +204,22 @@ class UnsubscribeSubscription(BaseModel):
     token: Token | None = Field(None, exclude_if=_is_none)
 
 
+class CurrencyInfoInboundUnknown(BaseModel):
+    """A message of `CurrencyInfoInbound` that this SDK does not know. Its fields are kept as they came."""
+
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
+
+
+class DummyCurrencyInfo(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    data: dict[str, Any] | None = Field(None, exclude_if=_is_none)
+
+    event: Literal["currencyInfo"] = "currencyInfo"
+
+    reqid: Reqid | None = Field(None, exclude_if=_is_none)
+
+
 class HeartbeatInboundUnknown(BaseModel):
     """A message of `HeartbeatInbound` that this SDK does not know. Its fields are kept as they came."""
 
@@ -220,6 +236,20 @@ class PingOutboundPing(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
     event: Literal["ping"] = "ping"
+
+    reqid: Reqid
+
+
+class PongInboundUnknown(BaseModel):
+    """A message of `PongInbound` that this SDK does not know. Its fields are kept as they came."""
+
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
+
+
+class PongInboundPong(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    event: Literal["pong"] = "pong"
 
     reqid: Reqid
 
@@ -273,6 +303,23 @@ Token = str
 """base64-encoded authentication token for private-data endpoints."""
 
 
+def _currency_info_inbound_tag(value: Any) -> str:
+    if isinstance(value, dict):
+        tag = value.get("event", None)
+    else:
+        tag = getattr(value, "event", None)
+    key = json.dumps(tag, ensure_ascii=False, separators=(",", ":"))
+    return key if key in ("\"currencyInfo\"", "\"subscriptionStatus\"", ) else "__unknown__"
+
+CurrencyInfoInbound = Annotated[
+    Annotated[DummyCurrencyInfo, Tag("\"currencyInfo\"")]
+    | Annotated[SubscriptionStatus, Tag("\"subscriptionStatus\"")]
+    | Annotated[CurrencyInfoInboundUnknown, Tag("__unknown__")],
+    Discriminator(_currency_info_inbound_tag),
+]
+"""The messages that the client receives on channel `currencyInfo`."""
+
+
 def _heartbeat_inbound_tag(value: Any) -> str:
     if isinstance(value, dict):
         tag = value.get("event", None)
@@ -303,6 +350,22 @@ PingOutbound = Annotated[
     Discriminator(_ping_outbound_tag),
 ]
 """The messages that the client sends on channel `ping`."""
+
+
+def _pong_inbound_tag(value: Any) -> str:
+    if isinstance(value, dict):
+        tag = value.get("event", None)
+    else:
+        tag = getattr(value, "event", None)
+    key = json.dumps(tag, ensure_ascii=False, separators=(",", ":"))
+    return key if key in ("\"pong\"", ) else "__unknown__"
+
+PongInbound = Annotated[
+    Annotated[PongInboundPong, Tag("\"pong\"")]
+    | Annotated[PongInboundUnknown, Tag("__unknown__")],
+    Discriminator(_pong_inbound_tag),
+]
+"""The messages that the client receives on channel `pong`."""
 
 
 def _subscribe_outbound_tag(value: Any) -> str:
@@ -367,9 +430,13 @@ SubscriptionStatusSuccessSubscription.model_rebuild()
 SystemStatus.model_rebuild()
 Unsubscribe.model_rebuild()
 UnsubscribeSubscription.model_rebuild()
+CurrencyInfoInboundUnknown.model_rebuild()
+DummyCurrencyInfo.model_rebuild()
 HeartbeatInboundUnknown.model_rebuild()
 PingOutboundUnknown.model_rebuild()
 PingOutboundPing.model_rebuild()
+PongInboundUnknown.model_rebuild()
+PongInboundPong.model_rebuild()
 SubscribeOutboundUnknown.model_rebuild()
 SystemStatusInboundUnknown.model_rebuild()
 UnsubscribeOutboundUnknown.model_rebuild()
@@ -391,9 +458,13 @@ __all__ = [
     "SystemStatus",
     "Unsubscribe",
     "UnsubscribeSubscription",
+    "CurrencyInfoInboundUnknown",
+    "DummyCurrencyInfo",
     "HeartbeatInboundUnknown",
     "PingOutboundUnknown",
     "PingOutboundPing",
+    "PongInboundUnknown",
+    "PongInboundPong",
     "SubscribeOutboundUnknown",
     "SystemStatusInboundUnknown",
     "UnsubscribeOutboundUnknown",
@@ -408,8 +479,10 @@ __all__ = [
     "Status",
     "SubscriptionStatus",
     "Token",
+    "CurrencyInfoInbound",
     "HeartbeatInbound",
     "PingOutbound",
+    "PongInbound",
     "SubscribeOutbound",
     "SystemStatusInbound",
     "UnsubscribeOutbound",

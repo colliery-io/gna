@@ -39,6 +39,80 @@ from ._runtime import Client, Config, DecodeError, Dropped, Handshake, State, ws
 from .types import *  # noqa: F403
 
 
+_currency_info_inbound: TypeAdapter[CurrencyInfoInbound] = TypeAdapter(CurrencyInfoInbound)
+
+
+class CurrencyInfoClient:
+    """The client of channel `currencyInfo` (`/`).
+    """
+
+    def __init__(self, client: Client) -> None:
+        self._client = client
+
+    @staticmethod
+    def url(server: str) -> str:
+        """The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`."""
+        path = "/"
+        return ws_base(server).rstrip("/") + "/" + path.lstrip("/")
+
+    @classmethod
+    async def connect(cls, server: str, **options: Any) -> CurrencyInfoClient:
+        """Connect to the channel on a server. `options` are `Config` fields."""
+        return await cls.connect_with(Config(cls.url(server), **options))
+
+    @classmethod
+    async def connect_with(cls, config: Config) -> CurrencyInfoClient:
+        """Connect with a full config. `config.url` is the channel URL."""
+        return cls(await Client.connect(config))
+
+    async def __aenter__(self) -> CurrencyInfoClient:
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        await self.close()
+
+    @property
+    def state(self) -> State:
+        return self._client.state
+
+    @property
+    def dropped(self) -> Dropped:
+        """Counts of dropped messages."""
+        return self._client.dropped
+
+    @property
+    def handshake(self) -> Handshake | None:
+        """What the server answered to the current connection's handshake."""
+        return self._client.handshake
+
+    async def recv(self) -> CurrencyInfoInbound:
+        """The next message. Raises `ClosedError` when the client stopped, or
+        `DecodeError` when a message does not decode and
+        `Config.skip_undecodable` is off."""
+        while True:
+            value = await self._client.recv()
+            try:
+                return _currency_info_inbound.validate_python(value)
+            except ValidationError as e:
+                if not self._client.skip_undecodable():
+                    raise DecodeError(str(e)) from e
+
+    def __aiter__(self) -> CurrencyInfoClient:
+        return self
+
+    async def __anext__(self) -> CurrencyInfoInbound:
+        from ._runtime import ClosedError
+
+        try:
+            return await self.recv()
+        except ClosedError:
+            raise StopAsyncIteration from None
+
+    async def close(self) -> None:
+        """Close the connection. It does not reconnect."""
+        await self._client.close()
+
+
 _heartbeat_inbound: TypeAdapter[HeartbeatInbound] = TypeAdapter(HeartbeatInbound)
 
 
@@ -188,6 +262,80 @@ class PingClient:
     async def send_ping(self, payload: Reqid) -> None:
         """Send `Ping`."""
         await self.send(PingOutboundPing(reqid=payload))
+
+    async def close(self) -> None:
+        """Close the connection. It does not reconnect."""
+        await self._client.close()
+
+
+_pong_inbound: TypeAdapter[PongInbound] = TypeAdapter(PongInbound)
+
+
+class PongClient:
+    """The client of channel `pong` (`/`).
+    """
+
+    def __init__(self, client: Client) -> None:
+        self._client = client
+
+    @staticmethod
+    def url(server: str) -> str:
+        """The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`."""
+        path = "/"
+        return ws_base(server).rstrip("/") + "/" + path.lstrip("/")
+
+    @classmethod
+    async def connect(cls, server: str, **options: Any) -> PongClient:
+        """Connect to the channel on a server. `options` are `Config` fields."""
+        return await cls.connect_with(Config(cls.url(server), **options))
+
+    @classmethod
+    async def connect_with(cls, config: Config) -> PongClient:
+        """Connect with a full config. `config.url` is the channel URL."""
+        return cls(await Client.connect(config))
+
+    async def __aenter__(self) -> PongClient:
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        await self.close()
+
+    @property
+    def state(self) -> State:
+        return self._client.state
+
+    @property
+    def dropped(self) -> Dropped:
+        """Counts of dropped messages."""
+        return self._client.dropped
+
+    @property
+    def handshake(self) -> Handshake | None:
+        """What the server answered to the current connection's handshake."""
+        return self._client.handshake
+
+    async def recv(self) -> PongInbound:
+        """The next message. Raises `ClosedError` when the client stopped, or
+        `DecodeError` when a message does not decode and
+        `Config.skip_undecodable` is off."""
+        while True:
+            value = await self._client.recv()
+            try:
+                return _pong_inbound.validate_python(value)
+            except ValidationError as e:
+                if not self._client.skip_undecodable():
+                    raise DecodeError(str(e)) from e
+
+    def __aiter__(self) -> PongClient:
+        return self
+
+    async def __anext__(self) -> PongInbound:
+        from ._runtime import ClosedError
+
+        try:
+            return await self.recv()
+        except ClosedError:
+            raise StopAsyncIteration from None
 
     async def close(self) -> None:
         """Close the connection. It does not reconnect."""
@@ -432,8 +580,10 @@ class UnsubscribeClient:
 
 # GNA-T-0061: export the clients and helpers, not the imports.
 __all__ = [
+    "CurrencyInfoClient",
     "HeartbeatClient",
     "PingClient",
+    "PongClient",
     "SubscribeClient",
     "SystemStatusClient",
     "UnsubscribeClient",

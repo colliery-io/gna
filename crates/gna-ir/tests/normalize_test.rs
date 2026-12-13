@@ -201,3 +201,125 @@ fn end_close_codes_and_a_code_in_both_lists() {
     .unwrap_err();
     assert!(err.contains("close code 1000 is in"), "{err}");
 }
+
+/// GNA-T-0080: an operation's reply and the messages' correlation IDs are in
+/// the IR, and reply messages join the inbound union of the client.
+#[test]
+fn replies_and_correlation_ids() {
+    let text = r##"
+asyncapi: 3.0.0
+info: { title: T, version: "1" }
+channels:
+  ws:
+    address: /
+    messages:
+      ping:
+        payload:
+          type: object
+          required: [event]
+          properties: { event: { const: ping }, reqid: { type: integer } }
+        correlationId: { location: "$message.payload#/reqid" }
+      pong:
+        payload:
+          type: object
+          required: [event]
+          properties: { event: { const: pong }, reqid: { type: integer } }
+        correlationId: { $ref: "#/components/correlationIds/reqid" }
+      status:
+        payload:
+          type: object
+          required: [event]
+          properties: { event: { const: status } }
+operations:
+  receivePing:
+    action: receive
+    channel: { $ref: "#/channels/ws" }
+    messages: [{ $ref: "#/channels/ws/messages/ping" }]
+    reply:
+      channel: { $ref: "#/channels/ws" }
+      messages: [{ $ref: "#/channels/ws/messages/pong" }]
+  sendStatus:
+    action: send
+    channel: { $ref: "#/channels/ws" }
+    messages: [{ $ref: "#/channels/ws/messages/status" }]
+components:
+  correlationIds:
+    reqid: { location: "$message.payload#/reqid", description: The request id }
+"##;
+    let ir = ir(text).unwrap();
+    let ping = ir
+        .operations
+        .iter()
+        .find(|o| o.name == "receivePing")
+        .unwrap();
+    let reply = ping.reply.as_ref().expect("a reply");
+    assert_eq!(reply.channel, "ws");
+    assert_eq!(reply.messages, ["pong"]);
+    assert_eq!(reply.address, None);
+    assert!(
+        ir.operations
+            .iter()
+            .find(|o| o.name == "sendStatus")
+            .unwrap()
+            .reply
+            .is_none()
+    );
+
+    let ws = &ir.channels[0];
+    let location = |key: &str| {
+        ws.messages
+            .iter()
+            .find(|m| m.key == key)
+            .and_then(|m| m.correlation_id.as_ref())
+            .map(|c| c.location.clone())
+    };
+    assert_eq!(location("ping").as_deref(), Some("$message.payload#/reqid"));
+    assert_eq!(location("pong").as_deref(), Some("$message.payload#/reqid"));
+    assert_eq!(location("status"), None);
+
+    // The server sends status and pong (the reply to ping): both inbound.
+    let inbound: Vec<&str> = ws
+        .inbound
+        .as_ref()
+        .unwrap()
+        .members
+        .iter()
+        .map(|m| m.message.as_str())
+        .collect();
+    assert_eq!(inbound, ["status", "pong"]);
+    let outbound: Vec<&str> = ws
+        .outbound
+        .as_ref()
+        .unwrap()
+        .members
+        .iter()
+        .map(|m| m.message.as_str())
+        .collect();
+    assert_eq!(outbound, ["ping"]);
+}
+
+/// GNA-T-0080: a reply address and a reply with no channel (the operation's
+/// channel) and no messages (all of the reply channel's).
+#[test]
+fn a_reply_address_and_defaults() {
+    let text = r##"
+asyncapi: 3.0.0
+info: { title: T, version: "1" }
+channels:
+  ws:
+    address: /
+    messages:
+      ask: { payload: { type: object, properties: { a: { type: string } } } }
+operations:
+  ask:
+    action: receive
+    channel: { $ref: "#/channels/ws" }
+    reply:
+      address: { location: "$message.header#/replyTo" }
+"##;
+    let ir = ir(text).unwrap();
+    let reply = ir.operations[0].reply.as_ref().unwrap();
+    assert_eq!(reply.channel, "ws");
+    assert_eq!(reply.messages, ["ask"]);
+    assert_eq!(reply.address.as_deref(), Some("$message.header#/replyTo"));
+}
