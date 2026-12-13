@@ -69,6 +69,8 @@ pub enum Error {
     Shape { path: String, message: String },
     /// The document has the right shape but breaks a rule of its version.
     Invalid { errors: Vec<String> },
+    /// A `$ref` to another file could not be loaded (GNA-T-0092).
+    Reference { reference: String, message: String },
 }
 
 impl fmt::Display for Error {
@@ -82,6 +84,9 @@ impl fmt::Display for Error {
                 "AsyncAPI version {v} is not supported (use 2.6.0, 3.0.0 or 3.1.0)"
             ),
             Self::Shape { path, message } => write!(f, "at {path}: {message}"),
+            Self::Reference { reference, message } => {
+                write!(f, "cannot load `$ref: {reference}`: {message}")
+            }
             Self::Invalid { errors } => {
                 write!(f, "{} errors found:", errors.len())?;
                 for e in errors {
@@ -101,16 +106,26 @@ pub fn load_path(path: &Path) -> Result<Loaded, Error> {
         path: path.to_path_buf(),
         source,
     })?;
-    load_str(&text)
+    // References to other files load from the document's folder (GNA-T-0092).
+    let base = path.parent().unwrap_or(Path::new("."));
+    load_text(&text, Some(base))
 }
 
-/// Load a document from its text, YAML or JSON.
+/// Load a document from its text, YAML or JSON. A `$ref` to another file is
+/// not loaded: there is no folder to load it from (use [`load_path`]).
 pub fn load_str(text: &str) -> Result<Loaded, Error> {
+    load_text(text, None)
+}
+
+fn load_text(text: &str, base: Option<&Path>) -> Result<Loaded, Error> {
     // JSON is read by the YAML reader too: YAML 1.2 is a superset of JSON.
     let value: Value = crate::yaml::from_str(text).map_err(|e| Error::Syntax {
         message: e.to_string(),
     })?;
     let mut value = value;
+    if let Some(base) = base {
+        crate::external::inline_files(&mut value, base)?;
+    }
     let found = value
         .get("asyncapi")
         .and_then(Value::as_str)
