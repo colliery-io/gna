@@ -116,11 +116,10 @@ fn a_recursive_inline_schema_is_an_error() {
     assert!(err.contains("refers to itself"), "{err}");
 }
 
-/// Avro is read since GNA-T-0093; another format, such as Protobuf, is not.
 #[test]
-fn a_protobuf_payload_is_an_error() {
+fn an_avro_payload_is_an_error() {
     let err = ir(&doc(
-        r#"{ schemaFormat: "application/vnd.google.protobuf;version=3", schema: "message M {}" }"#,
+        r#"{ schemaFormat: "application/vnd.apache.avro;version=1.9.0", schema: { type: record } }"#,
         "{}",
     ))
     .unwrap_err();
@@ -424,102 +423,4 @@ components:
     let operation = ir.operations[0].kafka.as_ref().unwrap();
     assert_eq!(operation.group_id.as_deref(), Some("order-service"));
     assert_eq!(operation.client_id.as_deref(), Some("orders-1"));
-}
-
-fn avro_doc(schema: &str, key: &str) -> String {
-    format!(
-        r##"
-asyncapi: 3.0.0
-info: {{ title: T, version: "1" }}
-channels:
-  orders:
-    address: orders
-    messages:
-      order:
-        bindings:
-          kafka:
-            key: {key}
-        payload:
-          schemaFormat: application/vnd.apache.avro+json;version=1.9.0
-          schema: {schema}
-operations:
-  sendOrders:
-    action: send
-    channel: {{ $ref: "#/channels/orders" }}
-"##
-    )
-}
-
-/// GNA-T-0093: an Avro payload converts to IR schemas, and the message keeps
-/// the raw schema; an Avro key converts the same way.
-#[test]
-fn avro_payloads_convert() {
-    let schema = r#"{
-      "type": "record", "name": "Order", "namespace": "shop", "doc": "An order.",
-      "fields": [
-        { "name": "id", "type": { "type": "string", "logicalType": "uuid" } },
-        { "name": "count", "type": "int" },
-        { "name": "total", "type": "long", "default": 0 },
-        { "name": "price", "type": { "type": "bytes", "logicalType": "decimal", "precision": 10, "scale": 2 } },
-        { "name": "at", "type": { "type": "long", "logicalType": "timestamp-millis" } },
-        { "name": "day", "type": { "type": "int", "logicalType": "date" } },
-        { "name": "status", "type": { "type": "enum", "name": "Status", "symbols": ["NEW", "DONE"] } },
-        { "name": "tags", "type": { "type": "array", "items": "string" } },
-        { "name": "attrs", "type": { "type": "map", "values": "double" } },
-        { "name": "note", "type": ["null", "string"], "default": null },
-        { "name": "hash", "type": { "type": "fixed", "name": "Hash", "size": 16 } },
-        { "name": "item", "type": { "type": "record", "name": "Item", "fields": [ { "name": "sku", "type": "string" } ] } },
-        { "name": "again", "type": "Item" }
-      ]
-    }"#;
-    let ir = ir(&avro_doc(schema, r#""string""#)).unwrap();
-    let message = &ir.channels[0].messages[0];
-    assert_eq!(message.avro_schema.as_ref().unwrap()["name"], "Order");
-    let payload = message.payload.as_ref().unwrap();
-    assert_eq!(payload.title.as_deref(), Some("Order"));
-    assert_eq!(payload.description.as_deref(), Some("An order."));
-    let SchemaKind::Object { properties, .. } = &payload.kind else {
-        panic!("{payload:?}");
-    };
-    let field = |name: &str| &properties.iter().find(|p| p.name == name).unwrap().schema;
-    let required = |name: &str| properties.iter().find(|p| p.name == name).unwrap().required;
-    assert_eq!(field("id").format.as_deref(), Some("uuid"));
-    assert_eq!(field("count").format.as_deref(), Some("int32"));
-    assert_eq!(field("total").format.as_deref(), Some("int64"));
-    assert!(!required("total") && required("count"));
-    assert_eq!(field("price").format.as_deref(), Some("decimal(10,2)"));
-    assert_eq!(field("at").format.as_deref(), Some("timestamp-millis"));
-    assert_eq!(field("day").format.as_deref(), Some("date"));
-    assert_eq!(
-        field("status").enum_values,
-        [serde_json::json!("NEW"), serde_json::json!("DONE")]
-    );
-    assert!(matches!(field("tags").kind, SchemaKind::Array { .. }));
-    assert!(matches!(
-        &field("attrs").kind,
-        SchemaKind::Object {
-            additional_properties: AdditionalProperties::Schema(_),
-            ..
-        }
-    ));
-    assert!(field("note").nullable && !required("note"));
-    assert_eq!(field("hash").title.as_deref(), Some("Hash"));
-    assert_eq!(field("again").title.as_deref(), Some("Item"));
-
-    let key = message.kafka.as_ref().unwrap().key_schema.as_ref().unwrap();
-    assert!(matches!(key.kind, SchemaKind::String));
-}
-
-/// GNA-T-0093: what Avro conversion refuses, with clear errors.
-#[test]
-fn avro_limits_are_clear_errors() {
-    let union = r#"{ "type": "record", "name": "U", "fields": [ { "name": "x", "type": ["int", "string"] } ] }"#;
-    let err = ir(&avro_doc(union, r#""string""#)).unwrap_err();
-    assert!(err.contains("more than one type besides null"), "{err}");
-    let recursive = r#"{ "type": "record", "name": "Node", "fields": [ { "name": "next", "type": ["null", "Node"] } ] }"#;
-    let err = ir(&avro_doc(recursive, r#""string""#)).unwrap_err();
-    assert!(err.contains("refers to itself"), "{err}");
-    let remote = r#"{ "$ref": "https://example.com/Order.avsc" }"#;
-    let err = ir(&avro_doc(remote, r#""string""#)).unwrap_err();
-    assert!(err.contains("download the file"), "{err}");
 }

@@ -1,7 +1,7 @@
 # Corpus documents that load but have no IR: they use a feature Gná does not support yet,
 # or a channel has messages that Gná cannot tell apart (GNA-T-0006).
 # Format: <path from corpus/> | <text in the error>
-asyncapi-spec/3.1/adeo-kafka-request-reply-asyncapi.yml | the remote reference
+asyncapi-spec/3.1/adeo-kafka-request-reply-asyncapi.yml | schema format `application/vnd.apache.avro;version=1.9.0` is not supported
 asyncapi-spec/2.6/gitter-streaming.yml | messages `chatMessage`, `heartbeat` have no tag
 asyncapi-spec/3.0/gitter-streaming-asyncapi.yml | messages `chatMessage`, `heartbeat` have no tag
 asyncapi-spec/3.1/gitter-streaming-asyncapi.yml | messages `chatMessage`, `heartbeat` have no tag

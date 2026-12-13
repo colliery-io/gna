@@ -283,31 +283,9 @@ impl<'a> Doc<'a> {
             }
             None => None,
         };
-        // The raw Avro schema of an Avro payload (GNA-T-0093).
-        let avro_schema = message
-            .get("payload")
-            .and_then(Value::as_object)
-            .filter(|o| is_multi_format(o))
-            .filter(|o| {
-                o.get("schemaFormat")
-                    .and_then(Value::as_str)
-                    .is_some_and(crate::avro::is_avro_format)
-            })
-            .map(|o| o["schema"].clone());
-        let key_schema = match self.kafka_binding(message, &at)?.and_then(|k| k.get("key")) {
-            Some(key) if avro_schema.is_some() => Some(crate::avro::convert(
-                key,
-                &format!("{at}/bindings/kafka/key"),
-            )?),
-            Some(key) => {
-                Some(SchemaBuilder::new(self).build(key, &format!("{at}/bindings/kafka/key"))?)
-            }
-            None => None,
-        };
         let kafka = self
             .kafka_binding(message, &at)?
             .map(|k| crate::KafkaMessage {
-                key_schema: key_schema.clone(),
                 key: k.get("key").cloned(),
                 schema_id_location: string(k, "schemaIdLocation"),
                 schema_id_payload_encoding: k.get("schemaIdPayloadEncoding").and_then(
@@ -323,7 +301,6 @@ impl<'a> Doc<'a> {
             frame,
             correlation_id,
             kafka,
-            avro_schema,
             key: key.to_owned(),
             name: string(message, "name"),
             title: string(message, "title"),
@@ -344,17 +321,12 @@ impl<'a> Doc<'a> {
             && is_multi_format(object)
         {
             if let Some(format) = object.get("schemaFormat").and_then(Value::as_str)
-                && crate::avro::is_avro_format(format)
-            {
-                return crate::avro::convert(&object["schema"], &format!("{pointer}/schema"));
-            }
-            if let Some(format) = object.get("schemaFormat").and_then(Value::as_str)
                 && !is_json_schema_format(format)
             {
                 return Err(Error::new(
                     pointer,
                     format!(
-                        "schema format `{format}` is not supported (use AsyncAPI Schema, JSON Schema or Avro)"
+                        "schema format `{format}` is not supported (use AsyncAPI Schema or JSON Schema)"
                     ),
                 ));
             }

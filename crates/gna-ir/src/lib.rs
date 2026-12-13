@@ -12,7 +12,6 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-mod avro;
 mod normalize;
 mod schema;
 mod unions;
@@ -155,10 +154,6 @@ pub struct KafkaMessage {
     /// schema).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<Value>,
-    /// The key as an IR schema: Avro when the payload is Avro, else JSON
-    /// Schema (GNA-T-0093).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub key_schema: Option<Schema>,
     /// `header` or `payload`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schema_id_location: Option<String>,
@@ -279,10 +274,6 @@ pub struct Message {
     pub correlation_id: Option<CorrelationId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kafka: Option<KafkaMessage>,
-    /// The Avro schema of the payload, as the document gives it (files
-    /// loaded), when the payload is Avro (GNA-T-0093). The codecs need it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub avro_schema: Option<Value>,
 }
 
 /// A server variable: `{name}` in the host or the pathname.
