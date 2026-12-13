@@ -309,3 +309,96 @@ fn samples_of_every_corpus_document_carry_their_tag() {
     }
     assert!(checked > 20, "{checked}");
 }
+
+fn chat(text: &str) -> Value {
+    json!({ "type": "chat.message", "room": "lobby", "text": text, "timestamp": 1, "username": "sam" })
+}
+
+fn join(name: &str) -> Value {
+    json!({ "type": "user.join", "username": name, "room": "lobby" })
+}
+
+/// GNA-T-0086: `correlate` copies the request's ID into the reply, and
+/// `later` replies without blocking the read, so replies can pass each other.
+#[tokio::test]
+async fn it_correlates_and_replies_out_of_order() {
+    let reply = |from: &str| Step::Correlate {
+        value: json!({ "type": "user.join", "room": "lobby" }),
+        from: from.into(),
+        to: Some("/username".into()),
+    };
+    let script = one(ConnectionScript {
+        replies: vec![
+            Reply {
+                tag: Some(json!("chat.message")),
+                steps: vec![Step::Later {
+                    ms: 300,
+                    steps: vec![reply("/text")],
+                }],
+            },
+            Reply {
+                tag: Some(json!("user.join")),
+                steps: vec![reply("/username")],
+            },
+        ],
+        ..Default::default()
+    });
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let (mut ws, _) = tokio_tungstenite::connect_async(mock.channel_url("chat").unwrap())
+        .await
+        .unwrap();
+    ws.send(Message::text(chat("slow-1").to_string()))
+        .await
+        .unwrap();
+    ws.send(Message::text(join("fast-2").to_string()))
+        .await
+        .unwrap();
+    let first = next_json(&mut ws).await.unwrap();
+    let second = next_json(&mut ws).await.unwrap();
+    assert_eq!(first["username"], "fast-2", "{first}");
+    assert_eq!(second["username"], "slow-1", "{second}");
+}
+
+/// GNA-T-0086: a drop ends the connection, and a `later` reply that is still
+/// waiting never goes out.
+#[tokio::test]
+async fn a_drop_cancels_a_later_reply() {
+    let script = one(ConnectionScript {
+        replies: vec![Reply {
+            tag: Some(json!("chat.message")),
+            steps: vec![
+                Step::Later {
+                    ms: 200,
+                    steps: vec![Step::Echo],
+                },
+                Step::Drop,
+            ],
+        }],
+        ..Default::default()
+    });
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let (mut ws, _) = tokio_tungstenite::connect_async(mock.channel_url("chat").unwrap())
+        .await
+        .unwrap();
+    ws.send(Message::text(chat("x").to_string())).await.unwrap();
+    assert_eq!(next_json(&mut ws).await, None);
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    let sent = mock
+        .events()
+        .iter()
+        .filter(|e| matches!(e, Event::Sent { .. }))
+        .count();
+    assert_eq!(sent, 0, "{:?}", mock.events());
+}
+
+/// GNA-T-0086: the steps parse from the JSON script of the mock binary.
+#[test]
+fn the_new_steps_parse_from_json() {
+    let steps: Vec<Step> = serde_json::from_value(json!([
+        { "correlate": { "value": { "type": "pong" }, "from": "/reqid" } },
+        { "later": { "ms": 50, "steps": ["echo", "drop"] } },
+    ]))
+    .unwrap();
+    assert!(matches!(&steps[0], Step::Correlate { to: None, .. }));
+    assert!(matches!(&steps[1], Step::Later { ms: 50, steps } if steps.len() == 2));
+}

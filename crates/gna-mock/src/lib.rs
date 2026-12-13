@@ -91,6 +91,22 @@ pub enum Step {
     SendSamples,
     /// Send back the message that the reply matched.
     Echo,
+    /// Send `value` with the correlation ID of the request: the value at
+    /// the JSON pointer `from` in the request goes to the pointer `to`
+    /// (default: `from`) in `value` (GNA-T-0086).
+    Correlate {
+        value: Value,
+        from: String,
+        #[serde(default)]
+        to: Option<String>,
+    },
+    /// Run `steps` after `ms`, in a task of its own: the mock keeps reading
+    /// meanwhile, so replies can come late or out of order (GNA-T-0086).
+    /// `sleep_ms` blocks reading; this does not.
+    Later {
+        ms: u64,
+        steps: Vec<Step>,
+    },
     SleepMs(u64),
     /// Close with this code.
     Close(u16),
@@ -391,13 +407,15 @@ async fn serve(
         .flat_map(|c| inbound_samples(c, &ir))
         .collect();
 
-    let (mut sink, mut stream) = ws.split();
-    let mut out = Out {
+    let (sink, mut stream) = ws.split();
+    let out = Out {
         connection,
-        state: &state,
-        samples: &samples,
+        state: state.clone(),
+        samples: Arc::new(samples),
+        sink: Arc::new(tokio::sync::Mutex::new(Some(sink))),
     };
-    if !out.run(&mut sink, &script.on_connect, None).await {
+    if !out.run(&script.on_connect, None).await {
+        out.close().await;
         state.record(Event::Disconnected { connection });
         return;
     }
@@ -429,21 +447,14 @@ async fn serve(
         let message: Value = match serde_json::from_str(&text) {
             Ok(v) => v,
             Err(e) => {
-                reject(
-                    &state,
-                    connection,
-                    &mut sink,
-                    text,
-                    format!("not JSON: {e}"),
-                )
-                .await;
+                out.reject(text, format!("not JSON: {e}")).await;
                 break;
             }
         };
         let tag = match accept(&outbound, &message) {
             Ok(tag) => tag,
             Err(reason) => {
-                reject(&state, connection, &mut sink, text, reason).await;
+                out.reject(text, reason).await;
                 break;
             }
         };
@@ -457,37 +468,52 @@ async fn serve(
             .iter()
             .find(|r| r.tag.is_none() || r.tag == tag);
         if let Some(reply) = reply
-            && !out.run(&mut sink, &reply.steps, Some(&message)).await
+            && !out.run(&reply.steps, Some(&message)).await
         {
             break;
         }
     }
+    // Close the socket now, also when a `later` step still holds the sink.
+    out.close().await;
     state.record(Event::Disconnected { connection });
 }
 
 type Sink = futures_util::stream::SplitSink<tokio_tungstenite::WebSocketStream<TcpStream>, Message>;
 
-struct Out<'a> {
+/// The send side of a connection. `Later` steps share it; `None` once the
+/// connection ended.
+#[derive(Clone)]
+struct Out {
     connection: usize,
-    state: &'a State,
-    samples: &'a [Value],
+    state: Arc<State>,
+    samples: Arc<Vec<Value>>,
+    sink: Arc<tokio::sync::Mutex<Option<Sink>>>,
 }
 
-impl Out<'_> {
-    /// Run steps. False when the connection ended.
-    async fn run(&mut self, sink: &mut Sink, steps: &[Step], echo: Option<&Value>) -> bool {
+impl Out {
+    /// Run steps. False when the connection ended. Boxed: a `later` step
+    /// runs steps in a task of its own.
+    fn run<'a>(
+        &'a self,
+        steps: &'a [Step],
+        echo: Option<&'a Value>,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = bool> + Send + 'a>> {
+        Box::pin(async move { self.run_steps(steps, echo).await })
+    }
+
+    async fn run_steps(&self, steps: &[Step], echo: Option<&Value>) -> bool {
         for step in steps {
             match step {
-                Step::Send(value) => self.send(sink, value).await,
+                Step::Send(value) => self.send(value).await,
                 Step::SendText(text) => {
-                    let _ = sink.send(Message::text(text.clone())).await;
+                    self.raw(Message::text(text.clone())).await;
                 }
                 Step::SendInvalidUtf8 => {
                     use tokio_tungstenite::tungstenite::protocol::frame::Frame;
                     use tokio_tungstenite::tungstenite::protocol::frame::coding::{Data, OpCode};
                     let frame =
                         Frame::message(vec![0xff, 0xfe, 0xfd], OpCode::Data(Data::Text), true);
-                    let _ = sink.send(Message::Frame(frame)).await;
+                    self.raw(Message::Frame(frame)).await;
                 }
                 Step::SendPadded { value, bytes } => {
                     let mut value = value.clone();
@@ -499,11 +525,10 @@ impl Out<'_> {
                             Value::from("x".repeat(bytes.saturating_sub(base))),
                         );
                     }
-                    let _ = sink.send(Message::text(value.to_string())).await;
+                    self.raw(Message::text(value.to_string())).await;
                 }
                 Step::SendBinary(value) => {
-                    let _ = sink
-                        .send(Message::binary(value.to_string().into_bytes()))
+                    self.raw(Message::binary(value.to_string().into_bytes()))
                         .await;
                     self.state.record(Event::Sent {
                         connection: self.connection,
@@ -511,14 +536,33 @@ impl Out<'_> {
                     });
                 }
                 Step::SendSamples => {
-                    for value in self.samples {
-                        self.send(sink, value).await;
+                    for value in self.samples.iter() {
+                        self.send(value).await;
                     }
                 }
                 Step::Echo => {
                     if let Some(value) = echo {
-                        self.send(sink, value).await;
+                        self.send(value).await;
                     }
+                }
+                Step::Correlate { value, from, to } => {
+                    let mut value = value.clone();
+                    if let Some(id) = echo.and_then(|e| e.pointer(from)) {
+                        set_pointer(&mut value, to.as_deref().unwrap_or(from), id.clone());
+                    }
+                    self.send(&value).await;
+                }
+                Step::Later { ms, steps } => {
+                    let out = self.clone();
+                    let steps = steps.clone();
+                    let echo = echo.cloned();
+                    let ms = *ms;
+                    tokio::spawn(async move {
+                        tokio::time::sleep(Duration::from_millis(ms)).await;
+                        if !out.run(&steps, echo.as_ref()).await {
+                            out.close().await;
+                        }
+                    });
                 }
                 Step::SleepMs(ms) => tokio::time::sleep(Duration::from_millis(*ms)).await,
                 Step::Close(code) => {
@@ -526,35 +570,74 @@ impl Out<'_> {
                         code: CloseCode::from(*code),
                         reason: "closed by the mock".into(),
                     };
-                    let _ = sink.send(Message::Close(Some(frame))).await;
+                    self.raw(Message::Close(Some(frame))).await;
                     return false;
                 }
-                Step::Drop => return false,
+                Step::Drop => {
+                    self.close().await;
+                    return false;
+                }
             }
         }
         true
     }
 
-    async fn send(&mut self, sink: &mut Sink, value: &Value) {
-        let _ = sink.send(Message::text(value.to_string())).await;
-        self.state.record(Event::Sent {
+    /// Send a frame, when the connection is still open.
+    async fn raw(&self, message: Message) -> bool {
+        match self.sink.lock().await.as_mut() {
+            Some(sink) => sink.send(message).await.is_ok(),
+            None => false,
+        }
+    }
+
+    async fn send(&self, value: &Value) {
+        if self.raw(Message::text(value.to_string())).await {
+            self.state.record(Event::Sent {
+                connection: self.connection,
+                message: value.clone(),
+            });
+        }
+    }
+
+    /// Drop the send side: with the read side gone too, the TCP connection
+    /// closes.
+    async fn close(&self) {
+        self.sink.lock().await.take();
+    }
+
+    async fn reject(&self, text: String, reason: String) {
+        self.state.record(Event::Rejected {
             connection: self.connection,
-            message: value.clone(),
+            text,
+            reason: reason.clone(),
         });
+        let frame = CloseFrame {
+            code: CloseCode::Policy,
+            reason: reason.chars().take(100).collect::<String>().into(),
+        };
+        self.raw(Message::Close(Some(frame))).await;
     }
 }
 
-async fn reject(state: &State, connection: usize, sink: &mut Sink, text: String, reason: String) {
-    state.record(Event::Rejected {
-        connection,
-        text,
-        reason: reason.clone(),
-    });
-    let frame = CloseFrame {
-        code: CloseCode::Policy,
-        reason: reason.chars().take(100).collect::<String>().into(),
-    };
-    let _ = sink.send(Message::Close(Some(frame))).await;
+/// Set the value at a JSON pointer, making objects on the way.
+fn set_pointer(target: &mut Value, pointer: &str, value: Value) {
+    let mut current = target;
+    let tokens: Vec<String> = pointer
+        .split('/')
+        .skip(1)
+        .map(|t| t.replace("~1", "/").replace("~0", "~"))
+        .collect();
+    for (i, token) in tokens.iter().enumerate() {
+        if !current.is_object() {
+            *current = Value::Object(Default::default());
+        }
+        let map = current.as_object_mut().expect("an object");
+        if i + 1 == tokens.len() {
+            map.insert(token.clone(), value);
+            return;
+        }
+        current = map.entry(token.clone()).or_insert(Value::Null);
+    }
 }
 
 /// Check a client message against the outbound unions of its route. Gives
