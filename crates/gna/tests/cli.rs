@@ -324,3 +324,111 @@ fn the_written_templates_give_the_built_in_output() {
         let _ = std::fs::remove_dir_all(&templates);
     }
 }
+
+/// A small AsyncAPI 3 document with these servers (YAML under `servers:`).
+fn document_with_servers(name: &str, servers: &str) -> std::path::PathBuf {
+    let dir = scratch(name);
+    std::fs::create_dir_all(&dir).unwrap();
+    let servers = if servers.is_empty() {
+        String::new()
+    } else {
+        format!("servers:\n{servers}")
+    };
+    let doc = format!(
+        "asyncapi: 3.0.0\ninfo:\n  title: Feed\n  version: 1.0.0\n{servers}\
+         channels:\n  feed:\n    address: /feed\n    messages:\n      tick:\n        payload:\n          type: object\n          properties:\n            n: {{ type: integer }}\n\
+         operations:\n  sendFeed:\n    action: send\n    channel: {{ $ref: '#/channels/feed' }}\n"
+    );
+    let path = dir.join("feed.yaml");
+    std::fs::write(&path, doc).unwrap();
+    path
+}
+
+fn generate_rust(doc: &std::path::Path, extra: &[&str]) -> std::process::Output {
+    let out = doc.parent().unwrap().join("out");
+    let mut args = vec![
+        "generate",
+        doc.to_str().unwrap(),
+        "--lang",
+        "rust",
+        "--out",
+        out.to_str().unwrap(),
+    ];
+    args.extend(extra);
+    gna(&args)
+}
+
+/// GNA-T-0078: a document with no ws or wss server stops generation, with
+/// the servers in the error; nothing is written.
+#[test]
+fn a_document_with_no_websocket_server_fails() {
+    let out = scratch("kafka-only");
+    let output = gna(&[
+        "generate",
+        &corpus("asyncapi-spec/3.0/streetlights-kafka-asyncapi.yml"),
+        "--lang",
+        "rust",
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "{stderr}");
+    assert!(
+        stderr.contains("no server of the document has the protocol ws or wss"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("`mtls-connections` (kafka-secure)"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("--allow-any-protocol"), "{stderr}");
+    assert!(!out.exists());
+}
+
+/// GNA-T-0078: --allow-any-protocol and --types-only generate anyway.
+#[test]
+fn allow_any_protocol_and_types_only_generate_for_kafka() {
+    let doc = corpus("asyncapi-spec/3.0/streetlights-kafka-asyncapi.yml");
+    for flag in ["--allow-any-protocol", "--types-only"] {
+        let out = scratch(&format!("kafka{flag}"));
+        let output = gna(&[
+            "generate",
+            &doc,
+            "--lang",
+            "rust",
+            "--out",
+            out.to_str().unwrap(),
+            flag,
+        ]);
+        assert!(output.status.success(), "{flag}: {output:?}");
+        assert!(out.join("Cargo.toml").exists(), "{flag}");
+    }
+}
+
+/// GNA-T-0078: next to a WebSocket server, a server of another protocol
+/// gives a warning that names it.
+#[test]
+fn a_server_of_another_protocol_warns() {
+    let doc = document_with_servers(
+        "mixed",
+        "  live:\n    host: example.com\n    protocol: WSS\n  broker:\n    host: example.com\n    protocol: mqtt\n",
+    );
+    let output = generate_rust(&doc, &[]);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    assert!(
+        stderr.contains("warning: server `broker` has the protocol mqtt"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("`live`"), "{stderr}");
+}
+
+/// GNA-T-0078: a document with no servers generates with no warning.
+#[test]
+fn a_document_with_no_servers_generates() {
+    let doc = document_with_servers("no-servers", "");
+    let output = generate_rust(&doc, &[]);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    assert!(!stderr.contains("protocol"), "{stderr}");
+}

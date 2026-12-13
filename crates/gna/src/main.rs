@@ -47,6 +47,10 @@ enum Command {
         /// the same name; `gna templates` writes the built-in set.
         #[arg(long)]
         templates: Option<PathBuf>,
+        /// Generate a client for a document with no `ws` or `wss` server.
+        /// gna generates WebSocket clients only.
+        #[arg(long)]
+        allow_any_protocol: bool,
     },
     /// Write the built-in templates of a language, as a start for
     /// `generate --templates`.
@@ -123,6 +127,7 @@ fn main() -> ExitCode {
             types_only,
             rust_dependencies,
             templates,
+            allow_any_protocol,
         } => generate(
             &document,
             lang,
@@ -135,7 +140,10 @@ fn main() -> ExitCode {
                 rust_dependencies,
             },
             gna_codegen::model::ModelOptions { typed_formats },
-            templates.as_deref(),
+            &Inputs {
+                templates: templates.as_deref(),
+                allow_any_protocol,
+            },
         ),
         Command::Templates { lang, out } => write_templates(lang, &out),
         Command::Ir {
@@ -173,6 +181,47 @@ fn load(document: &Path, document_describes: gna_ir::Side) -> Result<gna_ir::Ir,
     gna_ir::normalize(&loaded, options).map_err(|e| fail(document, &e))
 }
 
+/// More inputs of `gna generate`.
+struct Inputs<'a> {
+    templates: Option<&'a Path>,
+    allow_any_protocol: bool,
+}
+
+/// gna generates WebSocket clients only (GNA-T-0078). With no `ws` or `wss`
+/// server the client can never connect: an error, unless allowed. Servers
+/// of other protocols next to WebSocket ones give a warning each. A document
+/// with no servers is fine: the URL helper takes the server.
+fn check_protocols(ir: &gna_ir::Ir, allow_any: bool) -> Result<Vec<String>, String> {
+    let websocket = |s: &&gna_ir::Server| {
+        s.protocol.eq_ignore_ascii_case("ws") || s.protocol.eq_ignore_ascii_case("wss")
+    };
+    let others: Vec<&gna_ir::Server> = ir.servers.iter().filter(|s| !websocket(s)).collect();
+    if others.is_empty() {
+        return Ok(Vec::new());
+    }
+    let list = others
+        .iter()
+        .map(|s| format!("`{}` ({})", s.name, s.protocol))
+        .collect::<Vec<_>>()
+        .join(", ");
+    if !ir.servers.iter().any(|s| websocket(&s)) && !allow_any {
+        return Err(format!(
+            "no server of the document has the protocol ws or wss (servers: {list}). \
+             gna generates WebSocket clients only. Give --allow-any-protocol to \
+             generate anyway, or --types-only for the types only"
+        ));
+    }
+    Ok(others
+        .iter()
+        .map(|s| {
+            format!(
+                "server `{}` has the protocol {}: the client connects with WebSocket only",
+                s.name, s.protocol
+            )
+        })
+        .collect())
+}
+
 /// `gna generate`: write an SDK package.
 fn generate(
     document: &Path,
@@ -181,9 +230,9 @@ fn generate(
     document_describes: gna_ir::Side,
     options: gna_codegen::package::PackageOptions,
     model_options: gna_codegen::model::ModelOptions,
-    templates: Option<&Path>,
+    inputs: &Inputs,
 ) -> ExitCode {
-    let templates = match read_templates(lang, templates) {
+    let templates = match read_templates(lang, inputs.templates) {
         Ok(t) => t,
         Err(e) => {
             eprintln!("error: {e}");
@@ -194,6 +243,17 @@ fn generate(
         Ok(ir) => ir,
         Err(code) => return code,
     };
+    // A types-only package has no client, so any protocol is fine.
+    if !options.types_only {
+        match check_protocols(&ir, inputs.allow_any_protocol) {
+            Ok(warnings) => {
+                for warning in warnings {
+                    eprintln!("warning: {warning}");
+                }
+            }
+            Err(e) => return fail(document, &e),
+        }
+    }
     let model = match gna_codegen::model::build_with(&ir, model_options) {
         Ok(m) => m,
         Err(e) => return fail(document, &e),

@@ -2,6 +2,8 @@
 
 Gná generates client SDKs for Python, Rust and TypeScript from AsyncAPI documents.
 
+The clients use WebSocket only. AsyncAPI also describes Kafka, MQTT and other protocols: for such a document, `gna generate` stops with an error when no server has the protocol `ws` or `wss`. `--types-only` writes the message types of any document. `--allow-any-protocol` writes the WebSocket client anyway. A server of another protocol next to WebSocket servers gives a warning.
+
 Each SDK is a package that you can publish: a crate, a pyproject package or an npm package with types. Each SDK carries its own copy of the gna runtime (the connection, reconnect, heartbeat and auth), so it needs no package of ours: only third-party libraries (Rust: tokio, tokio-tungstenite, rustls, serde; Python: websockets, pydantic; TypeScript: none). To get a runtime fix, generate the SDK again. The runtime sources and their tests are in `crates/gna-runtime`, `runtimes/python` and `runtimes/typescript` (GNA-A-0004).
 
 Two generated Python packages in one environment each have their own `_runtime`, so their error classes are different types: catch the errors of the package that raised them.
