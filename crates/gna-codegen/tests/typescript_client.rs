@@ -71,7 +71,7 @@ fn typescript_packages_pass_tsc_strict() {
     // GNA-T-0061: every error class comes from a package's index.
     std::fs::write(
         root.join("pkgs/check_exports.ts"),
-        "import {\n  GnaError, AuthStopError, BufferFullError, ClosedByServerError, ClosedError, ConnectError, DecodeError,\n  EncodeError, GaveUpError, MessageTooLargeError, ReadError, RefusedError, wsBase, DeliveryClient,\n} from \"./d_colliery_cloacina_yaml/src/index.js\";\nexport const all = [GnaError, AuthStopError, BufferFullError, ClosedByServerError, ClosedError, ConnectError, DecodeError, EncodeError, GaveUpError, MessageTooLargeError, ReadError, RefusedError, wsBase, DeliveryClient];\n",
+        "import {\n  GnaError, AuthStopError, BufferFullError, ClosedByServerError, ClosedError, ConnectError, DecodeError,\n  EncodeError, GaveUpError, MessageTooLargeError, ReadError, RefusedError, RequestTimeoutError, ConnectionLostError,\n  DuplicateIdError, wsBase, DeliveryClient,\n} from \"./d_colliery_cloacina_yaml/src/index.js\";\nexport const all = [GnaError, AuthStopError, BufferFullError, ClosedByServerError, ClosedError, ConnectError, DecodeError, EncodeError, GaveUpError, MessageTooLargeError, ReadError, RefusedError, RequestTimeoutError, ConnectionLostError, DuplicateIdError, wsBase, DeliveryClient];\n",
     )
     .unwrap();
     std::fs::write(

@@ -152,9 +152,11 @@ impl ConnStream {
 - `ClosedError`
 - `Config`
 - `ConnectError`
+- `ConnectionLostError`
 - `Correlation`
 - `DecodeError`
 - `Dropped`
+- `DuplicateIdError`
 - `EncodeError`
 - `GaveUpError`
 - `GnaError`
@@ -163,6 +165,7 @@ impl ConnStream {
 - `MessageTooLargeError`
 - `ReadError`
 - `RefusedError`
+- `RequestTimeoutError`
 - `State`
 - `ws_base`
 <!-- runtime-python:end -->
@@ -184,8 +187,10 @@ The generated client calls these members of `Client`: `connect` (a class method)
 - `ClosedError`
 - `Config`
 - `ConnectError`
+- `ConnectionLostError`
 - `DecodeError`
 - `Dropped`
+- `DuplicateIdError`
 - `EncodeError`
 - `GaveUpError`
 - `GnaError`
@@ -193,6 +198,7 @@ The generated client calls these members of `Client`: `connect` (a class method)
 - `MessageTooLargeError`
 - `ReadError`
 - `RefusedError`
+- `RequestTimeoutError`
 - `State`
 - `WebSocketConstructor`
 - `wsBase`

@@ -136,7 +136,7 @@ fn python_packages_pass_ty_and_import() {
          \x20   pass\n\
          # GNA-T-0061: every error class from the package root; no imports leak.\n\
          import d_colliery_cloacina_yaml as pkg\n\
-         for name in ['GnaError', 'ConnectError', 'RefusedError', 'BufferFullError', 'ClosedError', 'DecodeError', 'EncodeError', 'ClosedByServerError', 'AuthStopError', 'ReadError', 'MessageTooLargeError', 'GaveUpError', 'DeliveryClient', 'DeliveryPush']:\n\
+         for name in ['GnaError', 'ConnectError', 'RefusedError', 'BufferFullError', 'ClosedError', 'DecodeError', 'EncodeError', 'ClosedByServerError', 'AuthStopError', 'ReadError', 'MessageTooLargeError', 'GaveUpError', 'RequestTimeoutError', 'ConnectionLostError', 'DuplicateIdError', 'DeliveryClient', 'DeliveryPush']:\n\
          \x20   assert name in pkg.__all__ and hasattr(pkg, name), name\n\
          for name in ['BaseModel', 'Annotated', 'Literal', 'TypeAdapter', 'Field']:\n\
          \x20   assert name not in pkg.__all__, name\n\
