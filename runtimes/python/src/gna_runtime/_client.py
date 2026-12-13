@@ -223,6 +223,9 @@ class Config:
     server sends again what was not acked and nothing unread is dropped. The
     reconnect waits until there is room again."""
     skip_undecodable: bool = False
+    close_timeout: float = 5.0
+    """How long `close` waits for the server's close frame, in seconds
+    (GNA-T-0054)."""
     max_message_bytes: int = DEFAULT_MAX_MESSAGE_BYTES
     """The largest message to accept, in bytes (64 MiB by default). A larger
     message stops the client with `MessageTooLargeError`."""
@@ -419,7 +422,9 @@ class Client:
                 ping_interval=hb.interval if hb else None,
                 ping_timeout=hb.timeout if hb else None,
                 # A dead server sends no close frame: do not wait long for it.
-                close_timeout=hb.timeout if hb else 10,
+                # websockets uses this after a heartbeat timeout too, so it is
+                # no longer than the heartbeat's timeout.
+                close_timeout=min(self._config.close_timeout, hb.timeout) if hb else self._config.close_timeout,
                 max_size=self._config.max_message_bytes,
                 open_timeout=10,
             )

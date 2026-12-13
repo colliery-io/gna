@@ -1032,3 +1032,29 @@ async fn an_end_code_ends_the_stream_cleanly() {
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(connections(&mock), 1);
 }
+
+/// GNA-T-0054: with a peer that does not read, the client still closes
+/// within `close_timeout`.
+#[tokio::test]
+async fn close_ends_within_the_timeout_with_a_peer_that_does_not_read() {
+    let script = Script {
+        connections: vec![ConnectionScript {
+            stall_after_ms: Some(0),
+            ..Default::default()
+        }],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let config = Config::new(mock.channel_url("chat").unwrap())
+        .heartbeat(None)
+        .close_timeout(Duration::from_millis(200));
+    let client: Client<Value, Value> = Client::connect(config).await.unwrap();
+    let mut state = client.state();
+    client.close();
+    tokio::time::timeout(
+        Duration::from_secs(2),
+        state.wait_for(|s| *s == State::Closed),
+    )
+    .await
+    .expect("closed in time")
+    .unwrap();
+}

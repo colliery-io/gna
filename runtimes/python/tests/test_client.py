@@ -606,3 +606,14 @@ def test_an_end_code_ends_the_iteration_cleanly() -> None:
             assert connections(mock.events) == 1
 
         asyncio.run(main())
+
+
+def test_close_ends_within_the_timeout_with_a_peer_that_does_not_read() -> None:
+    # GNA-T-0054
+    with Mock({"connections": [{"stall_after_ms": 0}]}) as mock:
+
+        async def main() -> None:
+            client = await Client.connect(Config(mock.channel_url(), heartbeat=None, close_timeout=0.2))
+            await asyncio.wait_for(client.close(), 2)
+
+        asyncio.run(main())

@@ -90,6 +90,9 @@ pub struct Config {
     pub backoff: Backoff,
     /// `None` turns the heartbeat off.
     pub heartbeat: Option<Heartbeat>,
+    /// How long `close` may take to send what waits and the close frame to
+    /// a peer that does not read. 5 s by default (GNA-T-0054).
+    pub close_timeout: Duration,
     /// The most messages that wait while the client reconnects.
     pub send_buffer: usize,
     /// Stop after this many failed reconnect attempts in a row.
@@ -281,6 +284,7 @@ impl Config {
             query: Vec::new(),
             backoff: Backoff::default(),
             heartbeat: Some(Heartbeat::default()),
+            close_timeout: Duration::from_secs(5),
             send_buffer: 100,
             max_attempts: None,
             ca_pem: Vec::new(),
@@ -346,6 +350,12 @@ impl Config {
     /// Stop the client when the server closes with one of these codes.
     pub fn stop_on_close(mut self, codes: impl IntoIterator<Item = u16>) -> Self {
         self.stop_on_close.extend(codes);
+        self
+    }
+
+    /// How long `close` may take with a peer that does not read.
+    pub fn close_timeout(mut self, timeout: Duration) -> Self {
+        self.close_timeout = timeout;
         self
     }
 
@@ -1264,15 +1274,25 @@ async fn session<In: DeserializeOwned>(
         tokio::select! {
             () = shared.wake.notified() => {}
             () = shared.shutdown.notified() => {
-                // Send what waits before the close frame.
-                loop {
-                    let next = shared.queue.lock().unwrap().pop_front();
-                    let Some(out) = next else { break };
-                    if sink.send(out.frame()).await.is_err() {
-                        return Ended::Lost("the client closed");
+                // Send what waits before the close frame, within
+                // `close_timeout`: a peer that does not read must not hold
+                // the client (GNA-T-0054).
+                let goodbye = async {
+                    loop {
+                        let next = shared.queue.lock().unwrap().pop_front();
+                        let Some(out) = next else { break };
+                        if sink.send(out.frame()).await.is_err() {
+                            return;
+                        }
+                    }
+                    let _ = sink.send(Frame::Close).await;
+                };
+                tokio::select! {
+                    () = goodbye => {}
+                    () = transport::sleep(config.close_timeout) => {
+                        tracing::info!(target: "gna_runtime", "the close frame did not go out in time; dropping the connection");
                     }
                 }
-                let _ = sink.send(Frame::Close).await;
                 return Ended::Lost("the client closed");
             }
             () = tick => {

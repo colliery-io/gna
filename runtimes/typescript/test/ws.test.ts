@@ -222,3 +222,13 @@ test("ws: a read error carries the reason of ws", async () => {
     mock.stop();
   }
 });
+
+test("ws: close returns within closeTimeout with a peer that does not answer", async () => {
+  const mock = await Mock.start({ connections: [{ stall_after_ms: 0 }] });
+  try {
+    const client = await Client.connect({ url: mock.channelUrl(), webSocket: Ws, closeTimeout: 200 });
+    await within(client.close(), 2000);
+  } finally {
+    mock.stop();
+  }
+});

@@ -534,3 +534,16 @@ test("an end code ends the iteration cleanly", async () => {
     mock.stop();
   }
 });
+
+test("close returns within closeTimeout with a peer that does not answer", async () => {
+  // GNA-T-0054
+  const mock = await Mock.start({ connections: [{ stall_after_ms: 0 }] });
+  try {
+    const client = await Client.connect({ url: mock.channelUrl(), closeTimeout: 200 });
+    const started = Date.now();
+    await within(client.close(), 2000);
+    assert.ok(Date.now() - started < 2000);
+  } finally {
+    mock.stop();
+  }
+});

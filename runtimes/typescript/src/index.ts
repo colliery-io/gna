@@ -104,6 +104,11 @@ export interface Config {
    */
   onReconnect?: (cause: string) => void;
   /**
+   * How long `close()` waits for the server's close frame, in milliseconds
+   * (5000 by default). Then the socket is dropped (GNA-T-0054).
+   */
+  closeTimeout?: number;
+  /**
    * Retry the first connect too, like a reconnect. Off by default
    * (GNA-A-0003). The standard API gives no handshake status, so a refused
    * handshake counts as a failed attempt toward `maxAttempts`.
@@ -417,7 +422,19 @@ export class Client {
     const socket = this.socket;
     if (socket && socket.readyState !== CLOSED) {
       await new Promise<void>((resolve) => {
-        socket.addEventListener("close", () => resolve(), { once: true });
+        // A peer that does not answer must not hold `close()`.
+        const timer = setTimeout(() => {
+          wsExtras(socket)?.terminate?.();
+          resolve();
+        }, this.config.closeTimeout ?? 5000);
+        socket.addEventListener(
+          "close",
+          () => {
+            clearTimeout(timer);
+            resolve();
+          },
+          { once: true },
+        );
         socket.close(1000);
       });
     }
