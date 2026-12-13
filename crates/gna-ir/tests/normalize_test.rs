@@ -323,3 +323,104 @@ operations:
     assert_eq!(reply.messages, ["ask"]);
     assert_eq!(reply.address.as_deref(), Some("$message.header#/replyTo"));
 }
+
+/// GNA-T-0091: Kafka bindings of servers, channels, operations and messages,
+/// through `$ref`s and next to `x-` keys, and the Kafka security kinds.
+#[test]
+fn kafka_bindings_and_security() {
+    let text = r##"
+asyncapi: 3.0.0
+info: { title: T, version: "1" }
+servers:
+  prod:
+    host: broker:9092
+    protocol: kafka-secure
+    security:
+      - $ref: "#/components/securitySchemes/scram"
+      - $ref: "#/components/securitySchemes/cert"
+    bindings:
+      kafka:
+        schemaRegistryUrl: https://registry.example.com/
+        schemaRegistryVendor: confluent
+channels:
+  orders:
+    address: orders.{region}
+    parameters:
+      region: { description: The region }
+    bindings:
+      $ref: "#/components/channelBindings/orders"
+    messages:
+      order:
+        payload: { type: object, properties: { id: { type: string } } }
+        bindings:
+          kafka:
+            key: { type: string }
+            schemaIdLocation: payload
+            schemaIdPayloadEncoding: confluent
+            schemaLookupStrategy: TopicIdStrategy
+operations:
+  consumeOrders:
+    action: receive
+    channel: { $ref: "#/channels/orders" }
+    bindings:
+      kafka:
+        groupId: { type: string, enum: [order-service] }
+        clientId: { type: string, default: orders-1 }
+        x-value.subject.name.strategy: { type: string }
+components:
+  channelBindings:
+    orders:
+      kafka:
+        topic: orders-v1
+        partitions: 3
+        replicas: 2
+        topicConfiguration:
+          retention.ms: 604800000
+          cleanup.policy: [delete]
+  securitySchemes:
+    scram: { type: scramSha512 }
+    cert: { type: X509 }
+"##;
+    let ir = ir(text).unwrap();
+    let server = &ir.servers[0];
+    let kafka = server.kafka.as_ref().unwrap();
+    assert_eq!(
+        kafka.schema_registry_url.as_deref(),
+        Some("https://registry.example.com/")
+    );
+    assert_eq!(kafka.schema_registry_vendor.as_deref(), Some("confluent"));
+    let kinds: Vec<&gna_ir::SecurityKind> = server.security.iter().map(|s| &s.kind).collect();
+    assert_eq!(
+        kinds,
+        [
+            &gna_ir::SecurityKind::Sasl {
+                mechanism: "scramSha512".into()
+            },
+            &gna_ir::SecurityKind::X509
+        ]
+    );
+
+    let channel = ir.channels[0].kafka.as_ref().unwrap();
+    assert_eq!(channel.topic.as_deref(), Some("orders-v1"));
+    assert_eq!((channel.partitions, channel.replicas), (Some(3), Some(2)));
+    assert_eq!(
+        channel.topic_configuration["retention.ms"],
+        serde_json::json!(604800000)
+    );
+
+    let message = ir.channels[0].messages[0].kafka.as_ref().unwrap();
+    assert_eq!(message.key, Some(serde_json::json!({ "type": "string" })));
+    assert_eq!(message.schema_id_location.as_deref(), Some("payload"));
+    assert_eq!(
+        message.schema_id_payload_encoding.as_deref(),
+        Some("confluent")
+    );
+    assert_eq!(
+        message.schema_lookup_strategy.as_deref(),
+        Some("TopicIdStrategy")
+    );
+
+    let operation = ir.operations[0].kafka.as_ref().unwrap();
+    assert_eq!(operation.group_id.as_deref(), Some("order-service"));
+    assert_eq!(operation.client_id.as_deref(), Some("orders-1"));
+}
