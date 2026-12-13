@@ -51,3 +51,13 @@ TestOutbound = Annotated[TestMessages | TestOutboundUnknown, Field(union_mode="l
 ObjectWithKey.model_rebuild()
 ObjectWithKey2.model_rebuild()
 TestOutboundUnknown.model_rebuild()
+
+
+# GNA-T-0061: export the types, not the imports.
+__all__ = [
+    "ObjectWithKey",
+    "ObjectWithKey2",
+    "TestOutboundUnknown",
+    "TestMessages",
+    "TestOutbound",
+]

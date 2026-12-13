@@ -84,3 +84,20 @@ def {{ a.discriminator.name }}(value: Any) -> str:
 {{ name }}.model_rebuild()
 {% endfor %}
 {% endif %}
+
+
+# GNA-T-0061: export the types, not the imports.
+__all__ = [
+{% if byte_list %}
+    "ByteList",
+{% endif %}
+{% if base64 %}
+    "Base64Bytes",
+{% endif %}
+{% for c in classes %}
+    "{{ c.name }}",
+{% endfor %}
+{% for a in aliases %}
+    "{{ a.name }}",
+{% endfor %}
+]

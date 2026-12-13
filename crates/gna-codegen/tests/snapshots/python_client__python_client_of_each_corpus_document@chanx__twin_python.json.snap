@@ -397,3 +397,13 @@ class TopicHubRoomTopicClient:
     async def close(self) -> None:
         """Close the connection. It does not reconnect."""
         await self._client.close()
+
+
+# GNA-T-0061: export the clients and helpers, not the imports.
+__all__ = [
+    "SERVERS",
+    "ChatClient",
+    "RoomTopicClient",
+    "TopicHubClient",
+    "TopicHubRoomTopicClient",
+]

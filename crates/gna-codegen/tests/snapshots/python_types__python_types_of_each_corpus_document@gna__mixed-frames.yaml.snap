@@ -100,3 +100,15 @@ Note.model_rebuild()
 Event.model_rebuild()
 FeedOutboundUnknown.model_rebuild()
 Blob.model_rebuild()
+
+
+# GNA-T-0061: export the types, not the imports.
+__all__ = [
+    "FeedInboundUnknown",
+    "Note",
+    "Event",
+    "FeedOutboundUnknown",
+    "Blob",
+    "FeedInbound",
+    "FeedOutbound",
+]

@@ -59,3 +59,14 @@ QueueInboundUnknown.model_rebuild()
 SendSumResult.model_rebuild()
 RpcQueueOutboundUnknown.model_rebuild()
 Sum.model_rebuild()
+
+
+# GNA-T-0061: export the types, not the imports.
+__all__ = [
+    "QueueInboundUnknown",
+    "SendSumResult",
+    "RpcQueueOutboundUnknown",
+    "Sum",
+    "QueueInbound",
+    "RpcQueueOutbound",
+]

@@ -66,3 +66,12 @@ StateInbound = Annotated[
 Bag.model_rebuild()
 StateInboundUnknown.model_rebuild()
 StateInboundSnapshot.model_rebuild()
+
+
+# GNA-T-0061: export the types, not the imports.
+__all__ = [
+    "Bag",
+    "StateInboundUnknown",
+    "StateInboundSnapshot",
+    "StateInbound",
+]

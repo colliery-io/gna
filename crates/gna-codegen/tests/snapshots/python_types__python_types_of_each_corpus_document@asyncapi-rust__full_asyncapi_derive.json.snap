@@ -23,3 +23,8 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Discriminator, Fiel
 def _is_none(value: Any) -> bool:
     """An optional field that is not nullable is left out when None."""
     return value is None
+
+
+# GNA-T-0061: export the types, not the imports.
+__all__ = [
+]

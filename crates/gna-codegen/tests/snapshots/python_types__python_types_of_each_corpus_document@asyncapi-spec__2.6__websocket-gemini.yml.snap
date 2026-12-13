@@ -109,3 +109,19 @@ EventsItem.model_rebuild()
 Heartbeat.model_rebuild()
 Update.model_rebuild()
 V1MarketdataSymbolInboundUnknown.model_rebuild()
+
+
+# GNA-T-0061: export the types, not the imports.
+__all__ = [
+    "Default",
+    "EventsItem",
+    "Heartbeat",
+    "Update",
+    "V1MarketdataSymbolInboundUnknown",
+    "Events",
+    "EventsItemReason",
+    "EventsItemSide",
+    "EventsItemType",
+    "Market",
+    "V1MarketdataSymbolInbound",
+]

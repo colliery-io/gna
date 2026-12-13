@@ -346,3 +346,14 @@ class ReactorClient:
     async def close(self) -> None:
         """Close the connection. It does not reconnect."""
         await self._client.close()
+
+
+# GNA-T-0061: export the clients and helpers, not the imports.
+__all__ = [
+    "SERVERS",
+    "auth_bearer_key",
+    "auth_ws_ticket",
+    "AccumulatorClient",
+    "DeliveryClient",
+    "ReactorClient",
+]

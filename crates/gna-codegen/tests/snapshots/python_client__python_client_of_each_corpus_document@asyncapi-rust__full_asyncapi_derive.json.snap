@@ -42,3 +42,9 @@ SERVERS: dict[str, str] = {
     "production": "wss://api.example.com",
 }
 """The WebSocket servers of the document, by name."""
+
+
+# GNA-T-0061: export the clients and helpers, not the imports.
+__all__ = [
+    "SERVERS",
+]

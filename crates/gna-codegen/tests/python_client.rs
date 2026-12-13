@@ -133,7 +133,15 @@ fn python_packages_pass_ty_and_import() {
          \x20   asyncio.run(FeedClient(Fake(False)).recv())\n\
          \x20   raise SystemExit('no DecodeError')\n\
          except DecodeError:\n\
-         \x20   pass\n",
+         \x20   pass\n\
+         # GNA-T-0061: every error class from the package root; no imports leak.\n\
+         import d_colliery_cloacina_yaml as pkg\n\
+         for name in ['GnaError', 'ConnectError', 'RefusedError', 'BufferFullError', 'ClosedError', 'DecodeError', 'EncodeError', 'ClosedByServerError', 'AuthStopError', 'ReadError', 'MessageTooLargeError', 'GaveUpError', 'DeliveryClient', 'DeliveryPush']:\n\
+         \x20   assert name in pkg.__all__ and hasattr(pkg, name), name\n\
+         for name in ['BaseModel', 'Annotated', 'Literal', 'TypeAdapter', 'Field']:\n\
+         \x20   assert name not in pkg.__all__, name\n\
+         from d_colliery_cloacina_yaml import *\n\
+         assert 'BaseModel' not in dir() and 'TypeAdapter' not in dir()\n",
     );
     run(Command::new(venv.join("bin/python"))
         .args(["-W", "error", "-c", &imports])

@@ -312,3 +312,37 @@ ReplayOutboundUnknown.model_rebuild()
 Hello2.model_rebuild()
 Ack2.model_rebuild()
 ClientHeartbeat2.model_rebuild()
+
+
+# GNA-T-0061: export the types, not the imports.
+__all__ = [
+    "ControlUnknown",
+    "ControlVariant1",
+    "ControlVariant2",
+    "ControlVariant3",
+    "ControlVariant4",
+    "ControlVariant5",
+    "After",
+    "LiveInboundUnknown",
+    "RecordType",
+    "Tombstone",
+    "ServerHeartbeat",
+    "LiveOutboundUnknown",
+    "Hello",
+    "Ack",
+    "ClientHeartbeat",
+    "ReplayInboundUnknown",
+    "RecordType2",
+    "Tombstone2",
+    "ServerHeartbeat2",
+    "ReplayOutboundUnknown",
+    "Hello2",
+    "Ack2",
+    "ClientHeartbeat2",
+    "Control",
+    "Start",
+    "LiveInbound",
+    "LiveOutbound",
+    "ReplayInbound",
+    "ReplayOutbound",
+]

@@ -75,3 +75,14 @@ HttpsExampleComBooksIdInboundUnknown.model_rebuild()
 Book2.model_rebuild()
 HttpsExampleComBooksIdOutboundUnknown.model_rebuild()
 Book.model_rebuild()
+
+
+# GNA-T-0061: export the types, not the imports.
+__all__ = [
+    "HttpsExampleComBooksIdInboundUnknown",
+    "Book2",
+    "HttpsExampleComBooksIdOutboundUnknown",
+    "Book",
+    "HttpsExampleComBooksIdInbound",
+    "HttpsExampleComBooksIdOutbound",
+]

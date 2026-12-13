@@ -102,3 +102,15 @@ MetaData.model_rebuild()
 Notification.model_rebuild()
 AuthRevokeInboundUnknown.model_rebuild()
 Message.model_rebuild()
+
+
+# GNA-T-0061: export the types, not the imports.
+__all__ = [
+    "AuthorizationRevocationData",
+    "MetaData",
+    "Notification",
+    "AuthRevokeInboundUnknown",
+    "Message",
+    "AuthorizationRevocationDataRevokeReason",
+    "AuthRevokeInbound",
+]

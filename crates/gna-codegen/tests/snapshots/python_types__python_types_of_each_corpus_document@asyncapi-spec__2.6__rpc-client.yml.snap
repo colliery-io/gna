@@ -59,3 +59,14 @@ QueueOutboundUnknown.model_rebuild()
 Message.model_rebuild()
 RpcQueueInboundUnknown.model_rebuild()
 Message2.model_rebuild()
+
+
+# GNA-T-0061: export the types, not the imports.
+__all__ = [
+    "QueueOutboundUnknown",
+    "Message",
+    "RpcQueueInboundUnknown",
+    "Message2",
+    "QueueOutbound",
+    "RpcQueueInbound",
+]

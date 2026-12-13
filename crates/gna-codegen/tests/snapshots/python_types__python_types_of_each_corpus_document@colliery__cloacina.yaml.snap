@@ -401,3 +401,43 @@ DeliveryInboundUnknown.model_rebuild()
 DeliveryOutboundUnknown.model_rebuild()
 ReactorInboundUnknown.model_rebuild()
 ReactorOutboundUnknown.model_rebuild()
+
+
+# GNA-T-0061: export the types, not the imports.
+__all__ = [
+    "ByteList",
+    "Base64Bytes",
+    "DeliveryAck",
+    "DeliveryHello",
+    "DeliveryPush",
+    "DeliveryReactorCheckpoint",
+    "DeliveryReactorCheckpointRefused",
+    "DeliveryReactorCheckpointStored",
+    "DeliveryReactorMetrics",
+    "DeliveryReactorStatus",
+    "DeliveryWelcome",
+    "ReactorError",
+    "ReactorFireWith",
+    "ReactorFired",
+    "ReactorFiring",
+    "ReactorForceFire",
+    "ReactorGetState",
+    "ReactorPause",
+    "ReactorPaused",
+    "ReactorResume",
+    "ReactorResumed",
+    "ReactorState",
+    "AccumulatorOutboundUnknown",
+    "DeliveryInboundUnknown",
+    "DeliveryOutboundUnknown",
+    "ReactorInboundUnknown",
+    "ReactorOutboundUnknown",
+    "AccumulatorEvent",
+    "BytesType",
+    "ProtocolVersion",
+    "AccumulatorOutbound",
+    "DeliveryInbound",
+    "DeliveryOutbound",
+    "ReactorInbound",
+    "ReactorOutbound",
+]

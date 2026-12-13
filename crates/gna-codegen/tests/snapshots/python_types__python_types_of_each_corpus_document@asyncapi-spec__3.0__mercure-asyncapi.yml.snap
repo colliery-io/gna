@@ -60,3 +60,13 @@ BooksOutbound = Annotated[Book | BooksOutboundUnknown, Field(union_mode="left_to
 BooksInboundUnknown.model_rebuild()
 Book.model_rebuild()
 BooksOutboundUnknown.model_rebuild()
+
+
+# GNA-T-0061: export the types, not the imports.
+__all__ = [
+    "BooksInboundUnknown",
+    "Book",
+    "BooksOutboundUnknown",
+    "BooksInbound",
+    "BooksOutbound",
+]

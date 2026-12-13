@@ -101,3 +101,21 @@ SmartylightingStreetlights10ActionStreetlightIdDimInboundUnknown.model_rebuild()
 SmartylightingStreetlights10ActionStreetlightIdTurnOffInboundUnknown.model_rebuild()
 SmartylightingStreetlights10ActionStreetlightIdTurnOnInboundUnknown.model_rebuild()
 SmartylightingStreetlights10EventStreetlightIdLightingMeasuredOutboundUnknown.model_rebuild()
+
+
+# GNA-T-0061: export the types, not the imports.
+__all__ = [
+    "DimLightPayload",
+    "LightMeasuredPayload",
+    "TurnOnOffPayload",
+    "SmartylightingStreetlights10ActionStreetlightIdDimInboundUnknown",
+    "SmartylightingStreetlights10ActionStreetlightIdTurnOffInboundUnknown",
+    "SmartylightingStreetlights10ActionStreetlightIdTurnOnInboundUnknown",
+    "SmartylightingStreetlights10EventStreetlightIdLightingMeasuredOutboundUnknown",
+    "SentAt",
+    "TurnOnOffPayloadCommand",
+    "SmartylightingStreetlights10ActionStreetlightIdDimInbound",
+    "SmartylightingStreetlights10ActionStreetlightIdTurnOffInbound",
+    "SmartylightingStreetlights10ActionStreetlightIdTurnOnInbound",
+    "SmartylightingStreetlights10EventStreetlightIdLightingMeasuredOutbound",
+]

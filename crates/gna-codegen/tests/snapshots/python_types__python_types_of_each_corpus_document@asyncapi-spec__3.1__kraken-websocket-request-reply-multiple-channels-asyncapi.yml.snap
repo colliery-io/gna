@@ -373,3 +373,44 @@ PingOutboundPing.model_rebuild()
 SubscribeOutboundUnknown.model_rebuild()
 SystemStatusInboundUnknown.model_rebuild()
 UnsubscribeOutboundUnknown.model_rebuild()
+
+
+# GNA-T-0061: export the types, not the imports.
+__all__ = [
+    "Heartbeat",
+    "Ping",
+    "Pong",
+    "Subscribe",
+    "SubscribeSubscription",
+    "SubscriptionStatusCommon",
+    "SubscriptionStatusCommonSubscription",
+    "SubscriptionStatusError",
+    "SubscriptionStatusErrorSubscription",
+    "SubscriptionStatusSuccess",
+    "SubscriptionStatusSuccessSubscription",
+    "SystemStatus",
+    "Unsubscribe",
+    "UnsubscribeSubscription",
+    "HeartbeatInboundUnknown",
+    "PingOutboundUnknown",
+    "PingOutboundPing",
+    "SubscribeOutboundUnknown",
+    "SystemStatusInboundUnknown",
+    "UnsubscribeOutboundUnknown",
+    "Depth",
+    "Interval",
+    "Maxratecount",
+    "Name",
+    "Pair",
+    "Ratecounter",
+    "Reqid",
+    "Snapshot",
+    "Status",
+    "SubscriptionStatus",
+    "Token",
+    "HeartbeatInbound",
+    "PingOutbound",
+    "SubscribeOutbound",
+    "SystemStatusInbound",
+    "UnsubscribeOutbound",
+]

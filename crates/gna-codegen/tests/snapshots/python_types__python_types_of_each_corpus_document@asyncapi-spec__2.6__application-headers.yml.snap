@@ -51,3 +51,13 @@ SmartylightingStreetlights10EventStreetlightIdLightingMeasuredOutbound = Annotat
 
 LightMeasuredPayload.model_rebuild()
 SmartylightingStreetlights10EventStreetlightIdLightingMeasuredOutboundUnknown.model_rebuild()
+
+
+# GNA-T-0061: export the types, not the imports.
+__all__ = [
+    "LightMeasuredPayload",
+    "SmartylightingStreetlights10EventStreetlightIdLightingMeasuredOutboundUnknown",
+    "ApplicationInstanceId",
+    "SentAt",
+    "SmartylightingStreetlights10EventStreetlightIdLightingMeasuredOutbound",
+]

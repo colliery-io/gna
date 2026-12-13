@@ -143,3 +143,16 @@ UserLeave.model_rebuild()
 Chat.model_rebuild()
 Typing.model_rebuild()
 ChatOutboundUnknown.model_rebuild()
+
+
+# GNA-T-0061: export the types, not the imports.
+__all__ = [
+    "ChatInboundUnknown",
+    "UserJoin",
+    "UserLeave",
+    "Chat",
+    "Typing",
+    "ChatOutboundUnknown",
+    "ChatInbound",
+    "ChatOutbound",
+]

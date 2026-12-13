@@ -162,3 +162,17 @@ class {{ c.name }}:
         """Close the connection. It does not reconnect."""
         await self._client.close()
 {% endfor %}
+
+
+# GNA-T-0061: export the clients and helpers, not the imports.
+__all__ = [
+{% if servers %}
+    "SERVERS",
+{% endif %}
+{% for a in auth %}
+    "{{ a.name }}",
+{% endfor %}
+{% for c in clients %}
+    "{{ c.name }}",
+{% endfor %}
+]

@@ -46,3 +46,11 @@ UserSignedupInbound = Annotated[UserSignedUp | UserSignedupInboundUnknown, Field
 
 UserSignedupInboundUnknown.model_rebuild()
 UserSignedUp.model_rebuild()
+
+
+# GNA-T-0061: export the types, not the imports.
+__all__ = [
+    "UserSignedupInboundUnknown",
+    "UserSignedUp",
+    "UserSignedupInbound",
+]
