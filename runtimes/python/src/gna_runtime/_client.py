@@ -44,6 +44,18 @@ DEFAULT_MAX_MESSAGE_BYTES = 64 << 20
 """The default of `Config.max_message_bytes`: 64 MiB."""
 
 
+def ws_base(server: str) -> str:
+    """A WebSocket base URL from a server URL: `https://` becomes `wss://` and
+    `http://` becomes `ws://`; other URLs stay as they are. The generated
+    clients build their URLs with it, so a REST base URL works too
+    (GNA-T-0062)."""
+    if server.startswith("https://"):
+        return "wss://" + server[len("https://"):]
+    if server.startswith("http://"):
+        return "ws://" + server[len("http://"):]
+    return server
+
+
 class GnaError(Exception):
     """An error of the Gná runtime."""
 

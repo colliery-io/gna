@@ -54,10 +54,11 @@ pub struct HttpsExampleComBooksIdClient {
 }
 
 impl HttpsExampleComBooksIdClient {
-    /// The URL of the channel on a server, such as `ws://localhost:8000`.
+    /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
     pub fn url(server: &str, id: &str) -> String {
         let path = String::from("https://example.com/books/{id}").replace("{id}", &crate::runtime::encode(id));
-        format!("{}/{}", server.trim_end_matches('/'), path.trim_start_matches('/'))
+        let base = crate::runtime::ws_base(server);
+        format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
     }
 
     /// Connect to the channel on a server, with the default config.

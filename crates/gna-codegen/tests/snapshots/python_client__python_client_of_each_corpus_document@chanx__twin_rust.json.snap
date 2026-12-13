@@ -33,7 +33,7 @@ from urllib.parse import quote
 
 from pydantic import TypeAdapter, ValidationError
 
-from ._runtime import Client, Config, DecodeError, Dropped, Handshake, State
+from ._runtime import Client, Config, DecodeError, Dropped, Handshake, State, ws_base
 
 from .types import *  # noqa: F403
 
@@ -56,9 +56,9 @@ class ChatClient:
 
     @staticmethod
     def url(server: str, room: str) -> str:
-        """The URL of the channel on a server, such as `ws://localhost:8000`."""
+        """The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`."""
         path = "/ws/chat/{room}".replace("{room}", quote(room, safe=""))
-        return server.rstrip("/") + "/" + path.lstrip("/")
+        return ws_base(server).rstrip("/") + "/" + path.lstrip("/")
 
     @classmethod
     async def connect(cls, server: str, room: str, **options: Any) -> ChatClient:
@@ -153,9 +153,9 @@ class RoomTopicClient:
 
     @staticmethod
     def url(server: str, room_name: str) -> str:
-        """The URL of the channel on a server, such as `ws://localhost:8000`."""
+        """The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`."""
         path = "/ws/topics/room/{room_name}".replace("{room_name}", quote(room_name, safe=""))
-        return server.rstrip("/") + "/" + path.lstrip("/")
+        return ws_base(server).rstrip("/") + "/" + path.lstrip("/")
 
     @classmethod
     async def connect(cls, server: str, room_name: str, **options: Any) -> RoomTopicClient:
@@ -245,9 +245,9 @@ class TopicHubClient:
 
     @staticmethod
     def url(server: str) -> str:
-        """The URL of the channel on a server, such as `ws://localhost:8000`."""
+        """The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`."""
         path = "/ws/topics"
-        return server.rstrip("/") + "/" + path.lstrip("/")
+        return ws_base(server).rstrip("/") + "/" + path.lstrip("/")
 
     @classmethod
     async def connect(cls, server: str, **options: Any) -> TopicHubClient:
@@ -311,9 +311,9 @@ class TopicHubRoomTopicClient:
 
     @staticmethod
     def url(server: str) -> str:
-        """The URL of the channel on a server, such as `ws://localhost:8000`."""
+        """The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`."""
         path = "/ws/topics"
-        return server.rstrip("/") + "/" + path.lstrip("/")
+        return ws_base(server).rstrip("/") + "/" + path.lstrip("/")
 
     @classmethod
     async def connect(cls, server: str, **options: Any) -> TopicHubRoomTopicClient:

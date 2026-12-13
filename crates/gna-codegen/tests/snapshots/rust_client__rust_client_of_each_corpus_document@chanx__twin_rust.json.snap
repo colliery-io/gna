@@ -57,10 +57,11 @@ pub struct ChatClient {
 }
 
 impl ChatClient {
-    /// The URL of the channel on a server, such as `ws://localhost:8000`.
+    /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
     pub fn url(server: &str, room: &str) -> String {
         let path = String::from("/ws/chat/{room}").replace("{room}", &crate::runtime::encode(room));
-        format!("{}/{}", server.trim_end_matches('/'), path.trim_start_matches('/'))
+        let base = crate::runtime::ws_base(server);
+        format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
     }
 
     /// Connect to the channel on a server, with the default config.
@@ -136,10 +137,11 @@ pub struct RoomTopicClient {
 }
 
 impl RoomTopicClient {
-    /// The URL of the channel on a server, such as `ws://localhost:8000`.
+    /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
     pub fn url(server: &str, room_name: &str) -> String {
         let path = String::from("/ws/topics/room/{room_name}").replace("{room_name}", &crate::runtime::encode(room_name));
-        format!("{}/{}", server.trim_end_matches('/'), path.trim_start_matches('/'))
+        let base = crate::runtime::ws_base(server);
+        format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
     }
 
     /// Connect to the channel on a server, with the default config.
@@ -210,10 +212,11 @@ pub struct TopicHubClient {
 }
 
 impl TopicHubClient {
-    /// The URL of the channel on a server, such as `ws://localhost:8000`.
+    /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
     pub fn url(server: &str) -> String {
         let path = String::from("/ws/topics");
-        format!("{}/{}", server.trim_end_matches('/'), path.trim_start_matches('/'))
+        let base = crate::runtime::ws_base(server);
+        format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
     }
 
     /// Connect to the channel on a server, with the default config.
@@ -274,10 +277,11 @@ pub struct TopicHubRoomTopicClient {
 }
 
 impl TopicHubRoomTopicClient {
-    /// The URL of the channel on a server, such as `ws://localhost:8000`.
+    /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
     pub fn url(server: &str) -> String {
         let path = String::from("/ws/topics");
-        format!("{}/{}", server.trim_end_matches('/'), path.trim_start_matches('/'))
+        let base = crate::runtime::ws_base(server);
+        format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
     }
 
     /// Connect to the channel on a server, with the default config.

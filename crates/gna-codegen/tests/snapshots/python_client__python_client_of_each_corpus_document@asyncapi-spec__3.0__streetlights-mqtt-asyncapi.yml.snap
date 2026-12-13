@@ -33,7 +33,7 @@ from urllib.parse import quote
 
 from pydantic import TypeAdapter, ValidationError
 
-from ._runtime import Client, Config, DecodeError, Dropped, Handshake, State
+from ._runtime import Client, Config, DecodeError, Dropped, Handshake, State, ws_base
 
 from .types import *  # noqa: F403
 
@@ -50,9 +50,9 @@ class LightTurnOffClient:
 
     @staticmethod
     def url(server: str, streetlight_id: str) -> str:
-        """The URL of the channel on a server, such as `ws://localhost:8000`."""
+        """The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`."""
         path = "smartylighting/streetlights/1/0/action/{streetlightId}/turn/off".replace("{streetlightId}", quote(streetlight_id, safe=""))
-        return server.rstrip("/") + "/" + path.lstrip("/")
+        return ws_base(server).rstrip("/") + "/" + path.lstrip("/")
 
     @classmethod
     async def connect(cls, server: str, streetlight_id: str, **options: Any) -> LightTurnOffClient:
@@ -124,9 +124,9 @@ class LightTurnOnClient:
 
     @staticmethod
     def url(server: str, streetlight_id: str) -> str:
-        """The URL of the channel on a server, such as `ws://localhost:8000`."""
+        """The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`."""
         path = "smartylighting/streetlights/1/0/action/{streetlightId}/turn/on".replace("{streetlightId}", quote(streetlight_id, safe=""))
-        return server.rstrip("/") + "/" + path.lstrip("/")
+        return ws_base(server).rstrip("/") + "/" + path.lstrip("/")
 
     @classmethod
     async def connect(cls, server: str, streetlight_id: str, **options: Any) -> LightTurnOnClient:
@@ -200,9 +200,9 @@ class LightingMeasuredClient:
 
     @staticmethod
     def url(server: str, streetlight_id: str) -> str:
-        """The URL of the channel on a server, such as `ws://localhost:8000`."""
+        """The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`."""
         path = "smartylighting/streetlights/1/0/event/{streetlightId}/lighting/measured".replace("{streetlightId}", quote(streetlight_id, safe=""))
-        return server.rstrip("/") + "/" + path.lstrip("/")
+        return ws_base(server).rstrip("/") + "/" + path.lstrip("/")
 
     @classmethod
     async def connect(cls, server: str, streetlight_id: str, **options: Any) -> LightingMeasuredClient:
@@ -265,9 +265,9 @@ class LightsDimClient:
 
     @staticmethod
     def url(server: str, streetlight_id: str) -> str:
-        """The URL of the channel on a server, such as `ws://localhost:8000`."""
+        """The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`."""
         path = "smartylighting/streetlights/1/0/action/{streetlightId}/dim".replace("{streetlightId}", quote(streetlight_id, safe=""))
-        return server.rstrip("/") + "/" + path.lstrip("/")
+        return ws_base(server).rstrip("/") + "/" + path.lstrip("/")
 
     @classmethod
     async def connect(cls, server: str, streetlight_id: str, **options: Any) -> LightsDimClient:

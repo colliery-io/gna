@@ -33,7 +33,7 @@ from urllib.parse import quote
 
 from pydantic import TypeAdapter, ValidationError
 
-from ._runtime import Client, Config, DecodeError, Dropped, Handshake, State
+from ._runtime import Client, Config, DecodeError, Dropped, Handshake, State, ws_base
 
 from .types import *  # noqa: F403
 

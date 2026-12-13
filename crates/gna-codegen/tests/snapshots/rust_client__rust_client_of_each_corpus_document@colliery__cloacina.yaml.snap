@@ -80,10 +80,11 @@ pub struct AccumulatorClient {
 }
 
 impl AccumulatorClient {
-    /// The URL of the channel on a server, such as `ws://localhost:8000`.
+    /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
     pub fn url(server: &str, name: &str) -> String {
         let path = String::from("/ws/accumulator/{name}").replace("{name}", &crate::runtime::encode(name));
-        format!("{}/{}", server.trim_end_matches('/'), path.trim_start_matches('/'))
+        let base = crate::runtime::ws_base(server);
+        format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
     }
 
     /// Connect to the channel on a server, with the default config.
@@ -149,10 +150,11 @@ pub struct DeliveryClient {
 }
 
 impl DeliveryClient {
-    /// The URL of the channel on a server, such as `ws://localhost:8000`.
+    /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
     pub fn url(server: &str, recipient: &str) -> String {
         let path = String::from("/ws/delivery/{recipient}").replace("{recipient}", &crate::runtime::encode(recipient));
-        format!("{}/{}", server.trim_end_matches('/'), path.trim_start_matches('/'))
+        let base = crate::runtime::ws_base(server);
+        format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
     }
 
     /// Connect to the channel on a server, with the default config.
@@ -242,10 +244,11 @@ pub struct ReactorClient {
 }
 
 impl ReactorClient {
-    /// The URL of the channel on a server, such as `ws://localhost:8000`.
+    /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
     pub fn url(server: &str, name: &str) -> String {
         let path = String::from("/ws/reactor/{name}").replace("{name}", &crate::runtime::encode(name));
-        format!("{}/{}", server.trim_end_matches('/'), path.trim_start_matches('/'))
+        let base = crate::runtime::ws_base(server);
+        format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
     }
 
     /// Connect to the channel on a server, with the default config.

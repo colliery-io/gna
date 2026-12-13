@@ -11,7 +11,7 @@ from urllib.parse import quote
 
 from pydantic import TypeAdapter, ValidationError
 
-from ._runtime import Client, Config, DecodeError, Dropped, Handshake, State
+from ._runtime import Client, Config, DecodeError, Dropped, Handshake, State, ws_base
 
 from .types import *  # noqa: F403
 {% if servers %}
@@ -70,10 +70,10 @@ class {{ c.name }}:
 
     @staticmethod
     def url(server: str{% for p in c.params %}, {{ p.0 }}: str{% endfor %}) -> str:
-        """The URL of the channel on a server, such as `ws://localhost:8000`."""
+        """The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`."""
         path = {{ c.path }}{% for p in c.params %}.replace({{ p.1 }}, quote({{ p.0 }}, safe="")){% endfor %}
 
-        return server.rstrip("/") + "/" + path.lstrip("/")
+        return ws_base(server).rstrip("/") + "/" + path.lstrip("/")
 
     @classmethod
     async def connect(cls, server: str{% for p in c.params %}, {{ p.0 }}: str{% endfor %}, **options: Any) -> {{ c.name }}:

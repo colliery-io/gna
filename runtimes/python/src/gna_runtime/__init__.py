@@ -25,6 +25,7 @@ from ._client import (
     ReadError,
     RefusedError,
     State,
+    ws_base,
 )
 
 __all__ = [
@@ -52,4 +53,5 @@ __all__ = [
     "ReadError",
     "RefusedError",
     "State",
+    "ws_base",
 ]

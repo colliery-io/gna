@@ -33,7 +33,7 @@ from urllib.parse import quote
 
 from pydantic import TypeAdapter, ValidationError
 
-from ._runtime import Client, Config, DecodeError, Dropped, Handshake, State
+from ._runtime import Client, Config, DecodeError, Dropped, Handshake, State, ws_base
 
 from .types import *  # noqa: F403
 
@@ -53,9 +53,9 @@ class BooksClient:
 
     @staticmethod
     def url(server: str, id: str) -> str:
-        """The URL of the channel on a server, such as `ws://localhost:8000`."""
+        """The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`."""
         path = "https://example.com/books/{id}".replace("{id}", quote(id, safe=""))
-        return server.rstrip("/") + "/" + path.lstrip("/")
+        return ws_base(server).rstrip("/") + "/" + path.lstrip("/")
 
     @classmethod
     async def connect(cls, server: str, id: str, **options: Any) -> BooksClient:

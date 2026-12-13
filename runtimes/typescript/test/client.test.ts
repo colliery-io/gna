@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import {
-  AuthStopError, BufferFullError, DecodeError, Client, type WebSocketConstructor, ClosedByServerError, ClosedError, ConnectError, GaveUpError, backoffDelay, basic, bearer, type Backoff, type State,
+  AuthStopError, BufferFullError, DecodeError, Client, type WebSocketConstructor, ClosedByServerError, ClosedError, ConnectError, GaveUpError, backoffDelay, basic, bearer, wsBase, type Backoff, type State,
 } from "../src/index.js";
 import { Mock, connections, received } from "./mock.js";
 
@@ -546,4 +546,12 @@ test("close returns within closeTimeout with a peer that does not answer", async
   } finally {
     mock.stop();
   }
+});
+
+test("http bases become websocket bases", () => {
+  // GNA-T-0062
+  assert.equal(wsBase("https://h/api"), "wss://h/api");
+  assert.equal(wsBase("http://h"), "ws://h");
+  assert.equal(wsBase("wss://h/v1"), "wss://h/v1");
+  assert.equal(wsBase("ws://h"), "ws://h");
 });

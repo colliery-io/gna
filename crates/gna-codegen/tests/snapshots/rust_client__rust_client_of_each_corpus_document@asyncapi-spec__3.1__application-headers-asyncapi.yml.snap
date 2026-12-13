@@ -52,10 +52,11 @@ pub struct LightingMeasuredClient {
 }
 
 impl LightingMeasuredClient {
-    /// The URL of the channel on a server, such as `ws://localhost:8000`.
+    /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
     pub fn url(server: &str, streetlight_id: &str) -> String {
         let path = String::from("smartylighting/streetlights/1/0/event/{streetlightId}/lighting/measured").replace("{streetlightId}", &crate::runtime::encode(streetlight_id));
-        format!("{}/{}", server.trim_end_matches('/'), path.trim_start_matches('/'))
+        let base = crate::runtime::ws_base(server);
+        format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
     }
 
     /// Connect to the channel on a server, with the default config.

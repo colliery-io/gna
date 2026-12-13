@@ -33,7 +33,7 @@ from urllib.parse import quote
 
 from pydantic import TypeAdapter, ValidationError
 
-from ._runtime import Client, Config, DecodeError, Dropped, Handshake, State
+from ._runtime import Client, Config, DecodeError, Dropped, Handshake, State, ws_base
 
 from .types import *  # noqa: F403
 
@@ -79,9 +79,9 @@ class AccumulatorClient:
 
     @staticmethod
     def url(server: str, name: str) -> str:
-        """The URL of the channel on a server, such as `ws://localhost:8000`."""
+        """The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`."""
         path = "/ws/accumulator/{name}".replace("{name}", quote(name, safe=""))
-        return server.rstrip("/") + "/" + path.lstrip("/")
+        return ws_base(server).rstrip("/") + "/" + path.lstrip("/")
 
     @classmethod
     async def connect(cls, server: str, name: str, **options: Any) -> AccumulatorClient:
@@ -148,9 +148,9 @@ class DeliveryClient:
 
     @staticmethod
     def url(server: str, recipient: str) -> str:
-        """The URL of the channel on a server, such as `ws://localhost:8000`."""
+        """The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`."""
         path = "/ws/delivery/{recipient}".replace("{recipient}", quote(recipient, safe=""))
-        return server.rstrip("/") + "/" + path.lstrip("/")
+        return ws_base(server).rstrip("/") + "/" + path.lstrip("/")
 
     @classmethod
     async def connect(cls, server: str, recipient: str, **options: Any) -> DeliveryClient:
@@ -256,9 +256,9 @@ class ReactorClient:
 
     @staticmethod
     def url(server: str, name: str) -> str:
-        """The URL of the channel on a server, such as `ws://localhost:8000`."""
+        """The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`."""
         path = "/ws/reactor/{name}".replace("{name}", quote(name, safe=""))
-        return server.rstrip("/") + "/" + path.lstrip("/")
+        return ws_base(server).rstrip("/") + "/" + path.lstrip("/")
 
     @classmethod
     async def connect(cls, server: str, name: str, **options: Any) -> ReactorClient:

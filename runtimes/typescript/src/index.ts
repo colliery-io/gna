@@ -190,6 +190,17 @@ export interface Dropped {
   undecodable: number;
 }
 
+/**
+ * A WebSocket base URL from a server URL: `https://` becomes `wss://` and
+ * `http://` becomes `ws://`; other URLs stay as they are. The generated
+ * clients build their URLs with it, so a REST base URL works too (GNA-T-0062).
+ */
+export function wsBase(server: string): string {
+  if (server.startsWith("https://")) return "wss://" + server.slice("https://".length);
+  if (server.startsWith("http://")) return "ws://" + server.slice("http://".length);
+  return server;
+}
+
 /** A close frame from the server. */
 export interface Close {
   code: number;

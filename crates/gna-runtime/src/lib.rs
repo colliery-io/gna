@@ -982,6 +982,20 @@ fn base64(bytes: &[u8]) -> String {
     out
 }
 
+/// A WebSocket base URL from a server URL: `https://` becomes `wss://` and
+/// `http://` becomes `ws://`; other URLs stay as they are. The generated
+/// clients build their URLs with it, so a REST base URL works too
+/// (GNA-T-0062).
+pub fn ws_base(server: &str) -> String {
+    if let Some(rest) = server.strip_prefix("https://") {
+        format!("wss://{rest}")
+    } else if let Some(rest) = server.strip_prefix("http://") {
+        format!("ws://{rest}")
+    } else {
+        server.to_owned()
+    }
+}
+
 /// Percent-encode a path segment or a query component. The generated
 /// clients put channel parameters in the URL with it.
 pub fn encode(s: &str) -> String {
@@ -1431,6 +1445,14 @@ mod tests {
         assert_eq!(base64(b"robin:pw"), "cm9iaW46cHc=");
         assert_eq!(base64(b"ab"), "YWI=");
         assert_eq!(base64(b"abc"), "YWJj");
+    }
+
+    #[test]
+    fn http_bases_become_websocket_bases() {
+        assert_eq!(ws_base("https://h/api"), "wss://h/api");
+        assert_eq!(ws_base("http://h"), "ws://h");
+        assert_eq!(ws_base("wss://h/v1"), "wss://h/v1");
+        assert_eq!(ws_base("ws://h"), "ws://h");
     }
 
     #[test]

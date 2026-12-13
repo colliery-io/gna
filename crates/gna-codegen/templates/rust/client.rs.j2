@@ -62,10 +62,11 @@ pub struct {{ c.name }} {
 }
 
 impl {{ c.name }} {
-    /// The URL of the channel on a server, such as `ws://localhost:8000`.
+    /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
     pub fn url(server: &str{% for p in c.params %}, {{ p.0 }}: &str{% endfor %}) -> String {
         let path = String::from({{ c.path }}){% for p in c.params %}.replace({{ p.1 }}, &crate::runtime::encode({{ p.0 }})){% endfor %};
-        format!("{}/{}", server.trim_end_matches('/'), path.trim_start_matches('/'))
+        let base = crate::runtime::ws_base(server);
+        format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
     }
 
     /// Connect to the channel on a server, with the default config.

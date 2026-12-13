@@ -27,6 +27,7 @@ from gna_runtime import (
     Heartbeat,
     RefusedError,
     State,
+    ws_base,
 )
 
 FAST = Backoff(initial=0.02, max=0.1, factor=2.0)
@@ -617,3 +618,11 @@ def test_close_ends_within_the_timeout_with_a_peer_that_does_not_read() -> None:
             await asyncio.wait_for(client.close(), 2)
 
         asyncio.run(main())
+
+
+def test_http_bases_become_websocket_bases() -> None:
+    # GNA-T-0062
+    assert ws_base("https://h/api") == "wss://h/api"
+    assert ws_base("http://h") == "ws://h"
+    assert ws_base("wss://h/v1") == "wss://h/v1"
+    assert ws_base("ws://h") == "ws://h"
