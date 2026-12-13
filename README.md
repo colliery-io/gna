@@ -10,6 +10,35 @@ A generated Rust crate keeps the key order of JSON objects as they were sent: ma
 
 Status: early work, before alpha.
 
+## Install
+
+On macOS or Linux (x86_64 or arm64):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/colliery-io/gna/main/install.sh | sh
+```
+
+The script installs the latest release to `~/.local/bin`, and checks the download against the release's `SHA256SUMS`. Options:
+
+```sh
+# A given version, to a given folder.
+curl -fsSL https://raw.githubusercontent.com/colliery-io/gna/main/install.sh | sh -s -- --version 0.1.0 --dir /usr/local/bin
+```
+
+The variables `GNA_VERSION` and `GNA_INSTALL_DIR` do the same.
+
+To install by hand, download `gna-<version>-<target>.tar.gz` and `SHA256SUMS` from the [releases](https://github.com/colliery-io/gna/releases), then:
+
+```sh
+shasum -a 256 -c SHA256SUMS --ignore-missing
+tar -xzf gna-<version>-<target>.tar.gz gna
+mv gna ~/.local/bin/
+```
+
+The targets are `x86_64-apple-darwin`, `aarch64-apple-darwin`, `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl`. The Linux binaries are static.
+
+To build from source: `cargo install --git https://github.com/colliery-io/gna gna`.
+
 ## Use
 
 ```sh
@@ -71,6 +100,8 @@ The tasks use [angreal](https://github.com/angreal/angreal):
 
 - `angreal test`: run the test suite.
 - `angreal lint`: run the format check and clippy.
+
+To make a release, see [docs/releasing.md](docs/releasing.md).
 
 ## Licence
 
