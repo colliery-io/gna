@@ -1,6 +1,6 @@
 # Build the gna binary for each target, on a v* tag (COLLIERY-I-0712).
-# A run by hand (workflow_dispatch) builds and checks the binaries, and
-# publishes nothing.
+# A run by hand (workflow_dispatch) builds and checks the binaries and the
+# tarballs, and publishes nothing: the files are workflow artifacts.
 name: Release
 
 on:
@@ -74,8 +74,58 @@ jobs:
         name: Check that the binary is static
         run: |
           file "target/$TARGET/release/gna" | grep -E "static(-pie)? linked|statically linked"
+      # gna-<version>-<target>.tar.gz holds gna, LICENSE and README.md.
+      - name: Pack
+        run: |
+          dir=$(mktemp -d)
+          cp "target/$TARGET/release/gna" LICENSE README.md "$dir/"
+          tar -czf "gna-$VERSION-$TARGET.tar.gz" -C "$dir" gna LICENSE README.md
+          tar -tzf "gna-$VERSION-$TARGET.tar.gz"
       - uses: actions/upload-artifact@v4
         with:
           name: gna-${{ matrix.target }}
-          path: target/${{ matrix.target }}/release/gna
+          path: gna-${{ needs.version.outputs.version }}-${{ matrix.target }}.tar.gz
           if-no-files-found: error
+
+  publish:
+    name: Publish
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      # Only this job writes: it creates the release.
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: gna-*
+          path: dist
+          merge-multiple: true
+      # All four tarballs, or no release.
+      - name: Write SHA256SUMS
+        working-directory: dist
+        run: |
+          count=$(ls gna-"$VERSION"-*.tar.gz | wc -l)
+          if [ "$count" -ne 4 ]; then
+            echo "error: expected 4 tarballs, found $count" >&2
+            ls -l
+            exit 1
+          fi
+          sha256sum gna-"$VERSION"-*.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: dist/*
+          if-no-files-found: error
+      # A run by hand stops here: it publishes nothing.
+      - if: github.ref_type == 'tag'
+        name: Create the GitHub release
+        working-directory: dist
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "gna $VERSION" --notes "gna $VERSION. Install: see the README." \
+            gna-"$VERSION"-*.tar.gz SHA256SUMS
