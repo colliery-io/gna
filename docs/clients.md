@@ -96,7 +96,7 @@ Copy these from the generated `Cargo.toml` into your `Cargo.toml`:
 - the `[target.…]` dependency sections, when you build for wasm32.
 - the features `tls` and `preserve_order`, and the `default` list. Without the `tls` feature, the client cannot open `wss://` URLs.
 
-Generated crates use edition 2024 and need Rust 1.88 or later (`rust-version = "1.88"`).
+Generated crates use edition 2024 and need Rust 1.88 or later (`rust-version = "1.88"`). A host crate can use edition 2021 or 2024: the generated code builds in both.
 
 ### Python
 

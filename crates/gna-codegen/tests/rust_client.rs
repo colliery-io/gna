@@ -248,7 +248,7 @@ fn a_rust_map_keeps_its_key_order() {
 
 /// GNA-T-0063: a generated client compiles as a submodule of another crate
 /// (`host::stream`), with no template override: it reaches its runtime and
-/// its types with `super::`.
+/// its types with `super::`. The host crate uses edition 2021 (GNA-T-0075).
 #[test]
 fn a_rust_client_compiles_as_a_submodule() {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("rust-submodule");
@@ -270,6 +270,9 @@ fn a_rust_client_compiles_as_a_submodule() {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         let mut contents = file.contents;
         if path.ends_with("Cargo.toml") {
+            // GNA-T-0075: a host crate of edition 2021 builds the client too.
+            assert!(contents.contains("edition = \"2024\""), "{contents}");
+            contents = contents.replace("edition = \"2024\"", "edition = \"2021\"");
             contents.push_str("\n[workspace]\n");
         }
         std::fs::write(path, contents).unwrap();

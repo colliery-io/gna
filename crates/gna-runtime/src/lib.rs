@@ -1125,8 +1125,11 @@ async fn run<In: DeserializeOwned + Send + 'static>(
             let _ = state.send(State::Closed);
             return;
         }
-        if let Some(close) = &close
-            && config.end_on_close.contains(&close.code)
+        // No let chains in the runtime: a host crate of edition 2021 copies
+        // it (GNA-T-0075).
+        if let Some(close) = close
+            .as_ref()
+            .filter(|c| config.end_on_close.contains(&c.code))
         {
             // A clean end: the receiver gives `None` once it is empty.
             shared.closed.store(true, Ordering::SeqCst);
@@ -1134,9 +1137,7 @@ async fn run<In: DeserializeOwned + Send + 'static>(
             tracing::info!(target: "gna_runtime", code = close.code, "the stream ended");
             return;
         }
-        if let Some(close) = close
-            && config.stop_on_close.contains(&close.code)
-        {
+        if let Some(close) = close.filter(|c| config.stop_on_close.contains(&c.code)) {
             let error = Error::ClosedByServer {
                 code: close.code,
                 reason: close.reason,
@@ -1171,9 +1172,7 @@ async fn wait<In>(
     attempt: u32,
     random: &mut Random,
 ) -> bool {
-    if let Some(max) = config.max_attempts
-        && attempt > max
-    {
+    if let Some(max) = config.max_attempts.filter(|max| attempt > *max) {
         finish(
             shared,
             state,
