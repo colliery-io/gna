@@ -2,6 +2,10 @@
 
 This page tells you how to set up a generated client. It is for the points that the README does not cover.
 
+## Servers and server variables
+
+The `servers` constant of a client has the URL of each `ws` or `wss` server of the document. A server variable, such as `{region}` in `{region}.example.com`, has its `default` there. A server with variables also has a function that takes them: Rust `servers::regional(region, port)`, Python `server_regional(region="us")`, TypeScript `serverRegional({ region: "us" })`. In Python and TypeScript a variable with a default is optional. A value that is not in the variable's `enum` is refused (Rust panics). A server with a variable that has no default has no constant, only the function.
+
 ## Close codes are per channel
 
 `x-gna-stop-close-codes` and `x-gna-end-close-codes` go on a channel. The client of that channel adds the codes to its `Config` when it connects. The client of a different channel does not get them.

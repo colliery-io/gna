@@ -42,7 +42,8 @@ SERVERS: dict[str, str] = {
     "development": "ws://localhost:8080",
     "production": "wss://api.example.com",
 }
-"""The WebSocket servers of the document, by name."""
+"""The WebSocket servers of the document, by name. A server variable has its
+default here; a server with variables also has a `server_` function."""
 
 
 # GNA-T-0061: export the clients and helpers, not the imports.

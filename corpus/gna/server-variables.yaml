@@ -1,0 +1,40 @@
+# Server variables (GNA-T-0090): a constant has each default; a server with
+# variables has a URL helper; a variable with no default gives no constant.
+asyncapi: 3.0.0
+info:
+  title: Server variables
+  version: 1.0.0
+servers:
+  regional:
+    host: '{region}.example.com:{port}'
+    protocol: wss
+    pathname: /v1
+    variables:
+      region:
+        default: eu
+        enum: [eu, us]
+      port:
+        default: '443'
+  custom:
+    host: '{host}'
+    protocol: ws
+    variables:
+      host:
+        description: The host and port of your own server.
+  plain:
+    host: localhost:9000
+    protocol: ws
+channels:
+  feed:
+    address: /feed
+    messages:
+      tick:
+        payload:
+          type: object
+          required: [n]
+          properties:
+            n: { type: integer }
+operations:
+  sendTick:
+    action: send
+    channel: { $ref: '#/channels/feed' }

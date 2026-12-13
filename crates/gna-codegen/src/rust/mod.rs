@@ -749,10 +749,12 @@ pub fn client_with(
         });
     }
     let mut used_consts = HashSet::new();
-    let servers: Vec<(String, String)> = crate::package::ws_servers(ir)
-        .into_iter()
-        .map(|(name, url)| {
-            let mut c = heck::ToShoutySnakeCase::to_shouty_snake_case(name.as_str());
+    let mut used_fns = HashSet::new();
+    let mut servers: Vec<(String, String)> = Vec::new();
+    let mut server_functions: Vec<ServerFnView> = Vec::new();
+    for server in crate::package::ws_servers(ir) {
+        if let Some(url) = &server.constant {
+            let mut c = heck::ToShoutySnakeCase::to_shouty_snake_case(server.name.as_str());
             if c.is_empty() || !c.starts_with(|ch: char| ch.is_ascii_alphabetic()) {
                 c = format!("SERVER_{c}");
             }
@@ -762,19 +764,64 @@ pub fn client_with(
                 unique = format!("{c}_{n}");
                 n += 1;
             }
-            (unique, format!("{url:?}"))
-        })
-        .collect();
+            servers.push((unique, format!("{url:?}")));
+        }
+        if server.variables.is_empty() {
+            continue;
+        }
+        let mut used_params = HashSet::new();
+        server_functions.push(ServerFnView {
+            name: unique_field(&server.name, &mut used_fns),
+            server: server.name.clone(),
+            url: format!("{:?}", server.template),
+            template: server.template.clone(),
+            params: server
+                .variables
+                .iter()
+                .map(|v| ServerParamView {
+                    ident: unique_field(&v.name, &mut used_params),
+                    name: format!("{:?}", v.name),
+                    placeholder: format!("{:?}", format!("{{{}}}", v.name)),
+                    allowed: v.allowed.iter().map(|a| format!("{a:?}")).collect(),
+                })
+                .collect(),
+        });
+    }
     templates.render(
         "client.rs.j2",
         minijinja::context! {
             title => ir.info.title.lines().next().unwrap_or_default(),
             version => &ir.info.version,
             servers,
+            server_functions,
             clients,
             auth => rust_auth(ir),
         },
     )
+}
+
+/// A URL helper of a server with variables (GNA-T-0090).
+#[derive(Serialize)]
+struct ServerFnView {
+    name: String,
+    /// The server name, as in the document.
+    server: String,
+    /// The URL template as a Rust string literal.
+    url: String,
+    /// The URL template, for docs.
+    template: String,
+    params: Vec<ServerParamView>,
+}
+
+#[derive(Serialize)]
+struct ServerParamView {
+    ident: String,
+    /// The variable name as a Rust string literal.
+    name: String,
+    /// `{name}` as a Rust string literal.
+    placeholder: String,
+    /// The allowed values as Rust string literals.
+    allowed: Vec<String>,
 }
 
 #[derive(Serialize)]

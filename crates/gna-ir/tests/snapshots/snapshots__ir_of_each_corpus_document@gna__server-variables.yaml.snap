@@ -1,0 +1,95 @@
+---
+source: crates/gna-ir/tests/snapshots.rs
+assertion_line: 58
+expression: ir
+input_file: corpus/gna/server-variables.yaml
+---
+{
+  "ir_version": 8,
+  "source_version": "3.0.0",
+  "document_describes": "server",
+  "info": {
+    "title": "Server variables",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "name": "custom",
+      "host": "{host}",
+      "protocol": "ws",
+      "variables": [
+        {
+          "name": "host",
+          "description": "The host and port of your own server."
+        }
+      ]
+    },
+    {
+      "name": "plain",
+      "host": "localhost:9000",
+      "protocol": "ws"
+    },
+    {
+      "name": "regional",
+      "host": "{region}.example.com:{port}",
+      "protocol": "wss",
+      "variables": [
+        {
+          "name": "port",
+          "default": "443"
+        },
+        {
+          "name": "region",
+          "default": "eu",
+          "enum_values": [
+            "eu",
+            "us"
+          ]
+        }
+      ],
+      "pathname": "/v1"
+    }
+  ],
+  "channels": [
+    {
+      "name": "feed",
+      "address": "/feed",
+      "messages": [
+        {
+          "key": "tick",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "n",
+                "required": true,
+                "schema": {
+                  "kind": "integer"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "inbound": {
+        "members": [
+          {
+            "message": "tick"
+          }
+        ],
+        "unknown_name": "Unknown"
+      }
+    }
+  ],
+  "operations": [
+    {
+      "name": "sendTick",
+      "action": "send",
+      "channel": "feed",
+      "messages": [
+        "tick"
+      ]
+    }
+  ],
+  "schemas": []
+}

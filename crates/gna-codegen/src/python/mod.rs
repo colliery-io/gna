@@ -506,6 +506,29 @@ fn unique_field(json_name: &str, used: &mut HashSet<String>) -> String {
     name
 }
 
+/// A URL helper of a server with variables (GNA-T-0090).
+#[derive(serde::Serialize)]
+struct ServerFnView {
+    name: String,
+    server: String,
+    /// The URL template as a string literal.
+    url: String,
+    template: String,
+    params: Vec<ServerParamView>,
+}
+
+#[derive(serde::Serialize)]
+struct ServerParamView {
+    ident: String,
+    /// The variable name, raw and as a string literal.
+    raw: String,
+    name: String,
+    placeholder: String,
+    /// The default as a string literal.
+    default: Option<String>,
+    allowed: Vec<String>,
+}
+
 /// A Python string literal. JSON string syntax is valid Python.
 fn py_str(s: &str) -> String {
     serde_json::to_string(s).expect("a string serializes")
@@ -801,16 +824,43 @@ pub fn client_with(
             _ => "False".into(),
         };
     }
-    let servers: Vec<(String, String)> = crate::package::ws_servers(ir)
-        .into_iter()
-        .map(|(n, u)| (py_str(&n), py_str(&u)))
-        .collect();
+    let mut servers: Vec<(String, String)> = Vec::new();
+    let mut server_functions: Vec<ServerFnView> = Vec::new();
+    let mut used_fns = HashSet::new();
+    for server in crate::package::ws_servers(ir) {
+        if let Some(url) = &server.constant {
+            servers.push((py_str(&server.name), py_str(url)));
+        }
+        if server.variables.is_empty() {
+            continue;
+        }
+        let mut used_params = HashSet::new();
+        server_functions.push(ServerFnView {
+            name: unique_field(&format!("server_{}", server.name), &mut used_fns),
+            server: server.name.clone(),
+            url: py_str(&server.template),
+            template: server.template.clone(),
+            params: server
+                .variables
+                .iter()
+                .map(|v| ServerParamView {
+                    ident: unique_field(&v.name, &mut used_params),
+                    raw: v.name.clone(),
+                    name: py_str(&v.name),
+                    placeholder: py_str(&format!("{{{}}}", v.name)),
+                    default: v.default.as_deref().map(py_str),
+                    allowed: v.allowed.iter().map(|a| py_str(a)).collect(),
+                })
+                .collect(),
+        });
+    }
     templates.render(
         "client.py.j2",
         minijinja::context! {
             title => py_doc(line(&ir.info.title)),
             version => py_doc(&ir.info.version),
             servers,
+            server_functions,
             clients,
             auth => python_auth(ir),
         },

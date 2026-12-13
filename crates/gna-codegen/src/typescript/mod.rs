@@ -254,6 +254,29 @@ fn key(name: &str) -> String {
 }
 
 /// A TS string literal. JSON string syntax is valid TS.
+/// A URL helper of a server with variables (GNA-T-0090).
+#[derive(serde::Serialize)]
+struct ServerFnView {
+    name: String,
+    server: String,
+    /// The URL template as a string literal.
+    url: String,
+    template: String,
+    params: Vec<ServerParamView>,
+}
+
+#[derive(serde::Serialize)]
+struct ServerParamView {
+    ident: String,
+    /// The variable name, raw and as a string literal.
+    raw: String,
+    name: String,
+    placeholder: String,
+    /// The default as a string literal.
+    default: Option<String>,
+    allowed: Vec<String>,
+}
+
 fn ts_str(s: &str) -> String {
     serde_json::to_string(s).expect("a string serializes")
 }
@@ -630,10 +653,36 @@ pub fn client_with(
             },
         });
     }
-    let servers: Vec<(String, String)> = crate::package::ws_servers(ir)
-        .into_iter()
-        .map(|(n, u)| (key(&n), ts_str(&u)))
-        .collect();
+    let mut servers: Vec<(String, String)> = Vec::new();
+    let mut server_functions: Vec<ServerFnView> = Vec::new();
+    let mut used_fns = std::collections::HashSet::new();
+    for server in crate::package::ws_servers(ir) {
+        if let Some(url) = &server.constant {
+            servers.push((key(&server.name), ts_str(url)));
+        }
+        if server.variables.is_empty() {
+            continue;
+        }
+        let mut used_params = std::collections::HashSet::new();
+        server_functions.push(ServerFnView {
+            name: camel(&format!("server_{}", server.name), &mut used_fns),
+            server: server.name.clone(),
+            url: ts_str(&server.template),
+            template: server.template.clone(),
+            params: server
+                .variables
+                .iter()
+                .map(|v| ServerParamView {
+                    ident: camel(&v.name, &mut used_params),
+                    raw: v.name.clone(),
+                    name: ts_str(&v.name),
+                    placeholder: ts_str(&format!("{{{}}}", v.name)),
+                    default: v.default.as_deref().map(ts_str),
+                    allowed: v.allowed.iter().map(|a| ts_str(a)).collect(),
+                })
+                .collect(),
+        });
+    }
     // `type X` and `X` both: keep the value import.
     let values: Vec<String> = imports
         .iter()
@@ -651,6 +700,7 @@ pub fn client_with(
             version => line(&ir.info.version),
             imports,
             servers,
+            server_functions,
             clients,
             auth => typescript_auth(ir),
         },

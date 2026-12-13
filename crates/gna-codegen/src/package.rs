@@ -31,18 +31,76 @@ impl PackageOptions {
 }
 
 /// The URL of each WebSocket server of the document: `(name, url)`.
-pub(crate) fn ws_servers(ir: &Ir) -> Vec<(String, String)> {
+pub(crate) fn ws_servers(ir: &Ir) -> Vec<WsServer> {
     ir.servers
         .iter()
         .filter(|s| matches!(s.protocol.as_str(), "ws" | "wss"))
         .map(|s| {
             let path = s.pathname.as_deref().unwrap_or("").trim_end_matches('/');
-            (
-                s.name.clone(),
-                format!("{}://{}{}", s.protocol, s.host.trim_end_matches('/'), path),
-            )
+            let template = format!("{}://{}{}", s.protocol, s.host.trim_end_matches('/'), path);
+            let variables: Vec<UrlVariable> = placeholders(&template)
+                .into_iter()
+                .map(|name| {
+                    let declared = s.variables.iter().find(|v| v.name == name);
+                    UrlVariable {
+                        default: declared.and_then(|v| v.default.clone()),
+                        allowed: declared.map(|v| v.enum_values.clone()).unwrap_or_default(),
+                        name,
+                    }
+                })
+                .collect();
+            // A constant only when each variable has a default (GNA-T-0090).
+            let constant = variables.iter().try_fold(template.clone(), |url, v| {
+                v.default
+                    .as_ref()
+                    .map(|d| url.replace(&format!("{{{}}}", v.name), d))
+            });
+            WsServer {
+                name: s.name.clone(),
+                template,
+                constant,
+                variables,
+            }
         })
         .collect()
+}
+
+/// A WebSocket server of the document, for the generated server constants
+/// and URL helpers (GNA-T-0090).
+#[derive(Debug, Clone)]
+pub(crate) struct WsServer {
+    pub name: String,
+    /// The URL, with `{name}` for each variable.
+    pub template: String,
+    /// The URL with each variable's default; `None` when a variable has no
+    /// default.
+    pub constant: Option<String>,
+    /// The variables that the URL uses, in order.
+    pub variables: Vec<UrlVariable>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct UrlVariable {
+    pub name: String,
+    pub default: Option<String>,
+    pub allowed: Vec<String>,
+}
+
+/// The names in `{…}` in a URL, once each, in order.
+fn placeholders(url: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    let mut rest = url;
+    while let Some(open) = rest.find('{') {
+        let Some(close) = rest[open..].find('}') else {
+            break;
+        };
+        let name = rest[open + 1..open + close].to_owned();
+        if !name.is_empty() && !names.contains(&name) {
+            names.push(name);
+        }
+        rest = &rest[open + close + 1..];
+    }
+    names
 }
 
 /// One auth helper of a generated client, from a security scheme.

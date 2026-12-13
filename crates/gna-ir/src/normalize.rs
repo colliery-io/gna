@@ -135,10 +135,34 @@ impl<'a> Doc<'a> {
                     });
                 }
             }
+            let mut variables = Vec::new();
+            for (var, value) in server
+                .get("variables")
+                .and_then(Value::as_object)
+                .into_iter()
+                .flatten()
+            {
+                let (value, _) = self.resolve(value, &format!("{at}/variables/{var}"))?;
+                variables.push(crate::ServerVariable {
+                    name: var.clone(),
+                    default: string(value, "default"),
+                    enum_values: value
+                        .get("enum")
+                        .and_then(Value::as_array)
+                        .map(|list| {
+                            list.iter()
+                                .filter_map(|v| v.as_str().map(str::to_owned))
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                    description: string(value, "description"),
+                });
+            }
             servers.push(Server {
                 name: name.clone(),
                 host: string(server, "host").unwrap_or_default(),
                 protocol: string(server, "protocol").unwrap_or_default(),
+                variables,
                 pathname: string(server, "pathname"),
                 description: string(server, "description"),
                 security,

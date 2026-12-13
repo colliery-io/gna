@@ -5,12 +5,29 @@
 #[allow(unused_imports)]
 use super::types::*;
 use super::runtime::{Config, Error, Receiver, Sender, StateWatch};
-{% if servers %}
+{% if servers or server_functions %}
 
-/// The WebSocket servers of the document.
+/// The WebSocket servers of the document. A server variable has its
+/// default in a constant; a server with variables also has a function.
 pub mod servers {
 {% for s in servers %}
     pub const {{ s.0 }}: &str = {{ s.1 }};
+{% endfor %}
+{% for f in server_functions %}
+
+    /// The URL of server `{{ f.server }}` (`{{ f.template }}`) with these
+    /// variables. A value is not encoded.
+{% for p in f.params %}{% if p.allowed %}
+    /// Panics when `{{ p.ident }}` is not one of {{ p.allowed | join(", ") }}.
+{% endif %}{% endfor %}
+    pub fn {{ f.name }}({% for p in f.params %}{{ p.ident }}: &str{% if not loop.last %}, {% endif %}{% endfor %}) -> String {
+{% for p in f.params %}{% if p.allowed %}
+        let allowed = [{{ p.allowed | join(", ") }}];
+        assert!(allowed.contains(&{{ p.ident }}), "server variable `{}`: {:?} is not one of {:?}", {{ p.name }}, {{ p.ident }}, allowed);
+{% endif %}{% endfor %}
+        String::from({{ f.url }}){% for p in f.params %}.replace({{ p.placeholder }}, {{ p.ident }}){% endfor %}
+
+    }
 {% endfor %}
 }
 {% endif %}

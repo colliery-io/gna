@@ -194,12 +194,24 @@ fn a_rust_map_keeps_its_key_order() {
         std::fs::create_dir_all(target.parent().unwrap()).unwrap();
         std::fs::write(target, file.contents).unwrap();
     }
+    // GNA-T-0090: the server helpers run in the same check crate.
+    let servers_doc =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/gna/server-variables.yaml");
+    let servers_options = PackageOptions {
+        name: Some("server-variables".into()),
+        ..Default::default()
+    };
+    for file in package(&servers_doc, &servers_options) {
+        let target = root.join("crates/server-variables").join(&file.path);
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::fs::write(target, file.contents).unwrap();
+    }
     let check = root.join("crates/check");
     std::fs::create_dir_all(check.join("src")).unwrap();
     std::fs::write(
         check.join("Cargo.toml"),
         "[package]\nname = \"check\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[dependencies]\n\
-         event-log = { path = \"../event-log\" }\nserde_json = \"1\"\n",
+         event-log = { path = \"../event-log\" }\nserver-variables = { path = \"../server-variables\" }\nserde_json = \"1\"\n",
     )
     .unwrap();
     std::fs::write(
@@ -222,6 +234,13 @@ fn a_rust_map_keeps_its_key_order() {
     let values = (hook.0)(&event_log::Handshake::default());
     assert_eq!(values[0]["type"], "hello", "{values:?}");
     assert_eq!(values[0]["from"], "now", "{values:?}");
+    // GNA-T-0090: server variables.
+    use server_variables::servers;
+    assert_eq!(servers::REGIONAL, "wss://eu.example.com:443/v1");
+    assert_eq!(servers::regional("us", "8443"), "wss://us.example.com:8443/v1");
+    assert_eq!(servers::custom("127.0.0.1:9000"), "ws://127.0.0.1:9000");
+    let refused = std::panic::catch_unwind(|| servers::regional("mars", "443"));
+    assert!(refused.is_err());
     println!("key order kept");
 }
 "##,

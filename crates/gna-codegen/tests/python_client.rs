@@ -140,6 +140,17 @@ fn python_packages_pass_ty_and_import() {
          \x20   assert name in pkg.__all__ and hasattr(pkg, name), name\n\
          for name in ['BaseModel', 'Annotated', 'Literal', 'TypeAdapter', 'Field']:\n\
          \x20   assert name not in pkg.__all__, name\n\
+         # GNA-T-0090: server variables.\n\
+         import d_gna_server_variables_yaml as sv\n\
+         assert sv.SERVERS['regional'] == 'wss://eu.example.com:443/v1', sv.SERVERS\n\
+         assert 'custom' not in sv.SERVERS\n\
+         assert sv.server_regional(region='us') == 'wss://us.example.com:443/v1'\n\
+         assert sv.server_custom(host='h:1') == 'ws://h:1'\n\
+         try:\n\
+         \x20   sv.server_regional(region='mars')\n\
+         \x20   raise AssertionError('mars was accepted')\n\
+         except ValueError:\n\
+         \x20   pass\n\
          # GNA-T-0057: the typed on_open hook encodes as send does.\n\
          import d_gna_event_log_yaml as el\n\
          cfg = el.LiveClient.with_on_open(el.Config('ws://x'), lambda h: [el.Hello(from_='now')])\n\

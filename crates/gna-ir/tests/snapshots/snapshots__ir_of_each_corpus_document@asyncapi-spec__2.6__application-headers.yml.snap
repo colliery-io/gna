@@ -18,6 +18,17 @@ input_file: corpus/asyncapi-spec/2.6/application-headers.yml
       "name": "production",
       "host": "test.mosquitto.org:{port}",
       "protocol": "mqtt",
+      "variables": [
+        {
+          "name": "port",
+          "default": "1883",
+          "enum_values": [
+            "1883",
+            "8883"
+          ],
+          "description": "Secure connection (TLS) is available through port 8883."
+        }
+      ],
       "description": "Test broker"
     }
   ],

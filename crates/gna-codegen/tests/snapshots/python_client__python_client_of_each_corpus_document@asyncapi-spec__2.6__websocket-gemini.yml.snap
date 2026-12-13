@@ -41,7 +41,8 @@ from .types import *  # noqa: F403
 SERVERS: dict[str, str] = {
     "public": "wss://api.gemini.com",
 }
-"""The WebSocket servers of the document, by name."""
+"""The WebSocket servers of the document, by name. A server variable has its
+default here; a server with variables also has a `server_` function."""
 
 
 _v1_marketdata_symbol_inbound: TypeAdapter[V1MarketdataSymbolInbound] = TypeAdapter(V1MarketdataSymbolInbound)

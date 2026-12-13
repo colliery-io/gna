@@ -49,7 +49,8 @@ preserve_order = ["serde_json/preserve_order"]
 use super::types::*;
 use super::runtime::{Config, Error, Receiver, Sender, StateWatch};
 
-/// The WebSocket servers of the document.
+/// The WebSocket servers of the document. A server variable has its
+/// default in a constant; a server with variables also has a function.
 pub mod servers {
     pub const LOCAL: &str = "ws://localhost:9000";
 }

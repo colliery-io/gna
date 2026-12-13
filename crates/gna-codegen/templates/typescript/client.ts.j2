@@ -22,6 +22,25 @@ export const servers = {
 {% endfor %}
 } as const;
 {% endif %}
+{% for f in server_functions %}
+
+/**
+ * The URL of server `{{ f.server }}` (`{{ f.template }}`) with these variables.
+ * A value is not encoded. A server variable has its default in `servers`.
+ */
+export function {{ f.name }}(vars: { {% for p in f.params %}{{ p.name }}{% if p.default %}?{% endif %}: string{% if not loop.last %}; {% endif %}{% endfor %} }): string {
+{% for p in f.params %}
+  const {{ p.ident }} = vars[{{ p.name }}]{% if p.default %} ?? {{ p.default }}{% endif %};
+{% if p.allowed %}
+  const {{ p.ident }}Allowed: string[] = [{{ p.allowed | join(", ") }}];
+  if (!{{ p.ident }}Allowed.includes({{ p.ident }})) {
+    throw new Error(`server variable ${ {{ p.name }} }: ${JSON.stringify({{ p.ident }})} is not one of ${JSON.stringify({{ p.ident }}Allowed)}`);
+  }
+{% endif %}
+{% endfor %}
+  return {{ f.url }}{% for p in f.params %}.split({{ p.placeholder }}).join({{ p.ident }}){% endfor %};
+}
+{% endfor %}
 {% for a in auth %}
 
 /**

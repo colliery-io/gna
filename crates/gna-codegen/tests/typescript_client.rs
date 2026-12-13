@@ -55,6 +55,13 @@ fn typescript_packages_pass_tsc_strict() {
             std::fs::write(target, file.contents).unwrap();
         }
     }
+    // GNA-T-0090: the server helpers take their variables by name; one with
+    // a default is optional.
+    std::fs::write(
+        root.join("pkgs/check_servers.ts"),
+        "import { servers, serverRegional, serverCustom } from \"./d_gna_server_variables_yaml/src/index.js\";\nexport const urls: string[] = [servers.regional, serverRegional({}), serverRegional({ region: \"us\" }), serverCustom({ host: \"h:1\" })];\n",
+    )
+    .unwrap();
     // GNA-T-0057: a typed on_open hook takes the outbound union.
     std::fs::write(
         root.join("pkgs/check_on_open.ts"),

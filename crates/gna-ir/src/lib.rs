@@ -61,6 +61,10 @@ pub struct Server {
     pub name: String,
     pub host: String,
     pub protocol: String,
+    /// The variables of `host` and `pathname`, such as `{port}`
+    /// (GNA-T-0090).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub variables: Vec<ServerVariable>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pathname: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -202,6 +206,19 @@ pub struct Message {
     /// (GNA-T-0080).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub correlation_id: Option<CorrelationId>,
+}
+
+/// A server variable: `{name}` in the host or the pathname.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ServerVariable {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default: Option<String>,
+    /// The allowed values, when the document lists them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub enum_values: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
 }
 
 /// The `correlationId` of a message.

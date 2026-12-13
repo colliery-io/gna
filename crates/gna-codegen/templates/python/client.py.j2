@@ -22,8 +22,22 @@ SERVERS: dict[str, str] = {
     {{ s.0 }}: {{ s.1 }},
 {% endfor %}
 }
-"""The WebSocket servers of the document, by name."""
+"""The WebSocket servers of the document, by name. A server variable has its
+default here; a server with variables also has a `server_` function."""
 {% endif %}
+{% for f in server_functions %}
+
+
+def {{ f.name }}(*, {% for p in f.params %}{{ p.ident }}: str{% if p.default %} = {{ p.default }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}) -> str:
+    """The URL of server `{{ f.server }}` (`{{ f.template }}`) with these variables.
+    A value is not encoded."""
+{% for p in f.params %}{% if p.allowed %}
+    if {{ p.ident }} not in ({{ p.allowed | join(", ") }},):
+        raise ValueError("server variable " + {{ p.name }} + ": " + repr({{ p.ident }}) + " is not one of " + repr(({{ p.allowed | join(", ") }},)))
+{% endif %}{% endfor %}
+    return {{ f.url }}{% for p in f.params %}.replace({{ p.placeholder }}, {{ p.ident }}){% endfor %}
+
+{% endfor %}
 {% for a in auth %}
 
 
@@ -188,6 +202,9 @@ __all__ = [
 {% if servers %}
     "SERVERS",
 {% endif %}
+{% for f in server_functions %}
+    "{{ f.name }}",
+{% endfor %}
 {% for a in auth %}
     "{{ a.name }}",
 {% endfor %}
