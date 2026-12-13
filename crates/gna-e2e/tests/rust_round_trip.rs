@@ -95,7 +95,11 @@ async fn every_corpus_channel_round_trips_in_rust() {
     for doc in &docs {
         let dir = src.join(&doc.module);
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("mod.rs"), "pub mod client;\npub mod types;\n").unwrap();
+        std::fs::write(
+            dir.join("mod.rs"),
+            "pub mod client;\npub mod types;\nuse crate::runtime;\n",
+        )
+        .unwrap();
         std::fs::write(
             dir.join("types.rs"),
             gna_codegen::rust::types(&doc.model, &doc.ir.info.title, &doc.ir.info.version),

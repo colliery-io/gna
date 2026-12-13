@@ -236,3 +236,55 @@ fn a_rust_map_keeps_its_key_order() {
         String::from_utf8_lossy(&out.stderr)
     );
 }
+
+/// GNA-T-0063: a generated client compiles as a submodule of another crate
+/// (`host::stream`), with no template override: it reaches its runtime and
+/// its types with `super::`.
+#[test]
+fn a_rust_client_compiles_as_a_submodule() {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("rust-submodule");
+    let _ = std::fs::remove_dir_all(root.join("src"));
+    let doc = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/colliery/cloacina.yaml");
+    let options = PackageOptions {
+        name: Some("host".into()),
+        ..Default::default()
+    };
+    for file in package(&doc, &options) {
+        let path = match file.path.as_str() {
+            // The host crate keeps the generated manifest, deps and features.
+            "Cargo.toml" => root.join("Cargo.toml"),
+            "src/lib.rs" => continue,
+            other => root
+                .join("src/stream")
+                .join(other.strip_prefix("src/").unwrap()),
+        };
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut contents = file.contents;
+        if path.ends_with("Cargo.toml") {
+            contents.push_str("\n[workspace]\n");
+        }
+        std::fs::write(path, contents).unwrap();
+    }
+    std::fs::write(
+        root.join("src/lib.rs"),
+        "//! A REST SDK with a stream module.\n\npub mod stream;\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("src/stream/mod.rs"),
+        "pub mod client;\npub mod runtime;\npub mod types;\n",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO"))
+        .args(["check", "--quiet"])
+        .current_dir(&root)
+        .env("CARGO_TARGET_DIR", root.join("target"))
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+}

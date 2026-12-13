@@ -47,18 +47,18 @@ preserve_order = ["serde_json/preserve_order"]
 
 #[allow(unused_imports)]
 use super::types::*;
-use crate::runtime::{Config, Error, Receiver, Sender, StateWatch};
+use super::runtime::{Config, Error, Receiver, Sender, StateWatch};
 
 /// The client of channel `lightingMeasured` (`smartylighting/streetlights/1/0/event/{streetlightId}/lighting/measured`).
 pub struct LightingMeasuredClient {
-    inner: crate::runtime::Client<serde_json::Value, LightingMeasuredOutbound>,
+    inner: super::runtime::Client<serde_json::Value, LightingMeasuredOutbound>,
 }
 
 impl LightingMeasuredClient {
     /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
     pub fn url(server: &str, streetlight_id: &str) -> String {
-        let path = String::from("smartylighting/streetlights/1/0/event/{streetlightId}/lighting/measured").replace("{streetlightId}", &crate::runtime::encode(streetlight_id));
-        let base = crate::runtime::ws_base(server);
+        let path = String::from("smartylighting/streetlights/1/0/event/{streetlightId}/lighting/measured").replace("{streetlightId}", &super::runtime::encode(streetlight_id));
+        let base = super::runtime::ws_base(server);
         format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
     }
 
@@ -70,7 +70,7 @@ impl LightingMeasuredClient {
     /// Connect with a full config. `config.url` is the channel URL.
     pub async fn connect_with(config: Config) -> Result<Self, Error> {
         Ok(Self {
-            inner: crate::runtime::Client::connect(config).await?,
+            inner: super::runtime::Client::connect(config).await?,
         })
     }
 
@@ -99,12 +99,12 @@ impl LightingMeasuredClient {
     }
 
     /// Counts of dropped messages.
-    pub fn dropped(&self) -> crate::runtime::Dropped {
+    pub fn dropped(&self) -> super::runtime::Dropped {
         self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.
-    pub fn handshake(&self) -> crate::runtime::HandshakeWatch {
+    pub fn handshake(&self) -> super::runtime::HandshakeWatch {
         self.inner.handshake()
     }
 
@@ -116,14 +116,14 @@ impl LightingMeasuredClient {
 
 /// The client of channel `lightsDim` (`smartylighting/streetlights/1/0/action/{streetlightId}/dim`).
 pub struct LightsDimClient {
-    inner: crate::runtime::Client<LightsDimInbound, serde_json::Value>,
+    inner: super::runtime::Client<LightsDimInbound, serde_json::Value>,
 }
 
 impl LightsDimClient {
     /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
     pub fn url(server: &str, streetlight_id: &str) -> String {
-        let path = String::from("smartylighting/streetlights/1/0/action/{streetlightId}/dim").replace("{streetlightId}", &crate::runtime::encode(streetlight_id));
-        let base = crate::runtime::ws_base(server);
+        let path = String::from("smartylighting/streetlights/1/0/action/{streetlightId}/dim").replace("{streetlightId}", &super::runtime::encode(streetlight_id));
+        let base = super::runtime::ws_base(server);
         format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
     }
 
@@ -135,7 +135,7 @@ impl LightsDimClient {
     /// Connect with a full config. `config.url` is the channel URL.
     pub async fn connect_with(config: Config) -> Result<Self, Error> {
         Ok(Self {
-            inner: crate::runtime::Client::connect(config).await?,
+            inner: super::runtime::Client::connect(config).await?,
         })
     }
 
@@ -154,12 +154,12 @@ impl LightsDimClient {
     }
 
     /// Counts of dropped messages.
-    pub fn dropped(&self) -> crate::runtime::Dropped {
+    pub fn dropped(&self) -> super::runtime::Dropped {
         self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.
-    pub fn handshake(&self) -> crate::runtime::HandshakeWatch {
+    pub fn handshake(&self) -> super::runtime::HandshakeWatch {
         self.inner.handshake()
     }
 

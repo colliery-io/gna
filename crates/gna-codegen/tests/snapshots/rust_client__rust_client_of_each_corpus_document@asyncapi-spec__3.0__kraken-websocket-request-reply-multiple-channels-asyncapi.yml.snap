@@ -47,18 +47,18 @@ preserve_order = ["serde_json/preserve_order"]
 
 #[allow(unused_imports)]
 use super::types::*;
-use crate::runtime::{Config, Error, Receiver, Sender, StateWatch};
+use super::runtime::{Config, Error, Receiver, Sender, StateWatch};
 
 /// The client of channel `heartbeat` (`/`).
 pub struct HeartbeatClient {
-    inner: crate::runtime::Client<HeartbeatInbound, serde_json::Value>,
+    inner: super::runtime::Client<HeartbeatInbound, serde_json::Value>,
 }
 
 impl HeartbeatClient {
     /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
     pub fn url(server: &str) -> String {
         let path = String::from("/");
-        let base = crate::runtime::ws_base(server);
+        let base = super::runtime::ws_base(server);
         format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
     }
 
@@ -70,7 +70,7 @@ impl HeartbeatClient {
     /// Connect with a full config. `config.url` is the channel URL.
     pub async fn connect_with(config: Config) -> Result<Self, Error> {
         Ok(Self {
-            inner: crate::runtime::Client::connect(config).await?,
+            inner: super::runtime::Client::connect(config).await?,
         })
     }
 
@@ -89,12 +89,12 @@ impl HeartbeatClient {
     }
 
     /// Counts of dropped messages.
-    pub fn dropped(&self) -> crate::runtime::Dropped {
+    pub fn dropped(&self) -> super::runtime::Dropped {
         self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.
-    pub fn handshake(&self) -> crate::runtime::HandshakeWatch {
+    pub fn handshake(&self) -> super::runtime::HandshakeWatch {
         self.inner.handshake()
     }
 
@@ -106,14 +106,14 @@ impl HeartbeatClient {
 
 /// The client of channel `ping` (`/`).
 pub struct PingClient {
-    inner: crate::runtime::Client<serde_json::Value, PingOutbound>,
+    inner: super::runtime::Client<serde_json::Value, PingOutbound>,
 }
 
 impl PingClient {
     /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
     pub fn url(server: &str) -> String {
         let path = String::from("/");
-        let base = crate::runtime::ws_base(server);
+        let base = super::runtime::ws_base(server);
         format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
     }
 
@@ -125,7 +125,7 @@ impl PingClient {
     /// Connect with a full config. `config.url` is the channel URL.
     pub async fn connect_with(config: Config) -> Result<Self, Error> {
         Ok(Self {
-            inner: crate::runtime::Client::connect(config).await?,
+            inner: super::runtime::Client::connect(config).await?,
         })
     }
 
@@ -154,12 +154,12 @@ impl PingClient {
     }
 
     /// Counts of dropped messages.
-    pub fn dropped(&self) -> crate::runtime::Dropped {
+    pub fn dropped(&self) -> super::runtime::Dropped {
         self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.
-    pub fn handshake(&self) -> crate::runtime::HandshakeWatch {
+    pub fn handshake(&self) -> super::runtime::HandshakeWatch {
         self.inner.handshake()
     }
 
@@ -171,14 +171,14 @@ impl PingClient {
 
 /// The client of channel `subscribe` (`/`).
 pub struct SubscribeClient {
-    inner: crate::runtime::Client<serde_json::Value, SubscribeOutbound>,
+    inner: super::runtime::Client<serde_json::Value, SubscribeOutbound>,
 }
 
 impl SubscribeClient {
     /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
     pub fn url(server: &str) -> String {
         let path = String::from("/");
-        let base = crate::runtime::ws_base(server);
+        let base = super::runtime::ws_base(server);
         format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
     }
 
@@ -190,7 +190,7 @@ impl SubscribeClient {
     /// Connect with a full config. `config.url` is the channel URL.
     pub async fn connect_with(config: Config) -> Result<Self, Error> {
         Ok(Self {
-            inner: crate::runtime::Client::connect(config).await?,
+            inner: super::runtime::Client::connect(config).await?,
         })
     }
 
@@ -219,12 +219,12 @@ impl SubscribeClient {
     }
 
     /// Counts of dropped messages.
-    pub fn dropped(&self) -> crate::runtime::Dropped {
+    pub fn dropped(&self) -> super::runtime::Dropped {
         self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.
-    pub fn handshake(&self) -> crate::runtime::HandshakeWatch {
+    pub fn handshake(&self) -> super::runtime::HandshakeWatch {
         self.inner.handshake()
     }
 
@@ -236,14 +236,14 @@ impl SubscribeClient {
 
 /// The client of channel `systemStatus` (`/`).
 pub struct SystemStatusClient {
-    inner: crate::runtime::Client<SystemStatusInbound, serde_json::Value>,
+    inner: super::runtime::Client<SystemStatusInbound, serde_json::Value>,
 }
 
 impl SystemStatusClient {
     /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
     pub fn url(server: &str) -> String {
         let path = String::from("/");
-        let base = crate::runtime::ws_base(server);
+        let base = super::runtime::ws_base(server);
         format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
     }
 
@@ -255,7 +255,7 @@ impl SystemStatusClient {
     /// Connect with a full config. `config.url` is the channel URL.
     pub async fn connect_with(config: Config) -> Result<Self, Error> {
         Ok(Self {
-            inner: crate::runtime::Client::connect(config).await?,
+            inner: super::runtime::Client::connect(config).await?,
         })
     }
 
@@ -274,12 +274,12 @@ impl SystemStatusClient {
     }
 
     /// Counts of dropped messages.
-    pub fn dropped(&self) -> crate::runtime::Dropped {
+    pub fn dropped(&self) -> super::runtime::Dropped {
         self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.
-    pub fn handshake(&self) -> crate::runtime::HandshakeWatch {
+    pub fn handshake(&self) -> super::runtime::HandshakeWatch {
         self.inner.handshake()
     }
 
@@ -291,14 +291,14 @@ impl SystemStatusClient {
 
 /// The client of channel `unsubscribe` (`/`).
 pub struct UnsubscribeClient {
-    inner: crate::runtime::Client<serde_json::Value, UnsubscribeOutbound>,
+    inner: super::runtime::Client<serde_json::Value, UnsubscribeOutbound>,
 }
 
 impl UnsubscribeClient {
     /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
     pub fn url(server: &str) -> String {
         let path = String::from("/");
-        let base = crate::runtime::ws_base(server);
+        let base = super::runtime::ws_base(server);
         format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
     }
 
@@ -310,7 +310,7 @@ impl UnsubscribeClient {
     /// Connect with a full config. `config.url` is the channel URL.
     pub async fn connect_with(config: Config) -> Result<Self, Error> {
         Ok(Self {
-            inner: crate::runtime::Client::connect(config).await?,
+            inner: super::runtime::Client::connect(config).await?,
         })
     }
 
@@ -339,12 +339,12 @@ impl UnsubscribeClient {
     }
 
     /// Counts of dropped messages.
-    pub fn dropped(&self) -> crate::runtime::Dropped {
+    pub fn dropped(&self) -> super::runtime::Dropped {
         self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.
-    pub fn handshake(&self) -> crate::runtime::HandshakeWatch {
+    pub fn handshake(&self) -> super::runtime::HandshakeWatch {
         self.inner.handshake()
     }
 

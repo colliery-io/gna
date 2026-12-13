@@ -48,7 +48,7 @@ preserve_order = ["serde_json/preserve_order"]
 
 #[allow(unused_imports)]
 use super::types::*;
-use crate::runtime::{Config, Error, Receiver, Sender, StateWatch};
+use super::runtime::{Config, Error, Receiver, Sender, StateWatch};
 
 /// The WebSocket servers of the document.
 pub mod servers {
@@ -57,9 +57,9 @@ pub mod servers {
 
 /// Auth helpers, one per security scheme of the document. Each sets a fixed
 /// credential on a config. For a value that changes per handshake, such as a
-/// single-use ticket, use `Config::auth` with a `crate::runtime::Auth`.
+/// single-use ticket, use `Config::auth` with a `super::runtime::Auth`.
 pub mod auth {
-    use crate::runtime::Config;
+    use super::super::runtime::Config;
 
     /// Scheme `bearer`.
     ///
@@ -73,14 +73,14 @@ pub mod auth {
 ///
 /// The live feed of the log.
 pub struct LiveClient {
-    inner: crate::runtime::Client<LiveInbound, LiveOutbound>,
+    inner: super::runtime::Client<LiveInbound, LiveOutbound>,
 }
 
 impl LiveClient {
     /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
     pub fn url(server: &str) -> String {
         let path = String::from("/stream/live");
-        let base = crate::runtime::ws_base(server);
+        let base = super::runtime::ws_base(server);
         format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
     }
 
@@ -95,7 +95,7 @@ impl LiveClient {
         let limit = config.max_message_bytes.max(134217728);
         let config = config.max_message_bytes(limit);
         Ok(Self {
-            inner: crate::runtime::Client::connect(config).await?,
+            inner: super::runtime::Client::connect(config).await?,
         })
     }
 
@@ -139,12 +139,12 @@ impl LiveClient {
     }
 
     /// Counts of dropped messages.
-    pub fn dropped(&self) -> crate::runtime::Dropped {
+    pub fn dropped(&self) -> super::runtime::Dropped {
         self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.
-    pub fn handshake(&self) -> crate::runtime::HandshakeWatch {
+    pub fn handshake(&self) -> super::runtime::HandshakeWatch {
         self.inner.handshake()
     }
 
@@ -158,14 +158,14 @@ impl LiveClient {
 ///
 /// A replay of a recorded session. It ends with close code 1000.
 pub struct ReplayClient {
-    inner: crate::runtime::Client<ReplayInbound, ReplayOutbound>,
+    inner: super::runtime::Client<ReplayInbound, ReplayOutbound>,
 }
 
 impl ReplayClient {
     /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
     pub fn url(server: &str, session: &str) -> String {
-        let path = String::from("/stream/replay/{session}").replace("{session}", &crate::runtime::encode(session));
-        let base = crate::runtime::ws_base(server);
+        let path = String::from("/stream/replay/{session}").replace("{session}", &super::runtime::encode(session));
+        let base = super::runtime::ws_base(server);
         format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
     }
 
@@ -182,7 +182,7 @@ impl ReplayClient {
         let limit = config.max_message_bytes.max(134217728);
         let config = config.max_message_bytes(limit);
         Ok(Self {
-            inner: crate::runtime::Client::connect(config).await?,
+            inner: super::runtime::Client::connect(config).await?,
         })
     }
 
@@ -226,12 +226,12 @@ impl ReplayClient {
     }
 
     /// Counts of dropped messages.
-    pub fn dropped(&self) -> crate::runtime::Dropped {
+    pub fn dropped(&self) -> super::runtime::Dropped {
         self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.
-    pub fn handshake(&self) -> crate::runtime::HandshakeWatch {
+    pub fn handshake(&self) -> super::runtime::HandshakeWatch {
         self.inner.handshake()
     }
 

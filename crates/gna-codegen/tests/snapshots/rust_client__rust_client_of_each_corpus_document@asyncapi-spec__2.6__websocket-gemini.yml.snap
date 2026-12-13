@@ -47,7 +47,7 @@ preserve_order = ["serde_json/preserve_order"]
 
 #[allow(unused_imports)]
 use super::types::*;
-use crate::runtime::{Config, Error, Receiver, Sender, StateWatch};
+use super::runtime::{Config, Error, Receiver, Sender, StateWatch};
 
 /// The WebSocket servers of the document.
 pub mod servers {
@@ -56,14 +56,14 @@ pub mod servers {
 
 /// The client of channel `_v1_marketdata__symbol_` (`/v1/marketdata/{symbol}`).
 pub struct V1MarketdataSymbolClient {
-    inner: crate::runtime::Client<V1MarketdataSymbolInbound, serde_json::Value>,
+    inner: super::runtime::Client<V1MarketdataSymbolInbound, serde_json::Value>,
 }
 
 impl V1MarketdataSymbolClient {
     /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
     pub fn url(server: &str, symbol: &str) -> String {
-        let path = String::from("/v1/marketdata/{symbol}").replace("{symbol}", &crate::runtime::encode(symbol));
-        let base = crate::runtime::ws_base(server);
+        let path = String::from("/v1/marketdata/{symbol}").replace("{symbol}", &super::runtime::encode(symbol));
+        let base = super::runtime::ws_base(server);
         format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
     }
 
@@ -75,7 +75,7 @@ impl V1MarketdataSymbolClient {
     /// Connect with a full config. `config.url` is the channel URL.
     pub async fn connect_with(config: Config) -> Result<Self, Error> {
         Ok(Self {
-            inner: crate::runtime::Client::connect(config).await?,
+            inner: super::runtime::Client::connect(config).await?,
         })
     }
 
@@ -94,12 +94,12 @@ impl V1MarketdataSymbolClient {
     }
 
     /// Counts of dropped messages.
-    pub fn dropped(&self) -> crate::runtime::Dropped {
+    pub fn dropped(&self) -> super::runtime::Dropped {
         self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.
-    pub fn handshake(&self) -> crate::runtime::HandshakeWatch {
+    pub fn handshake(&self) -> super::runtime::HandshakeWatch {
         self.inner.handshake()
     }
 

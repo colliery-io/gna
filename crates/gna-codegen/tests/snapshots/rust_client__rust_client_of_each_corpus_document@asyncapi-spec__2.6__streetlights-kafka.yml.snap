@@ -47,18 +47,18 @@ preserve_order = ["serde_json/preserve_order"]
 
 #[allow(unused_imports)]
 use super::types::*;
-use crate::runtime::{Config, Error, Receiver, Sender, StateWatch};
+use super::runtime::{Config, Error, Receiver, Sender, StateWatch};
 
 /// The client of channel `smartylighting.streetlights.1.0.action._streetlightId_.dim` (`smartylighting.streetlights.1.0.action.{streetlightId}.dim`).
 pub struct SmartylightingStreetlights10ActionStreetlightIdDimClient {
-    inner: crate::runtime::Client<SmartylightingStreetlights10ActionStreetlightIdDimInbound, serde_json::Value>,
+    inner: super::runtime::Client<SmartylightingStreetlights10ActionStreetlightIdDimInbound, serde_json::Value>,
 }
 
 impl SmartylightingStreetlights10ActionStreetlightIdDimClient {
     /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
     pub fn url(server: &str, streetlight_id: &str) -> String {
-        let path = String::from("smartylighting.streetlights.1.0.action.{streetlightId}.dim").replace("{streetlightId}", &crate::runtime::encode(streetlight_id));
-        let base = crate::runtime::ws_base(server);
+        let path = String::from("smartylighting.streetlights.1.0.action.{streetlightId}.dim").replace("{streetlightId}", &super::runtime::encode(streetlight_id));
+        let base = super::runtime::ws_base(server);
         format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
     }
 
@@ -70,7 +70,7 @@ impl SmartylightingStreetlights10ActionStreetlightIdDimClient {
     /// Connect with a full config. `config.url` is the channel URL.
     pub async fn connect_with(config: Config) -> Result<Self, Error> {
         Ok(Self {
-            inner: crate::runtime::Client::connect(config).await?,
+            inner: super::runtime::Client::connect(config).await?,
         })
     }
 
@@ -89,12 +89,12 @@ impl SmartylightingStreetlights10ActionStreetlightIdDimClient {
     }
 
     /// Counts of dropped messages.
-    pub fn dropped(&self) -> crate::runtime::Dropped {
+    pub fn dropped(&self) -> super::runtime::Dropped {
         self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.
-    pub fn handshake(&self) -> crate::runtime::HandshakeWatch {
+    pub fn handshake(&self) -> super::runtime::HandshakeWatch {
         self.inner.handshake()
     }
 
@@ -106,14 +106,14 @@ impl SmartylightingStreetlights10ActionStreetlightIdDimClient {
 
 /// The client of channel `smartylighting.streetlights.1.0.action._streetlightId_.turn.off` (`smartylighting.streetlights.1.0.action.{streetlightId}.turn.off`).
 pub struct SmartylightingStreetlights10ActionStreetlightIdTurnOffClient {
-    inner: crate::runtime::Client<SmartylightingStreetlights10ActionStreetlightIdTurnOffInbound, serde_json::Value>,
+    inner: super::runtime::Client<SmartylightingStreetlights10ActionStreetlightIdTurnOffInbound, serde_json::Value>,
 }
 
 impl SmartylightingStreetlights10ActionStreetlightIdTurnOffClient {
     /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
     pub fn url(server: &str, streetlight_id: &str) -> String {
-        let path = String::from("smartylighting.streetlights.1.0.action.{streetlightId}.turn.off").replace("{streetlightId}", &crate::runtime::encode(streetlight_id));
-        let base = crate::runtime::ws_base(server);
+        let path = String::from("smartylighting.streetlights.1.0.action.{streetlightId}.turn.off").replace("{streetlightId}", &super::runtime::encode(streetlight_id));
+        let base = super::runtime::ws_base(server);
         format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
     }
 
@@ -125,7 +125,7 @@ impl SmartylightingStreetlights10ActionStreetlightIdTurnOffClient {
     /// Connect with a full config. `config.url` is the channel URL.
     pub async fn connect_with(config: Config) -> Result<Self, Error> {
         Ok(Self {
-            inner: crate::runtime::Client::connect(config).await?,
+            inner: super::runtime::Client::connect(config).await?,
         })
     }
 
@@ -144,12 +144,12 @@ impl SmartylightingStreetlights10ActionStreetlightIdTurnOffClient {
     }
 
     /// Counts of dropped messages.
-    pub fn dropped(&self) -> crate::runtime::Dropped {
+    pub fn dropped(&self) -> super::runtime::Dropped {
         self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.
-    pub fn handshake(&self) -> crate::runtime::HandshakeWatch {
+    pub fn handshake(&self) -> super::runtime::HandshakeWatch {
         self.inner.handshake()
     }
 
@@ -161,14 +161,14 @@ impl SmartylightingStreetlights10ActionStreetlightIdTurnOffClient {
 
 /// The client of channel `smartylighting.streetlights.1.0.action._streetlightId_.turn.on` (`smartylighting.streetlights.1.0.action.{streetlightId}.turn.on`).
 pub struct SmartylightingStreetlights10ActionStreetlightIdTurnOnClient {
-    inner: crate::runtime::Client<SmartylightingStreetlights10ActionStreetlightIdTurnOnInbound, serde_json::Value>,
+    inner: super::runtime::Client<SmartylightingStreetlights10ActionStreetlightIdTurnOnInbound, serde_json::Value>,
 }
 
 impl SmartylightingStreetlights10ActionStreetlightIdTurnOnClient {
     /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
     pub fn url(server: &str, streetlight_id: &str) -> String {
-        let path = String::from("smartylighting.streetlights.1.0.action.{streetlightId}.turn.on").replace("{streetlightId}", &crate::runtime::encode(streetlight_id));
-        let base = crate::runtime::ws_base(server);
+        let path = String::from("smartylighting.streetlights.1.0.action.{streetlightId}.turn.on").replace("{streetlightId}", &super::runtime::encode(streetlight_id));
+        let base = super::runtime::ws_base(server);
         format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
     }
 
@@ -180,7 +180,7 @@ impl SmartylightingStreetlights10ActionStreetlightIdTurnOnClient {
     /// Connect with a full config. `config.url` is the channel URL.
     pub async fn connect_with(config: Config) -> Result<Self, Error> {
         Ok(Self {
-            inner: crate::runtime::Client::connect(config).await?,
+            inner: super::runtime::Client::connect(config).await?,
         })
     }
 
@@ -199,12 +199,12 @@ impl SmartylightingStreetlights10ActionStreetlightIdTurnOnClient {
     }
 
     /// Counts of dropped messages.
-    pub fn dropped(&self) -> crate::runtime::Dropped {
+    pub fn dropped(&self) -> super::runtime::Dropped {
         self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.
-    pub fn handshake(&self) -> crate::runtime::HandshakeWatch {
+    pub fn handshake(&self) -> super::runtime::HandshakeWatch {
         self.inner.handshake()
     }
 
@@ -218,14 +218,14 @@ impl SmartylightingStreetlights10ActionStreetlightIdTurnOnClient {
 ///
 /// The topic on which measured values may be produced and consumed.
 pub struct SmartylightingStreetlights10EventStreetlightIdLightingMeasuredClient {
-    inner: crate::runtime::Client<serde_json::Value, SmartylightingStreetlights10EventStreetlightIdLightingMeasuredOutbound>,
+    inner: super::runtime::Client<serde_json::Value, SmartylightingStreetlights10EventStreetlightIdLightingMeasuredOutbound>,
 }
 
 impl SmartylightingStreetlights10EventStreetlightIdLightingMeasuredClient {
     /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
     pub fn url(server: &str, streetlight_id: &str) -> String {
-        let path = String::from("smartylighting.streetlights.1.0.event.{streetlightId}.lighting.measured").replace("{streetlightId}", &crate::runtime::encode(streetlight_id));
-        let base = crate::runtime::ws_base(server);
+        let path = String::from("smartylighting.streetlights.1.0.event.{streetlightId}.lighting.measured").replace("{streetlightId}", &super::runtime::encode(streetlight_id));
+        let base = super::runtime::ws_base(server);
         format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
     }
 
@@ -237,7 +237,7 @@ impl SmartylightingStreetlights10EventStreetlightIdLightingMeasuredClient {
     /// Connect with a full config. `config.url` is the channel URL.
     pub async fn connect_with(config: Config) -> Result<Self, Error> {
         Ok(Self {
-            inner: crate::runtime::Client::connect(config).await?,
+            inner: super::runtime::Client::connect(config).await?,
         })
     }
 
@@ -266,12 +266,12 @@ impl SmartylightingStreetlights10EventStreetlightIdLightingMeasuredClient {
     }
 
     /// Counts of dropped messages.
-    pub fn dropped(&self) -> crate::runtime::Dropped {
+    pub fn dropped(&self) -> super::runtime::Dropped {
         self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.
-    pub fn handshake(&self) -> crate::runtime::HandshakeWatch {
+    pub fn handshake(&self) -> super::runtime::HandshakeWatch {
         self.inner.handshake()
     }
 

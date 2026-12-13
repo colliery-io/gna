@@ -47,7 +47,7 @@ preserve_order = ["serde_json/preserve_order"]
 
 #[allow(unused_imports)]
 use super::types::*;
-use crate::runtime::{Config, Error, Receiver, Sender, StateWatch};
+use super::runtime::{Config, Error, Receiver, Sender, StateWatch};
 
 /// The WebSocket servers of the document.
 pub mod servers {
@@ -56,9 +56,9 @@ pub mod servers {
 
 /// Auth helpers, one per security scheme of the document. Each sets a fixed
 /// credential on a config. For a value that changes per handshake, such as a
-/// single-use ticket, use `Config::auth` with a `crate::runtime::Auth`.
+/// single-use ticket, use `Config::auth` with a `super::runtime::Auth`.
 pub mod auth {
-    use crate::runtime::Config;
+    use super::super::runtime::Config;
 
     /// Scheme `pak`.
     ///
@@ -72,14 +72,14 @@ pub mod auth {
 ///
 /// Internal two-way channel between the broker and one agent. The PAK must be an agent's (an admin or generator PAK gets 403). The upgrade answer carries the header x-brokkr-wire-capabilities (comma-separated; this broker sends "work-order-telemetry"): an agent sends K8sEvent and PodLogLine with a work_order_id and no stack_id only when the broker names that capability. The broker drops a control-plane variant that it receives on this channel, and a telemetry frame whose agent_id is not the connection's agent.
 pub struct AgentClient {
-    inner: crate::runtime::Client<AgentInbound, AgentOutbound>,
+    inner: super::runtime::Client<AgentInbound, AgentOutbound>,
 }
 
 impl AgentClient {
     /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
     pub fn url(server: &str) -> String {
         let path = String::from("/internal/ws/agent");
-        let base = crate::runtime::ws_base(server);
+        let base = super::runtime::ws_base(server);
         format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
     }
 
@@ -91,7 +91,7 @@ impl AgentClient {
     /// Connect with a full config. `config.url` is the channel URL.
     pub async fn connect_with(config: Config) -> Result<Self, Error> {
         Ok(Self {
-            inner: crate::runtime::Client::connect(config).await?,
+            inner: super::runtime::Client::connect(config).await?,
         })
     }
 
@@ -150,12 +150,12 @@ impl AgentClient {
     }
 
     /// Counts of dropped messages.
-    pub fn dropped(&self) -> crate::runtime::Dropped {
+    pub fn dropped(&self) -> super::runtime::Dropped {
         self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.
-    pub fn handshake(&self) -> crate::runtime::HandshakeWatch {
+    pub fn handshake(&self) -> super::runtime::HandshakeWatch {
         self.inner.handshake()
     }
 
@@ -169,14 +169,14 @@ impl AgentClient {
 ///
 /// Read-only push of per-agent fleet records. Admin PAK only. Same subprotocol auth as stackLive. A lagging subscriber's missed frames are dropped with no marker. The broker ignores every frame the client sends.
 pub struct FleetLiveClient {
-    inner: crate::runtime::Client<FleetLiveInbound, serde_json::Value>,
+    inner: super::runtime::Client<FleetLiveInbound, serde_json::Value>,
 }
 
 impl FleetLiveClient {
     /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
     pub fn url(server: &str) -> String {
         let path = String::from("/api/v1/fleet/live");
-        let base = crate::runtime::ws_base(server);
+        let base = super::runtime::ws_base(server);
         format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
     }
 
@@ -188,7 +188,7 @@ impl FleetLiveClient {
     /// Connect with a full config. `config.url` is the channel URL.
     pub async fn connect_with(config: Config) -> Result<Self, Error> {
         Ok(Self {
-            inner: crate::runtime::Client::connect(config).await?,
+            inner: super::runtime::Client::connect(config).await?,
         })
     }
 
@@ -207,12 +207,12 @@ impl FleetLiveClient {
     }
 
     /// Counts of dropped messages.
-    pub fn dropped(&self) -> crate::runtime::Dropped {
+    pub fn dropped(&self) -> super::runtime::Dropped {
         self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.
-    pub fn handshake(&self) -> crate::runtime::HandshakeWatch {
+    pub fn handshake(&self) -> super::runtime::HandshakeWatch {
         self.inner.handshake()
     }
 
@@ -226,14 +226,14 @@ impl FleetLiveClient {
 ///
 /// Read-only, short-lived tail of the kube events and pod log lines of one stack. Allowed for an admin PAK or the PAK of the generator that owns the stack. A browser may pass the PAK as the subprotocol "brokkr.pak.<PAK>" in Sec-WebSocket-Protocol in place of the Authorization header; the broker echoes the subprotocol "brokkr.v1" when offered. The broker ignores every frame the client sends. When the subscriber lags, the broker sends a synthetic LogGap with a nil agent_id and reason buffer_full. Telemetry of a work order is not streamed here.
 pub struct StackLiveClient {
-    inner: crate::runtime::Client<StackLiveInbound, serde_json::Value>,
+    inner: super::runtime::Client<StackLiveInbound, serde_json::Value>,
 }
 
 impl StackLiveClient {
     /// The URL of the channel on a server, such as `ws://localhost:8000`. An `http` or `https` base becomes `ws` or `wss`.
     pub fn url(server: &str, id: &str) -> String {
-        let path = String::from("/api/v1/stacks/{id}/live").replace("{id}", &crate::runtime::encode(id));
-        let base = crate::runtime::ws_base(server);
+        let path = String::from("/api/v1/stacks/{id}/live").replace("{id}", &super::runtime::encode(id));
+        let base = super::runtime::ws_base(server);
         format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
     }
 
@@ -245,7 +245,7 @@ impl StackLiveClient {
     /// Connect with a full config. `config.url` is the channel URL.
     pub async fn connect_with(config: Config) -> Result<Self, Error> {
         Ok(Self {
-            inner: crate::runtime::Client::connect(config).await?,
+            inner: super::runtime::Client::connect(config).await?,
         })
     }
 
@@ -264,12 +264,12 @@ impl StackLiveClient {
     }
 
     /// Counts of dropped messages.
-    pub fn dropped(&self) -> crate::runtime::Dropped {
+    pub fn dropped(&self) -> super::runtime::Dropped {
         self.inner.dropped()
     }
 
     /// What the server answered to the current connection's handshake.
-    pub fn handshake(&self) -> crate::runtime::HandshakeWatch {
+    pub fn handshake(&self) -> super::runtime::HandshakeWatch {
         self.inner.handshake()
     }
 
