@@ -22,11 +22,13 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import copy
 import enum
 import json
 import logging
 import random
 import urllib.parse
+import uuid
 from collections import deque
 from dataclasses import dataclass, field, replace
 import inspect
@@ -112,6 +114,65 @@ class ReadError(GnaError):
 class MessageTooLargeError(GnaError):
     """A message was larger than `Config.max_message_bytes`. It stops the
     client: a reconnect would get the same message again (GNA-T-0051)."""
+
+
+class RequestTimeoutError(GnaError):
+    """No reply came within the request's timeout (GNA-T-0083)."""
+
+
+class ConnectionLostError(GnaError):
+    """The connection dropped after the request went out, so its reply is lost.
+    The client reconnects; it does not send the request again."""
+
+
+class DuplicateIdError(GnaError):
+    """A request with this correlation ID is already waiting."""
+
+
+@dataclass(frozen=True)
+class Correlation:
+    """Where a request and its reply hold the correlation ID: JSON pointers,
+    such as `/reqid` (GNA-T-0083)."""
+
+    request: str
+    reply: str
+    string_id: bool = True
+    """A string ID (a UUID) when the client makes one; else an integer."""
+
+
+class _Waiting:
+    """A request that waits for its reply."""
+
+    def __init__(self, reply: str, future: asyncio.Future[Any]) -> None:
+        self.reply = reply
+        self.future = future
+        self.sent = False
+        """The request went out on the current connection."""
+
+
+def _pointer_get(value: Any, pointer: str) -> Any:
+    """The value at a JSON pointer, or None."""
+    current = value
+    for raw in pointer.split("/")[1:]:
+        token = raw.replace("~1", "/").replace("~0", "~")
+        if isinstance(current, dict) and token in current:
+            current = current[token]
+        elif isinstance(current, list) and token.isdigit() and int(token) < len(current):
+            current = current[int(token)]
+        else:
+            return None
+    return current
+
+
+def _pointer_set(value: dict[str, Any], pointer: str, new: Any) -> None:
+    """Set the value at a JSON pointer, making objects on the way."""
+    tokens = [t.replace("~1", "/").replace("~0", "~") for t in pointer.split("/")[1:]]
+    current: Any = value
+    for token in tokens[:-1]:
+        if not isinstance(current.get(token), dict):
+            current[token] = {}
+        current = current[token]
+    current[tokens[-1]] = new
 
 
 class GaveUpError(GnaError):
@@ -235,6 +296,8 @@ class Config:
     server sends again what was not acked and nothing unread is dropped. The
     reconnect waits until there is room again."""
     skip_undecodable: bool = False
+    """Skip a message that does not decode, and count it in
+    `Dropped.undecodable`. Off by default: `recv` raises `DecodeError`."""
     close_timeout: float = 5.0
     """How long `close` waits for the server's close frame, in seconds
     (GNA-T-0054)."""
@@ -243,8 +306,9 @@ class Config:
     else `DEFAULT_MAX_MESSAGE_BYTES` (64 MiB). A value set here wins over the
     document's (GNA-T-0067). A larger message stops the client with
     `MessageTooLargeError`."""
-    """Skip a message that does not decode, and count it in
-    `Dropped.undecodable`. Off by default: `recv` raises `DecodeError`."""
+    request_timeout: float = 30.0
+    """How long a request waits for its reply, in seconds. A call can give its
+    own (GNA-T-0083)."""
 
     def bearer(self, token: str) -> Config:
         """A copy with `Authorization: Bearer <token>` on each handshake."""
@@ -264,6 +328,9 @@ class Dropped:
     inbound: int
     undecodable: int = 0
     """Messages that did not decode, with `skip_undecodable`."""
+    late_replies: int = 0
+    """Replies that came after their request timed out or was cancelled. They
+    go to `recv`."""
 
 
 class State(enum.Enum):
@@ -289,8 +356,16 @@ class Client:
 
     def __init__(self, config: Config) -> None:
         self._config = config
-        # JSON text, and whether it goes in a binary frame.
-        self._outbox: deque[tuple[str, bool]] = deque()
+        # JSON text, whether it goes in a binary frame, and the correlation ID
+        # of a request.
+        self._outbox: deque[tuple[str, bool, str | None]] = deque()
+        # Requests that wait for their reply, by the ID as JSON (GNA-T-0083).
+        self._waiting: dict[str, _Waiting] = {}
+        # IDs (and reply pointers) of requests that timed out or were
+        # cancelled, to count a late reply.
+        self._expired: deque[tuple[str, str]] = deque(maxlen=256)
+        self._counter = 0
+        self._late_replies = 0
         self._inbound: asyncio.Queue[object] = asyncio.Queue()
         self._dropped_outbound = 0
         self._dropped_inbound = 0
@@ -346,11 +421,94 @@ class Client:
             text = json.dumps(message)
         except (TypeError, ValueError) as e:
             raise EncodeError(str(e)) from e
+        self._enqueue(text, binary, None)
+
+    def _enqueue(self, text: str, binary: bool, key: str | None) -> None:
         limit = self._config.open_queue_limit if self._connected else self._config.send_buffer
         if limit is not None and len(self._outbox) >= limit:
             raise BufferFullError("the send buffer is full")
-        self._outbox.append((text, binary))
+        self._outbox.append((text, binary, key))
         self._wake.set()
+
+    async def request(
+        self, message: Any, correlation: Correlation, *, timeout: float | None = None
+    ) -> Any:
+        """Send a request and wait for its reply (GNA-T-0083). The correlation ID
+        goes at `correlation.request` in the message: the caller's value when it
+        is there and not None, else one the client makes. The reply is the
+        inbound value with the same ID at `correlation.reply`; it goes only here,
+        not to `recv`. `timeout` (seconds) defaults to `Config.request_timeout`.
+        Raises `RequestTimeoutError`; `ConnectionLostError` when the connection
+        dropped after the request went out (one still queued goes out after the
+        reconnect); `ClosedError` when the client closes. Cancelling the call
+        stops the wait."""
+        if self._closed:
+            raise ClosedError("the client is closed")
+        message = copy.deepcopy(message)
+        ident = _pointer_get(message, correlation.request)
+        if ident is None:
+            ident = self._next_id(correlation.string_id)
+            _pointer_set(message, correlation.request, ident)
+        key = json.dumps(ident)
+        if key in self._waiting:
+            raise DuplicateIdError(f"a request with correlation ID {key} is already waiting")
+        try:
+            text = json.dumps(message)
+        except (TypeError, ValueError) as e:
+            raise EncodeError(str(e)) from e
+        future: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
+        waiting = _Waiting(correlation.reply, future)
+        self._waiting[key] = waiting
+        try:
+            self._enqueue(text, False, key)
+            limit = self._config.request_timeout if timeout is None else timeout
+            try:
+                return await asyncio.wait_for(future, limit)
+            except asyncio.TimeoutError:
+                raise RequestTimeoutError(f"no reply within {limit} s") from None
+        finally:
+            if self._waiting.get(key) is waiting:
+                del self._waiting[key]
+                self._expired.append((key, correlation.reply))
+
+    def _next_id(self, string_id: bool) -> Any:
+        self._counter += 1
+        return str(uuid.uuid4()) if string_id else self._counter
+
+    def _take_reply(self, value: Any) -> bool:
+        """Give an inbound value to its request, when it is a reply. A late reply
+        is counted and goes on to `recv`."""
+        if not self._waiting and not self._expired:
+            return False
+        for pointer in {w.reply for w in self._waiting.values()}:
+            ident = _pointer_get(value, pointer)
+            if ident is None:
+                continue
+            key = json.dumps(ident)
+            waiting = self._waiting.get(key)
+            if waiting is not None and waiting.reply == pointer:
+                del self._waiting[key]
+                if not waiting.future.done():
+                    waiting.future.set_result(value)
+                return True
+        for entry in self._expired:
+            key, pointer = entry
+            ident = _pointer_get(value, pointer)
+            if ident is not None and json.dumps(ident) == key:
+                self._expired.remove(entry)
+                self._late_replies += 1
+                break
+        return False
+
+    def _fail_requests(self, error: GnaError, sent_only: bool = False) -> None:
+        """Fail the waiting requests (only those that went out, with
+        `sent_only`)."""
+        for key, waiting in list(self._waiting.items()):
+            if sent_only and not waiting.sent:
+                continue
+            del self._waiting[key]
+            if not waiting.future.done():
+                waiting.future.set_exception(error)
 
     async def try_send(self, message: Any, *, binary: bool = False) -> bool:
         """Send only when connected. False when not connected: the caller can
@@ -368,6 +526,7 @@ class Client:
             outbound=self._dropped_outbound,
             inbound=self._dropped_inbound,
             undecodable=self._undecodable,
+            late_replies=self._late_replies,
         )
 
     def skip_undecodable(self) -> bool:
@@ -403,6 +562,7 @@ class Client:
         """Close the connection. It does not reconnect."""
         self._closed = True
         self._shutdown.set()
+        self._fail_requests(ClosedError("the client is closed"))
         if self._task is not None:
             await self._task
 
@@ -492,12 +652,20 @@ class Client:
                 # No message crosses a reconnect: drop and count what waited.
                 self._dropped_outbound += len(self._outbox)
                 self._outbox.clear()
+                # The requests among them are lost too.
+                self._fail_requests(ConnectionLostError("the request did not cross the reconnect"))
             self._connected = True
             self._set(State.OPEN)
             if not first.done():
                 first.set_result(None)
             await self._session(ws, opening)
             self._connected = False
+            # The reply to a request that went out is lost with the connection
+            # (GNA-T-0083); one still queued goes out after the reconnect.
+            self._fail_requests(
+                ConnectionLostError("the connection dropped after the request went out"),
+                sent_only=True,
+            )
             rcvd = ws.protocol.close_rcvd
             if rcvd is not None:
                 self._last_close = Close(code=rcvd.code, reason=rcvd.reason)
@@ -577,6 +745,7 @@ class Client:
         not made yet, else `recv` does."""
         self._closed = True
         self._set(State.CLOSED)
+        self._fail_requests(ClosedError("the client stopped"))
         if self._first is not None and not self._first.done():
             self._first.set_exception(error)
         else:
@@ -596,11 +765,14 @@ class Client:
             while True:
                 # Send what waits, in order.
                 while self._outbox:
+                    text, binary, key = self._outbox[0]
                     try:
-                        await ws.send(_frame(*self._outbox[0]))
+                        await ws.send(_frame(text, binary))
                     except ConnectionClosed:
                         return
                     self._outbox.popleft()
+                    if key is not None and key in self._waiting:
+                        self._waiting[key].sent = True
                 self._wake.clear()
                 if self._outbox:
                     continue
@@ -613,7 +785,8 @@ class Client:
                     # Send what waits before the close frame.
                     try:
                         while self._outbox:
-                            await ws.send(_frame(*self._outbox.popleft()))
+                            text, binary, _ = self._outbox.popleft()
+                            await ws.send(_frame(text, binary))
                     except ConnectionClosed:
                         return
                     await ws.close()
@@ -633,6 +806,9 @@ class Client:
                     if self.skip_undecodable():
                         continue
                     item = DecodeError(str(e))
+                else:
+                    if self._take_reply(item):
+                        continue
                 full = self._inbound.qsize() >= self._config.inbound_capacity
                 if full and self._config.reconnect_when_inbound_full:
                     # Keep this message, then close; the server sends again

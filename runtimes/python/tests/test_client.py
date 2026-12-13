@@ -626,3 +626,179 @@ def test_http_bases_become_websocket_bases() -> None:
     assert ws_base("http://h") == "ws://h"
     assert ws_base("wss://h/v1") == "wss://h/v1"
     assert ws_base("ws://h") == "ws://h"
+
+
+# Request/reply (GNA-T-0083). The chat channel stands in: a `user.join` reply
+# carries the correlation ID in `username`.
+
+from gna_runtime import (  # noqa: E402
+    ConnectionLostError,
+    Correlation,
+    DuplicateIdError,
+    RequestTimeoutError,
+)
+
+BY_TEXT = Correlation(request="/text", reply="/username")
+BY_USERNAME = Correlation(request="/username", reply="/username")
+
+
+def chat_message(text: str | None = None) -> dict[str, Any]:
+    m: dict[str, Any] = {"type": "chat.message", "room": "lobby", "timestamp": 1, "username": "sam"}
+    if text is not None:
+        m["text"] = text
+    return m
+
+
+def reply_from(source: str) -> dict[str, Any]:
+    return {"correlate": {"value": {"type": "user.join", "room": "lobby"}, "from": source, "to": "/username"}}
+
+
+def replies(*items: tuple[str, list[Any]]) -> dict[str, Any]:
+    return {"connections": [{"replies": [{"tag": tag, "steps": steps} for tag, steps in items]}]}
+
+
+def test_requests_get_their_own_replies_out_of_order() -> None:
+    script = replies(
+        ("chat.message", [{"later": {"ms": 300, "steps": [reply_from("/text")]}}]),
+        ("user.join", [reply_from("/username")]),
+    )
+    with Mock(script) as mock:
+
+        async def main() -> None:
+            async with await Client.connect(Config(mock.channel_url(), backoff=FAST)) as client:
+                order: list[str] = []
+
+                async def ask(message: dict[str, Any], correlation: Correlation, name: str) -> Any:
+                    reply = await client.request(message, correlation)
+                    order.append(name)
+                    return reply
+
+                slow, fast = await asyncio.gather(
+                    ask(chat_message(), BY_TEXT, "slow"), ask(join("b-1"), BY_USERNAME, "fast")
+                )
+                assert order == ["fast", "slow"]
+                assert fast["username"] == "b-1"
+                ident = slow["username"]
+                assert len(ident) == 36 and ident[14] == "4", ident
+                sent = [m for m in received(mock.events) if m["type"] == "chat.message"]
+                assert sent[0]["text"] == ident
+                # A matched reply does not reach recv.
+                with pytest.raises(asyncio.TimeoutError):
+                    await asyncio.wait_for(client.recv(), 0.2)
+
+        asyncio.run(main())
+
+
+def test_a_request_times_out_and_its_late_reply_reaches_recv() -> None:
+    script = replies(("chat.message", [{"later": {"ms": 300, "steps": [reply_from("/text")]}}]))
+    with Mock(script) as mock:
+
+        async def main() -> None:
+            async with await Client.connect(Config(mock.channel_url(), backoff=FAST)) as client:
+                with pytest.raises(RequestTimeoutError):
+                    await client.request(chat_message("late-1"), BY_TEXT, timeout=0.1)
+                late = await asyncio.wait_for(client.recv(), WAIT)
+                assert late["username"] == "late-1"
+                assert client.dropped.late_replies == 1
+
+        asyncio.run(main())
+
+
+def test_the_config_timeout_applies() -> None:
+    with Mock() as mock:
+
+        async def main() -> None:
+            config = Config(mock.channel_url(), backoff=FAST, request_timeout=0.1)
+            async with await Client.connect(config) as client:
+                with pytest.raises(RequestTimeoutError):
+                    await asyncio.wait_for(client.request(join("x"), BY_USERNAME), WAIT)
+
+        asyncio.run(main())
+
+
+def test_a_drop_after_the_request_went_out_fails_it() -> None:
+    script = {"connections": [{"replies": [{"tag": "user.join", "steps": ["drop"]}]}, {}]}
+    with Mock(script) as mock:
+
+        async def main() -> None:
+            async with await Client.connect(Config(mock.channel_url(), backoff=FAST)) as client:
+                with pytest.raises(ConnectionLostError):
+                    await asyncio.wait_for(client.request(join("lost"), BY_USERNAME), WAIT)
+                assert await asyncio.to_thread(mock.wait_for, lambda e: connections(e) == 2)
+                await asyncio.sleep(0.2)
+                assert len(received(mock.events)) == 1
+
+        asyncio.run(main())
+
+
+def test_close_fails_a_waiting_request() -> None:
+    with Mock() as mock:
+
+        async def main() -> None:
+            client = await Client.connect(Config(mock.channel_url(), backoff=FAST))
+
+            async def close_soon() -> None:
+                await asyncio.sleep(0.1)
+                await client.close()
+
+            results = await asyncio.gather(
+                client.request(join("w"), BY_USERNAME), close_soon(), return_exceptions=True
+            )
+            assert isinstance(results[0], ClosedError), results
+
+        asyncio.run(main())
+
+
+def test_a_duplicate_id_in_flight_is_refused_and_cancel_stops_the_wait() -> None:
+    with Mock() as mock:
+
+        async def main() -> None:
+            async with await Client.connect(Config(mock.channel_url(), backoff=FAST)) as client:
+                first = asyncio.create_task(client.request(join("dup"), BY_USERNAME))
+                await asyncio.sleep(0.05)
+                with pytest.raises(DuplicateIdError):
+                    await client.request(join("dup"), BY_USERNAME)
+                first.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await first
+                # The cancelled request no longer waits: the ID is free.
+                with pytest.raises(RequestTimeoutError):
+                    await client.request(join("dup"), BY_USERNAME, timeout=0.05)
+
+        asyncio.run(main())
+
+
+def test_integer_ids_count_up() -> None:
+    integer = Correlation(request="/reqid", reply="/reqid", string_id=False)
+    script = replies(("user.join", [{"correlate": {"value": join("r"), "from": "/reqid"}}]))
+    with Mock(script) as mock:
+
+        async def main() -> None:
+            async with await Client.connect(Config(mock.channel_url(), backoff=FAST)) as client:
+                one = await asyncio.wait_for(client.request(join("a"), integer), WAIT)
+                two = await asyncio.wait_for(client.request(join("b"), integer), WAIT)
+                assert (one["reqid"], two["reqid"]) == (1, 2)
+
+        asyncio.run(main())
+
+
+def test_a_reply_skips_a_full_receiver_that_drops() -> None:
+    script = {
+        "connections": [
+            {
+                "on_connect": [{"send": join("1")}, {"send": join("2")}],
+                "replies": [{"tag": "user.join", "steps": [reply_from("/username")]}],
+            }
+        ]
+    }
+    with Mock(script) as mock:
+
+        async def main() -> None:
+            config = Config(mock.channel_url(), backoff=FAST, inbound_capacity=1, drop_inbound_when_full=True)
+            async with await Client.connect(config) as client:
+                await asyncio.sleep(0.1)
+                reply = await asyncio.wait_for(client.request(join("me"), BY_USERNAME), WAIT)
+                assert reply["username"] == "me"
+                assert client.dropped.inbound == 1
+
+        asyncio.run(main())
