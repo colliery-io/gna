@@ -55,6 +55,8 @@ gna ir api.yaml
 
 A message is built without its tag in each language; the union of the channel adds it (GNA-T-0056). Rust: the enum variant (`ChatOutbound::UserJoin(UserJoin { .. })`). Python: the tag field has its value by default. TypeScript: the interface has no tag field, and the union is `UserJoin & { type: "user.join" }`, so a `switch` on the tag narrows. The `send_x` / `sendX` methods take the message without the tag and add it.
 
+The one difference: a Python message type has the tag field, with its value as the default (`type: Literal["hello"] = "hello"`). Pydantic finds the member of a union from that field, so the field must be on the model. Rust and TypeScript message types have no tag field. You do not give the tag in any language: `Hello(from_="now")` in Python, `Hello { from: .. }` in Rust and `{ from: "now" }` in TypeScript.
+
 ### Document extensions
 
 These extensions of an AsyncAPI document change what gna generates:
