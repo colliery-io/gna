@@ -235,3 +235,25 @@ test("ws: close returns within closeTimeout with a peer that does not answer", a
     mock.stop();
   }
 });
+
+test("ws: a request gets its reply (GNA-T-0084)", async () => {
+  const mock = await Mock.start({
+    connections: [
+      {
+        replies: [
+          {
+            tag: "user.join",
+            steps: [{ correlate: { value: { type: "user.join", room: "lobby" }, from: "/username", to: "/username" } }],
+          },
+        ],
+      },
+    ],
+  });
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: FAST });
+    const reply = (await within(client.request(join("ws-1"), { request: "/username", reply: "/username" }))) as any;
+    assert.equal(reply.username, "ws-1");
+  } finally {
+    mock.stop();
+  }
+});

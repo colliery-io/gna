@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import {
-  AuthStopError, BufferFullError, DecodeError, MessageTooLargeError, Client, type WebSocketConstructor, ClosedByServerError, ClosedError, ConnectError, GaveUpError, backoffDelay, basic, bearer, wsBase, type Backoff, type State,
+  AuthStopError, BufferFullError, DecodeError, MessageTooLargeError, RequestTimeoutError, ConnectionLostError, DuplicateIdError, type Correlation, Client, type WebSocketConstructor, ClosedByServerError, ClosedError, ConnectError, GaveUpError, backoffDelay, basic, bearer, wsBase, type Backoff, type State,
 } from "../src/index.js";
 import { Mock, connections, received } from "./mock.js";
 
@@ -598,6 +598,153 @@ test("global WebSocket: no limit set, no warning, and a message under 64 MiB arr
     const client = await open({ url: mock.channelUrl(), backoff: FAST });
     assert.equal(((await within(client.recv())) as any).username, "big");
     assert.equal(warn.mock.callCount(), 0);
+  } finally {
+    mock.stop();
+  }
+});
+
+// Request/reply (GNA-T-0084). The chat channel stands in: a `user.join` reply
+// carries the correlation ID in `username`.
+const byText: Correlation = { request: "/text", reply: "/username" };
+const byUsername: Correlation = { request: "/username", reply: "/username" };
+
+const chatMessage = (text?: string) => ({
+  type: "chat.message",
+  room: "lobby",
+  timestamp: 1,
+  username: "sam",
+  ...(text === undefined ? {} : { text }),
+});
+
+const replyFrom = (from: string) => ({
+  correlate: { value: { type: "user.join", room: "lobby" }, from, to: "/username" },
+});
+
+const replies = (...items: Array<[string, unknown[]]>) => ({
+  connections: [{ replies: items.map(([tag, steps]) => ({ tag, steps })) }],
+});
+
+test("requests get their own replies out of order", async () => {
+  const mock = await Mock.start(
+    replies(
+      ["chat.message", [{ later: { ms: 300, steps: [replyFrom("/text")] } }]],
+      ["user.join", [replyFrom("/username")]],
+    ),
+  );
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: FAST });
+    const order: string[] = [];
+    const ask = async (message: unknown, correlation: Correlation, name: string) => {
+      const reply = await client.request(message, correlation);
+      order.push(name);
+      return reply as any;
+    };
+    const [slow, fast] = await within(Promise.all([ask(chatMessage(), byText, "slow"), ask(join("b-1"), byUsername, "fast")]));
+    assert.deepEqual(order, ["fast", "slow"]);
+    assert.equal(fast.username, "b-1");
+    const id = slow.username as string;
+    assert.equal(id.length, 36);
+    assert.equal(id[14], "4");
+    const sent = received(mock.events).filter((m: any) => m.type === "chat.message");
+    assert.equal((sent[0] as any).text, id);
+    // A matched reply does not reach recv.
+    await assert.rejects(within(client.recv(), 200), /timed out/);
+  } finally {
+    mock.stop();
+  }
+});
+
+test("a request times out and its late reply reaches recv", async () => {
+  const mock = await Mock.start(replies(["chat.message", [{ later: { ms: 300, steps: [replyFrom("/text")] } }]]));
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: FAST });
+    await assert.rejects(client.request(chatMessage("late-1"), byText, { timeoutMs: 100 }), (e: unknown) => e instanceof RequestTimeoutError);
+    assert.equal(((await within(client.recv())) as any).username, "late-1");
+    assert.equal(client.dropped.lateReplies, 1);
+  } finally {
+    mock.stop();
+  }
+});
+
+test("the config timeout applies", async () => {
+  const mock = await Mock.start({});
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: FAST, requestTimeout: 100 });
+    await assert.rejects(within(client.request(join("x"), byUsername)), (e: unknown) => e instanceof RequestTimeoutError);
+  } finally {
+    mock.stop();
+  }
+});
+
+test("a drop after the request went out fails it", async () => {
+  const mock = await Mock.start({ connections: [{ replies: [{ tag: "user.join", steps: ["drop"] }] }, {}] });
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: FAST });
+    await assert.rejects(within(client.request(join("lost"), byUsername)), (e: unknown) => e instanceof ConnectionLostError);
+    await mock.waitFor((e) => connections(e) === 2);
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(received(mock.events).length, 1);
+  } finally {
+    mock.stop();
+  }
+});
+
+test("close fails a waiting request", async () => {
+  const mock = await Mock.start({});
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: FAST });
+    const pending = client.request(join("w"), byUsername);
+    await new Promise((r) => setTimeout(r, 100));
+    await client.close();
+    await assert.rejects(pending, (e: unknown) => e instanceof ClosedError);
+  } finally {
+    mock.stop();
+  }
+});
+
+test("a duplicate id in flight is refused, and an abort frees it", async () => {
+  const mock = await Mock.start({});
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: FAST });
+    const abort = new AbortController();
+    const first = client.request(join("dup"), byUsername, { signal: abort.signal });
+    await assert.rejects(client.request(join("dup"), byUsername), (e: unknown) => e instanceof DuplicateIdError);
+    abort.abort();
+    await assert.rejects(first);
+    await assert.rejects(client.request(join("dup"), byUsername, { timeoutMs: 50 }), (e: unknown) => e instanceof RequestTimeoutError);
+  } finally {
+    mock.stop();
+  }
+});
+
+test("integer ids count up", async () => {
+  const integer: Correlation = { request: "/reqid", reply: "/reqid", stringId: false };
+  const mock = await Mock.start(replies(["user.join", [{ correlate: { value: join("r"), from: "/reqid" } }]]));
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: FAST });
+    const one = (await within(client.request(join("a"), integer))) as any;
+    const two = (await within(client.request(join("b"), integer))) as any;
+    assert.deepEqual([one.reqid, two.reqid], [1, 2]);
+  } finally {
+    mock.stop();
+  }
+});
+
+test("a reply skips a full receiver that drops", async () => {
+  const mock = await Mock.start({
+    connections: [
+      {
+        on_connect: [{ send: join("1") }, { send: join("2") }],
+        replies: [{ tag: "user.join", steps: [replyFrom("/username")] }],
+      },
+    ],
+  });
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: FAST, inboundCapacity: 1, dropInboundWhenFull: true });
+    await new Promise((r) => setTimeout(r, 100));
+    const reply = (await within(client.request(join("me"), byUsername))) as any;
+    assert.equal(reply.username, "me");
+    assert.equal(client.dropped.inbound, 1);
   } finally {
     mock.stop();
   }

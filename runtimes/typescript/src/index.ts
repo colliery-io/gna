@@ -106,6 +106,8 @@ export interface Config {
    * reconnects, such as "the connection dropped" (GNA-T-0052).
    */
   onReconnect?: (cause: string) => void;
+  /** How long a request waits for its reply, in milliseconds (30 000 by default, GNA-T-0084). */
+  requestTimeout?: number;
   /**
    * How long `close()` waits for the server's close frame, in milliseconds
    * (5000 by default). Then the socket is dropped (GNA-T-0054).
@@ -191,6 +193,63 @@ export interface Dropped {
   inbound: number;
   /** Messages that were not JSON, with `skipUndecodable`. */
   undecodable: number;
+  /** Replies that came after their request timed out or was aborted. They go to `recv`. */
+  lateReplies: number;
+}
+
+/**
+ * Where a request and its reply hold the correlation ID: JSON pointers, such
+ * as `/reqid` (GNA-T-0084).
+ */
+export interface Correlation {
+  request: string;
+  reply: string;
+  /** A string ID (a UUID) when the client makes one; else an integer. Default true. */
+  stringId?: boolean;
+}
+
+function pointerTokens(pointer: string): string[] {
+  return pointer.split("/").slice(1).map((t) => t.replace(/~1/g, "/").replace(/~0/g, "~"));
+}
+
+function pointerGet(value: unknown, pointer: string): unknown {
+  let current: unknown = value;
+  for (const token of pointerTokens(pointer)) {
+    if (current !== null && typeof current === "object" && token in (current as object)) {
+      current = (current as Record<string, unknown>)[token];
+    } else {
+      return undefined;
+    }
+  }
+  return current;
+}
+
+function pointerSet(value: Record<string, unknown>, pointer: string, next: unknown): void {
+  const tokens = pointerTokens(pointer);
+  let current: Record<string, unknown> = value;
+  for (const token of tokens.slice(0, -1)) {
+    const child = current[token];
+    if (child === null || typeof child !== "object") current[token] = {};
+    current = current[token] as Record<string, unknown>;
+  }
+  current[tokens[tokens.length - 1]!] = next;
+}
+
+function uuid(): string {
+  const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  if (c?.randomUUID) return c.randomUUID();
+  const hex = Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16));
+  hex[12] = "4";
+  hex[16] = (8 + Math.floor(Math.random() * 4)).toString(16);
+  const s = hex.join("");
+  return `${s.slice(0, 8)}-${s.slice(8, 12)}-${s.slice(12, 16)}-${s.slice(16, 20)}-${s.slice(20)}`;
+}
+
+interface Waiting {
+  reply: string;
+  sent: boolean;
+  resolve: (value: unknown) => void;
+  reject: (error: Error) => void;
 }
 
 /**
@@ -274,6 +333,15 @@ export class RefusedError extends GnaError {
  */
 export class ReadError extends GnaError {}
 
+/** No reply came within the request's timeout (GNA-T-0084). */
+export class RequestTimeoutError extends GnaError {}
+
+/** The connection dropped after the request went out, so its reply is lost (GNA-T-0084). */
+export class ConnectionLostError extends GnaError {}
+
+/** A request with this correlation ID is already waiting (GNA-T-0084). */
+export class DuplicateIdError extends GnaError {}
+
 /** A message was larger than `Config.maxMessageBytes` (close code 1009). */
 export class MessageTooLargeError extends GnaError {}
 
@@ -303,7 +371,13 @@ type Item = { value: unknown } | { error: GnaError } | { end: true };
 export class Client {
   private readonly config: Config;
   /** JSON text, and whether it goes in a binary frame. */
-  private readonly outbox: Array<{ text: string; binary: boolean }> = [];
+  private readonly outbox: Array<{ text: string; binary: boolean; request?: string }> = [];
+  /** Requests that wait for their reply, by the ID as JSON (GNA-T-0084). */
+  private readonly waiting = new Map<string, Waiting>();
+  /** IDs and reply pointers of requests that timed out or were aborted (newest 256). */
+  private readonly expired: Array<[string, string]> = [];
+  private counter = 0;
+  private lateReplies = 0;
   private readonly inbox: Item[] = [];
   private waiters: Array<(item: Item) => void> = [];
   private socket: WebSocketLike | null = null;
@@ -414,7 +488,129 @@ export class Client {
    * `dropInboundWhenFull`, undecodable with `skipUndecodable`.
    */
   get dropped(): Dropped {
-    return { outbound: this.droppedOutbound, inbound: this.droppedInbound, undecodable: this.undecodable };
+    return {
+      outbound: this.droppedOutbound,
+      inbound: this.droppedInbound,
+      undecodable: this.undecodable,
+      lateReplies: this.lateReplies,
+    };
+  }
+
+  /**
+   * Send a request and wait for its reply (GNA-T-0084). The correlation ID goes
+   * at `correlation.request` in the message: the caller's value when it is
+   * there and not null, else one the client makes. The reply is the inbound
+   * value with the same ID at `correlation.reply`; it goes only here, not to
+   * `recv`. `timeoutMs` defaults to `Config.requestTimeout`. Rejects with
+   * `RequestTimeoutError`; `ConnectionLostError` when the connection dropped
+   * after the request went out (one still queued goes out after the
+   * reconnect); `ClosedError` when the client closes. An `AbortSignal` stops
+   * the wait.
+   */
+  request(
+    message: unknown,
+    correlation: Correlation,
+    options: { timeoutMs?: number; signal?: AbortSignal } = {},
+  ): Promise<unknown> {
+    if (this.closed) return Promise.reject(new ClosedError("the client is closed"));
+    const copy = JSON.parse(JSON.stringify(message ?? {})) as Record<string, unknown>;
+    let id = pointerGet(copy, correlation.request);
+    if (id === undefined || id === null) {
+      this.counter += 1;
+      id = correlation.stringId === false ? this.counter : uuid();
+      pointerSet(copy, correlation.request, id);
+    }
+    const key = JSON.stringify(id);
+    if (this.waiting.has(key)) {
+      return Promise.reject(new DuplicateIdError(`a request with correlation ID ${key} is already waiting`));
+    }
+    return new Promise<unknown>((resolve, reject) => {
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const forget = () => {
+        if (timer) clearTimeout(timer);
+        options.signal?.removeEventListener("abort", onAbort);
+      };
+      const expire = () => {
+        if (this.waiting.get(key) !== entry) return;
+        this.waiting.delete(key);
+        this.expired.push([key, correlation.reply]);
+        if (this.expired.length > 256) this.expired.shift();
+      };
+      const onAbort = () => {
+        forget();
+        expire();
+        reject(options.signal?.reason ?? new Error("aborted"));
+      };
+      const entry: Waiting = {
+        reply: correlation.reply,
+        sent: false,
+        resolve: (value) => {
+          forget();
+          resolve(value);
+        },
+        reject: (error) => {
+          forget();
+          reject(error);
+        },
+      };
+      if (options.signal?.aborted) {
+        reject(options.signal.reason ?? new Error("aborted"));
+        return;
+      }
+      this.waiting.set(key, entry);
+      options.signal?.addEventListener("abort", onAbort, { once: true });
+      const limit = options.timeoutMs ?? this.config.requestTimeout ?? 30_000;
+      timer = setTimeout(() => {
+        expire();
+        forget();
+        reject(new RequestTimeoutError(`no reply within ${limit} ms`));
+      }, limit);
+      try {
+        if (!this.connected && this.outbox.length >= (this.config.sendBuffer ?? 100)) {
+          throw new BufferFullError("the send buffer is full while the client reconnects");
+        }
+        this.outbox.push({ text: JSON.stringify(copy), binary: false, request: key });
+        this.flush();
+      } catch (e) {
+        this.waiting.delete(key);
+        entry.reject(e as Error);
+      }
+    });
+  }
+
+  /** Give an inbound value to its request, when it is a reply. A late reply is counted and goes on. */
+  private takeReply(value: unknown): boolean {
+    if (this.waiting.size === 0 && this.expired.length === 0) return false;
+    const pointers = new Set(Array.from(this.waiting.values(), (w) => w.reply));
+    for (const pointer of pointers) {
+      const id = pointerGet(value, pointer);
+      if (id === undefined) continue;
+      const key = JSON.stringify(id);
+      const entry = this.waiting.get(key);
+      if (entry && entry.reply === pointer) {
+        this.waiting.delete(key);
+        entry.resolve(value);
+        return true;
+      }
+    }
+    const late = this.expired.findIndex(([key, pointer]) => {
+      const id = pointerGet(value, pointer);
+      return id !== undefined && JSON.stringify(id) === key;
+    });
+    if (late >= 0) {
+      this.expired.splice(late, 1);
+      this.lateReplies += 1;
+    }
+    return false;
+  }
+
+  /** Fail the waiting requests (only those that went out, with `sentOnly`). */
+  private failRequests(error: () => Error, sentOnly = false): void {
+    for (const [key, entry] of Array.from(this.waiting)) {
+      if (sentOnly && !entry.sent) continue;
+      this.waiting.delete(key);
+      entry.reject(error());
+    }
   }
 
   /** The next JSON value. Rejects with `ClosedError` when the client stopped. */
@@ -494,6 +690,7 @@ export class Client {
 
   private end(): void {
     this._state = "closed";
+    this.failRequests(() => new ClosedError("the client is closed"));
     if (!this.inbox.some((i) => "end" in i)) this.push({ end: true });
     // Every later `recv` sees the end too.
     const rest = this.waiters;
@@ -611,6 +808,8 @@ export class Client {
           // No message crosses a reconnect: drop and count what waited.
           this.droppedOutbound += this.outbox.length;
           this.outbox.length = 0;
+          // The requests among them are lost too.
+          this.failRequests(() => new ConnectionLostError("the request did not cross the reconnect"));
         }
         for (const message of opening) socket.send(JSON.stringify(message));
         this.connected = true;
@@ -653,6 +852,8 @@ export class Client {
           this.push({ error: new DecodeError(String(e)) });
           return;
         }
+        // A reply goes to its request, not to the inbox (GNA-T-0084).
+        if (this.takeReply(value)) return;
         this.push({ value }, full && this.config.reconnectWhenInboundFull === true);
         if (full && this.config.reconnectWhenInboundFull) {
           // Keep this message, leave the socket, reconnect when there is room.
@@ -758,6 +959,10 @@ export class Client {
     while (this.outbox.length > 0) {
       const out = this.outbox.shift()!;
       socket.send(out.binary ? new TextEncoder().encode(out.text) : out.text);
+      if (out.request !== undefined) {
+        const entry = this.waiting.get(out.request);
+        if (entry) entry.sent = true;
+      }
     }
   }
 
@@ -781,6 +986,9 @@ export class Client {
   /** The connection is dead: leave the socket and reconnect now. */
   /** Tell `onReconnect` the cause of an end. */
   private reconnecting(cause: string): void {
+    // The reply to a request that went out is lost with the connection
+    // (GNA-T-0084); one still queued goes out after the reconnect.
+    this.failRequests(() => new ConnectionLostError(`the connection ended (${cause}) after the request went out`), true);
     try {
       this.config.onReconnect?.(cause);
     } catch {
