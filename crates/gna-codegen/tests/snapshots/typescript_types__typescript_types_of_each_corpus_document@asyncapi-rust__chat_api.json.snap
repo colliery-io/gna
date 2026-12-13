@@ -15,10 +15,10 @@ export const unknownMessage: unique symbol = Symbol("gna.unknownMessage");
  * The messages that the client receives on channel `chat`.
  */
 export type ChatInbound =
-  | UserJoin
-  | UserLeave
-  | Chat
-  | Typing
+  | UserJoin & { type: "user.join" }
+  | UserLeave & { type: "user.leave" }
+  | Chat & { type: "chat.message" }
+  | Typing & { type: "user.typing" }
   | ChatInboundUnknown;
 
 /** A message of `ChatInbound` that this SDK does not know. `raw` is the JSON value. */
@@ -61,7 +61,6 @@ export interface UserJoin {
    * Room to join
    */
   room: string;
-  type: "user.join";
   /**
    * Username of the joining user
    */
@@ -76,7 +75,6 @@ export interface UserLeave {
    * Room being left
    */
   room: string;
-  type: "user.leave";
   /**
    * Username of the leaving user
    */
@@ -99,7 +97,6 @@ export interface Chat {
    * Unix timestamp
    */
   timestamp: number;
-  type: "chat.message";
   /**
    * Username of sender
    */
@@ -114,7 +111,6 @@ export interface Typing {
    * Room where user is typing
    */
   room: string;
-  type: "user.typing";
   /**
    * Username of typing user
    */
@@ -125,10 +121,10 @@ export interface Typing {
  * The messages that the client sends on channel `chat`.
  */
 export type ChatOutbound =
-  | UserJoin
-  | UserLeave
-  | Chat
-  | Typing
+  | UserJoin & { type: "user.join" }
+  | UserLeave & { type: "user.leave" }
+  | Chat & { type: "chat.message" }
+  | Typing & { type: "user.typing" }
   | ChatOutboundUnknown;
 
 /** A message of `ChatOutbound` that this SDK does not know. `raw` is the JSON value. */

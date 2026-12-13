@@ -22,6 +22,10 @@ gna ir api.yaml
 
 `gna generate --help` lists the options: the package name and version, the side that the document describes, typed formats, a types-only package, and extra Rust dependencies.
 
+### Messages and their tag
+
+A message is built without its tag in each language; the union of the channel adds it (GNA-T-0056). Rust: the enum variant (`ChatOutbound::UserJoin(UserJoin { .. })`). Python: the tag field has its value by default. TypeScript: the interface has no tag field, and the union is `UserJoin & { type: "user.join" }`, so a `switch` on the tag narrows. The `send_x` / `sendX` methods take the message without the tag and add it.
+
 ### Document extensions
 
 These extensions of an AsyncAPI document change what gna generates:

@@ -125,17 +125,17 @@ export class LiveClient {
 
   /** Send `Hello`. */
   sendHello(payload: Hello): void {
-    this.send(payload);
+    this.send({ ...payload, type: "hello" });
   }
 
   /** Send `Ack`. */
   sendAck(payload: Ack): void {
-    this.send(payload);
+    this.send({ ...payload, type: "ack" });
   }
 
   /** Send `ClientHeartbeat`. */
   sendClientHeartbeat(payload: ClientHeartbeat): void {
-    this.send(payload);
+    this.send({ ...payload, type: "heartbeat" });
   }
 
   /** The next message. Rejects with `ClosedError` when the client stopped. */
@@ -210,17 +210,17 @@ export class ReplayClient {
 
   /** Send `Hello`. */
   sendHello(payload: Hello2): void {
-    this.send(payload);
+    this.send({ ...payload, type: "hello" });
   }
 
   /** Send `Ack`. */
   sendAck(payload: Ack2): void {
-    this.send(payload);
+    this.send({ ...payload, type: "ack" });
   }
 
   /** Send `ClientHeartbeat`. */
   sendClientHeartbeat(payload: ClientHeartbeat2): void {
-    this.send(payload);
+    this.send({ ...payload, type: "heartbeat" });
   }
 
   /** The next message. Rejects with `ClosedError` when the client stopped. */

@@ -68,12 +68,14 @@ const unknown = decodeChatInbound(raw);
 check(unknown.type === unknownMessage, "an unknown tag decodes to unknown");
 if (unknown.type === unknownMessage) check(unknown.raw === raw, "unknown keeps the raw value");
 
-const join: UserJoin = { type: "user.join", username: "robin", room: "lobby" };
-check(JSON.stringify(encodeChatOutbound(join)) === JSON.stringify(join), "encode");
+// GNA-T-0056: a message type has no tag; the union adds it.
+const join: UserJoin = { username: "robin", room: "lobby" };
+const tagged = { ...join, type: "user.join" as const };
+check(JSON.stringify(encodeChatOutbound(tagged)) === JSON.stringify(tagged), "encode");
 check(encodeChatOutbound({ type: unknownMessage, raw }) === raw, "encode unknown");
 // GNA-T-0034: a cloacina push payload decodes to its bytes and back.
 const push: DeliveryPush = {
-  type: "push", id: 1, kind: "k", payload_b64: "AAEC/w==", protocol_version: 1, recipient: "r", tenant_id: null,
+  id: 1, kind: "k", payload_b64: "AAEC/w==", protocol_version: 1, recipient: "r", tenant_id: null,
 };
 const bytes = decodeBase64(push.payload_b64);
 check(bytes.length === 4 && bytes[0] === 0 && bytes[2] === 2 && bytes[3] === 255, "decodeBase64");

@@ -204,27 +204,27 @@ export class DeliveryClient {
 
   /** Send `Hello`. */
   sendHello(payload: DeliveryHello): void {
-    this.send(payload);
+    this.send({ ...payload, type: "hello" });
   }
 
   /** Send `Ack`. */
   sendAck(payload: DeliveryAck): void {
-    this.send(payload);
+    this.send({ ...payload, type: "ack" });
   }
 
   /** Send `ReactorCheckpoint`. */
   sendReactorCheckpoint(payload: DeliveryReactorCheckpoint): void {
-    this.send(payload);
+    this.send({ ...payload, type: "reactor_checkpoint" });
   }
 
   /** Send `ReactorStatus`. */
   sendReactorStatus(payload: DeliveryReactorStatus): void {
-    this.send(payload);
+    this.send({ ...payload, type: "reactor_status" });
   }
 
   /** Send `ReactorMetrics`. */
   sendReactorMetrics(payload: DeliveryReactorMetrics): void {
-    this.send(payload);
+    this.send({ ...payload, type: "reactor_metrics" });
   }
 
   /** The next message. Rejects with `ClosedError` when the client stopped. */
@@ -296,27 +296,27 @@ export class ReactorClient {
 
   /** Send `ForceFire`. */
   sendForceFire(payload: ReactorForceFire): void {
-    this.send(payload);
+    this.send({ ...payload, command: "force_fire" });
   }
 
   /** Send `FireWith`. */
   sendFireWith(payload: ReactorFireWith): void {
-    this.send(payload);
+    this.send({ ...payload, command: "fire_with" });
   }
 
   /** Send `GetState`. */
   sendGetState(payload: ReactorGetState): void {
-    this.send(payload);
+    this.send({ ...payload, command: "get_state" });
   }
 
   /** Send `Pause`. */
   sendPause(payload: ReactorPause): void {
-    this.send(payload);
+    this.send({ ...payload, command: "pause" });
   }
 
   /** Send `Resume`. */
   sendResume(payload: ReactorResume): void {
-    this.send(payload);
+    this.send({ ...payload, command: "resume" });
   }
 
   /** The next message. Rejects with `ClosedError` when the client stopped. */

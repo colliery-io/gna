@@ -17,10 +17,6 @@ export const unknownMessage: unique symbol = Symbol("gna.unknownMessage");
 export type Depth = number;
 
 export interface Heartbeat {
-  /**
-   * Always `"heartbeat"`.
-   */
-  event?: string;
 }
 
 /**
@@ -44,7 +40,6 @@ export type Name = "book" | "ohlc" | "openOrders" | "ownTrades" | "spread" | "ti
 export type Pair = Array<string>;
 
 export interface Ping {
-  event: "ping";
   reqid?: Reqid;
 }
 
@@ -74,7 +69,6 @@ export type Snapshot = boolean;
 export type Status = "online" | "maintenance" | "cancel_only" | "limit_only" | "post_only";
 
 export interface Subscribe {
-  event: "subscribe";
   pair?: Pair;
   reqid?: Reqid;
   subscription?: SubscribeSubscription;
@@ -153,10 +147,6 @@ export interface SystemStatus {
    * The ID of the connection
    */
   connectionID?: number;
-  /**
-   * Always `"systemStatus"`.
-   */
-  event?: string;
   status?: Status;
   version?: string;
 }
@@ -167,7 +157,6 @@ export interface SystemStatus {
 export type Token = string;
 
 export interface Unsubscribe {
-  event: "unsubscribe";
   pair?: Pair;
   reqid?: Reqid;
   subscription?: UnsubscribeSubscription;
@@ -184,8 +173,8 @@ export interface UnsubscribeSubscription {
  * The messages that the client receives on channel `currencyExchange`.
  */
 export type CurrencyExchangeInbound =
-  | Heartbeat
-  | SystemStatus
+  | Heartbeat & { event: "heartbeat" }
+  | SystemStatus & { event: "systemStatus" }
   | CurrencyExchangeInboundUnknown;
 
 /** A message of `CurrencyExchangeInbound` that this SDK does not know. `raw` is the JSON value. */
@@ -222,9 +211,9 @@ export function encodeCurrencyExchangeInbound(message: CurrencyExchangeInbound):
  * The messages that the client sends on channel `currencyExchange`.
  */
 export type CurrencyExchangeOutbound =
-  | Ping
-  | Subscribe
-  | Unsubscribe
+  | Ping & { event: "ping" }
+  | Subscribe & { event: "subscribe" }
+  | Unsubscribe & { event: "unsubscribe" }
   | CurrencyExchangeOutboundUnknown;
 
 /** A message of `CurrencyExchangeOutbound` that this SDK does not know. `raw` is the JSON value. */

@@ -12,11 +12,11 @@ input_file: corpus/gna/event-log.yaml
 export const unknownMessage: unique symbol = Symbol("gna.unknownMessage");
 
 export type Control =
-  | ControlWelcome
-  | ControlSlow
-  | ControlCursorExpired
-  | ControlEpoch
-  | ControlError
+  | ControlWelcome & { control: "welcome" }
+  | ControlSlow & { control: "slow" }
+  | ControlCursorExpired & { control: "cursor_expired" }
+  | ControlEpoch & { control: "epoch" }
+  | ControlError & { control: "error" }
   | ControlUnknown;
 
 /** A message of `Control` that this SDK does not know. `raw` is the JSON value. */
@@ -53,25 +53,20 @@ export function encodeControl(message: Control): unknown {
 }
 
 export interface ControlWelcome {
-  control: "welcome";
   session: string;
 }
 
 export interface ControlSlow {
-  control: "slow";
 }
 
 export interface ControlCursorExpired {
-  control: "cursor_expired";
 }
 
 export interface ControlEpoch {
-  control: "epoch";
   epoch: number;
 }
 
 export interface ControlError {
-  control: "error";
   message: string;
 }
 
@@ -92,9 +87,9 @@ export interface After {
  * The messages that the client receives on channel `live`.
  */
 export type LiveInbound =
-  | RecordType
-  | Tombstone
-  | ServerHeartbeat
+  | RecordType & { kind: "record" }
+  | Tombstone & { kind: "tombstone" }
+  | ServerHeartbeat & { kind: "heartbeat" }
   | (Control) & { kind: "control" }
   | LiveInboundUnknown;
 
@@ -139,7 +134,6 @@ export interface RecordType {
    * The record as the provider sent it, in its key order.
    */
   data: Record<string, unknown>;
-  kind: "record";
   /**
    * The position in the log.
    */
@@ -147,21 +141,19 @@ export interface RecordType {
 }
 
 export interface Tombstone {
-  kind: "tombstone";
   seq: number;
 }
 
 export interface ServerHeartbeat {
-  kind: "heartbeat";
 }
 
 /**
  * The messages that the client sends on channel `live`.
  */
 export type LiveOutbound =
-  | Hello
-  | Ack
-  | ClientHeartbeat
+  | Hello & { type: "hello" }
+  | Ack & { type: "ack" }
+  | ClientHeartbeat & { type: "heartbeat" }
   | LiveOutboundUnknown;
 
 /** A message of `LiveOutbound` that this SDK does not know. `raw` is the JSON value. */
@@ -197,25 +189,22 @@ export function encodeLiveOutbound(message: LiveOutbound): unknown {
 
 export interface Hello {
   from: Start;
-  type: "hello";
 }
 
 export interface Ack {
   seq: number;
-  type: "ack";
 }
 
 export interface ClientHeartbeat {
-  type: "heartbeat";
 }
 
 /**
  * The messages that the client receives on channel `replay`.
  */
 export type ReplayInbound =
-  | Record2
-  | Tombstone2
-  | ServerHeartbeat2
+  | Record2 & { kind: "record" }
+  | Tombstone2 & { kind: "tombstone" }
+  | ServerHeartbeat2 & { kind: "heartbeat" }
   | (Control) & { kind: "control" }
   | ReplayInboundUnknown;
 
@@ -260,7 +249,6 @@ export interface Record2 {
    * The record as the provider sent it, in its key order.
    */
   data: Record<string, unknown>;
-  kind: "record";
   /**
    * The position in the log.
    */
@@ -268,21 +256,19 @@ export interface Record2 {
 }
 
 export interface Tombstone2 {
-  kind: "tombstone";
   seq: number;
 }
 
 export interface ServerHeartbeat2 {
-  kind: "heartbeat";
 }
 
 /**
  * The messages that the client sends on channel `replay`.
  */
 export type ReplayOutbound =
-  | Hello2
-  | Ack2
-  | ClientHeartbeat2
+  | Hello2 & { type: "hello" }
+  | Ack2 & { type: "ack" }
+  | ClientHeartbeat2 & { type: "heartbeat" }
   | ReplayOutboundUnknown;
 
 /** A message of `ReplayOutbound` that this SDK does not know. `raw` is the JSON value. */
@@ -318,14 +304,11 @@ export function encodeReplayOutbound(message: ReplayOutbound): unknown {
 
 export interface Hello2 {
   from: Start;
-  type: "hello";
 }
 
 export interface Ack2 {
   seq: number;
-  type: "ack";
 }
 
 export interface ClientHeartbeat2 {
-  type: "heartbeat";
 }

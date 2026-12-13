@@ -115,7 +115,9 @@ fn item(def: &TypeDef, model: &Model) -> Item {
         TypeBody::Struct { fields, extra } => Item::Interface {
             name,
             doc,
-            fields: fields.iter().map(field).collect(),
+            // The tag is not a field of the message: the union adds it, as in
+            // Rust and Python (GNA-T-0056).
+            fields: fields.iter().filter(|f| !f.is_tag).map(field).collect(),
             index: extra.is_some(),
         },
         TypeBody::StringEnum { values } => Item::Alias {
@@ -175,6 +177,10 @@ fn item(def: &TypeDef, model: &Model) -> Item {
                                 key(content.as_deref().unwrap_or_default()),
                                 ty(t)
                             ),
+                            // A member: the message with its tag (GNA-T-0056).
+                            (Some(t), Some(tag), Some(value)) => {
+                                format!("{} & {{ {}: {} }}", ty(t), key(tag), ts_value(value))
+                            }
                             (Some(t), _, _) => ty(t),
                             // A message with no payload: an object with the tag.
                             (None, Some(tag), Some(value)) => {
@@ -567,6 +573,12 @@ pub fn client_with(
                                 key(tag),
                                 ts_value(value),
                                 key(content)
+                            )),
+                            // The sender adds the tag (GNA-T-0056).
+                            (None, Some(tag), Some(value), Some(_)) => Some(format!(
+                                "{{ ...payload, {}: {} }}",
+                                key(tag),
+                                ts_value(value)
                             )),
                             _ => None,
                         },

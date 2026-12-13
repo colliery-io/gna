@@ -17,10 +17,6 @@ export const unknownMessage: unique symbol = Symbol("gna.unknownMessage");
 export type Depth = number;
 
 export interface Heartbeat {
-  /**
-   * Always `"heartbeat"`.
-   */
-  event?: string;
 }
 
 /**
@@ -74,7 +70,6 @@ export type Snapshot = boolean;
 export type Status = "online" | "maintenance" | "cancel_only" | "limit_only" | "post_only";
 
 export interface Subscribe {
-  event: "subscribe";
   pair?: Pair;
   reqid?: Reqid;
   subscription?: SubscribeSubscription;
@@ -153,10 +148,6 @@ export interface SystemStatus {
    * The ID of the connection
    */
   connectionID?: number;
-  /**
-   * Always `"systemStatus"`.
-   */
-  event?: string;
   status?: Status;
   version?: string;
 }
@@ -167,7 +158,6 @@ export interface SystemStatus {
 export type Token = string;
 
 export interface Unsubscribe {
-  event: "unsubscribe";
   pair?: Pair;
   reqid?: Reqid;
   subscription?: UnsubscribeSubscription;
@@ -184,7 +174,7 @@ export interface UnsubscribeSubscription {
  * The messages that the client receives on channel `heartbeat`.
  */
 export type HeartbeatInbound =
-  | Heartbeat
+  | Heartbeat & { event: "heartbeat" }
   | HeartbeatInboundUnknown;
 
 /** A message of `HeartbeatInbound` that this SDK does not know. `raw` is the JSON value. */
@@ -256,7 +246,7 @@ export function encodePingOutbound(message: PingOutbound): unknown {
  * The messages that the client sends on channel `subscribe`.
  */
 export type SubscribeOutbound =
-  | Subscribe
+  | Subscribe & { event: "subscribe" }
   | SubscribeOutboundUnknown;
 
 /** A message of `SubscribeOutbound` that this SDK does not know. `raw` is the JSON value. */
@@ -292,7 +282,7 @@ export function encodeSubscribeOutbound(message: SubscribeOutbound): unknown {
  * The messages that the client receives on channel `systemStatus`.
  */
 export type SystemStatusInbound =
-  | SystemStatus
+  | SystemStatus & { event: "systemStatus" }
   | SystemStatusInboundUnknown;
 
 /** A message of `SystemStatusInbound` that this SDK does not know. `raw` is the JSON value. */
@@ -328,7 +318,7 @@ export function encodeSystemStatusInbound(message: SystemStatusInbound): unknown
  * The messages that the client sends on channel `unsubscribe`.
  */
 export type UnsubscribeOutbound =
-  | Unsubscribe
+  | Unsubscribe & { event: "unsubscribe" }
   | UnsubscribeOutboundUnknown;
 
 /** A message of `UnsubscribeOutbound` that this SDK does not know. `raw` is the JSON value. */

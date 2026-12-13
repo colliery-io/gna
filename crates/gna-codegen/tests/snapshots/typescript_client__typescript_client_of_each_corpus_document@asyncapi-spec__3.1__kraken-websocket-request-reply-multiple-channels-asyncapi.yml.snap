@@ -210,7 +210,7 @@ export class SubscribeClient {
 
   /** Send `Subscribe`. */
   sendSubscribe(payload: Subscribe): void {
-    this.send(payload);
+    this.send({ ...payload, event: "subscribe" });
   }
 
   /** Close the connection. It does not reconnect. */
@@ -318,7 +318,7 @@ export class UnsubscribeClient {
 
   /** Send `Unsubscribe`. */
   sendUnsubscribe(payload: Unsubscribe): void {
-    this.send(payload);
+    this.send({ ...payload, event: "unsubscribe" });
   }
 
   /** Close the connection. It does not reconnect. */

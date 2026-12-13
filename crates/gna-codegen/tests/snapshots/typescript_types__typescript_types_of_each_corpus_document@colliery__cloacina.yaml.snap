@@ -39,7 +39,6 @@ export type Bytes = Array<number>;
 export interface DeliveryAck {
   id: number;
   protocol_version: ProtocolVersion;
-  type: "ack";
 }
 
 export interface DeliveryHello {
@@ -48,7 +47,6 @@ export interface DeliveryHello {
    * `Option<i64>`: serde writes it as null when it is None, and reads a missing field as None.
    */
   since_id?: number | null;
-  type: "hello";
 }
 
 export interface DeliveryPush {
@@ -68,7 +66,6 @@ export interface DeliveryPush {
   protocol_version: ProtocolVersion;
   recipient: string;
   tenant_id: string | null;
-  type: "push";
 }
 
 export interface DeliveryReactorCheckpoint {
@@ -84,7 +81,6 @@ export interface DeliveryReactorCheckpoint {
    * Base64 text: `decodeBase64` gives the bytes, `encodeBase64` makes it.
    */
   state: string;
-  type: "reactor_checkpoint";
   /**
    * The agent's count of this checkpoint (u64); it rises with each one.
    */
@@ -95,14 +91,12 @@ export interface DeliveryReactorCheckpointRefused {
   epoch: number;
   protocol_version: ProtocolVersion;
   reactor_name: string;
-  type: "reactor_checkpoint_refused";
 }
 
 export interface DeliveryReactorCheckpointStored {
   epoch: number;
   protocol_version: ProtocolVersion;
   reactor_name: string;
-  type: "reactor_checkpoint_stored";
   /**
    * The version that is stored now (u64).
    */
@@ -117,7 +111,6 @@ export interface DeliveryReactorMetrics {
   metrics: string;
   protocol_version: ProtocolVersion;
   reactor_name: string;
-  type: "reactor_metrics";
 }
 
 export interface DeliveryReactorStatus {
@@ -128,7 +121,6 @@ export interface DeliveryReactorStatus {
    * The health, counters and state of the reactor, as JSON text.
    */
   status: string;
-  type: "reactor_status";
 }
 
 export interface DeliveryWelcome {
@@ -137,7 +129,6 @@ export interface DeliveryWelcome {
    */
   max_known_id: number;
   protocol_version: ProtocolVersion;
-  type: "welcome";
 }
 
 /**
@@ -147,7 +138,6 @@ export type ProtocolVersion = number;
 
 export interface ReactorError {
   message: string;
-  type: "error";
 }
 
 export interface ReactorFireWith {
@@ -155,11 +145,9 @@ export interface ReactorFireWith {
    * The new input cache, by source name (`HashMap<String, Vec<u8>>`).
    */
   cache: Record<string, Bytes>;
-  command: "fire_with";
 }
 
 export interface ReactorFired {
-  type: "fired";
 }
 
 export interface ReactorFiring {
@@ -172,27 +160,21 @@ export interface ReactorFiring {
 }
 
 export interface ReactorForceFire {
-  command: "force_fire";
 }
 
 export interface ReactorGetState {
-  command: "get_state";
 }
 
 export interface ReactorPause {
-  command: "pause";
 }
 
 export interface ReactorPaused {
-  type: "paused";
 }
 
 export interface ReactorResume {
-  command: "resume";
 }
 
 export interface ReactorResumed {
-  type: "resumed";
 }
 
 export interface ReactorState {
@@ -200,7 +182,6 @@ export interface ReactorState {
    * The cache, by source name (`HashMap<String, String>`).
    */
   cache: Record<string, string>;
-  type: "state";
 }
 
 /**
@@ -239,10 +220,10 @@ export function encodeAccumulatorOutbound(message: AccumulatorOutbound): unknown
  * The messages that the client receives on channel `delivery`.
  */
 export type DeliveryInbound =
-  | DeliveryWelcome
-  | DeliveryPush
-  | DeliveryReactorCheckpointStored
-  | DeliveryReactorCheckpointRefused
+  | DeliveryWelcome & { type: "welcome" }
+  | DeliveryPush & { type: "push" }
+  | DeliveryReactorCheckpointStored & { type: "reactor_checkpoint_stored" }
+  | DeliveryReactorCheckpointRefused & { type: "reactor_checkpoint_refused" }
   | DeliveryInboundUnknown;
 
 /** A message of `DeliveryInbound` that this SDK does not know. `raw` is the JSON value. */
@@ -281,11 +262,11 @@ export function encodeDeliveryInbound(message: DeliveryInbound): unknown {
  * The messages that the client sends on channel `delivery`.
  */
 export type DeliveryOutbound =
-  | DeliveryHello
-  | DeliveryAck
-  | DeliveryReactorCheckpoint
-  | DeliveryReactorStatus
-  | DeliveryReactorMetrics
+  | DeliveryHello & { type: "hello" }
+  | DeliveryAck & { type: "ack" }
+  | DeliveryReactorCheckpoint & { type: "reactor_checkpoint" }
+  | DeliveryReactorStatus & { type: "reactor_status" }
+  | DeliveryReactorMetrics & { type: "reactor_metrics" }
   | DeliveryOutboundUnknown;
 
 /** A message of `DeliveryOutbound` that this SDK does not know. `raw` is the JSON value. */
@@ -325,11 +306,11 @@ export function encodeDeliveryOutbound(message: DeliveryOutbound): unknown {
  * The messages that the client receives on channel `reactor`.
  */
 export type ReactorInbound =
-  | ReactorFired
-  | ReactorState
-  | ReactorPaused
-  | ReactorResumed
-  | ReactorError
+  | ReactorFired & { type: "fired" }
+  | ReactorState & { type: "state" }
+  | ReactorPaused & { type: "paused" }
+  | ReactorResumed & { type: "resumed" }
+  | ReactorError & { type: "error" }
   | ReactorInboundUnknown;
 
 /** A message of `ReactorInbound` that this SDK does not know. `raw` is the JSON value. */
@@ -369,11 +350,11 @@ export function encodeReactorInbound(message: ReactorInbound): unknown {
  * The messages that the client sends on channel `reactor`.
  */
 export type ReactorOutbound =
-  | ReactorForceFire
-  | ReactorFireWith
-  | ReactorGetState
-  | ReactorPause
-  | ReactorResume
+  | ReactorForceFire & { command: "force_fire" }
+  | ReactorFireWith & { command: "fire_with" }
+  | ReactorGetState & { command: "get_state" }
+  | ReactorPause & { command: "pause" }
+  | ReactorResume & { command: "resume" }
   | ReactorOutboundUnknown;
 
 /** A message of `ReactorOutbound` that this SDK does not know. `raw` is the JSON value. */

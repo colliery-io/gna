@@ -100,12 +100,12 @@ export class FeedClient {
 
   /** Send `Note`. */
   sendNote(payload: Note): void {
-    this.send(payload);
+    this.send({ ...payload, kind: "note" });
   }
 
   /** Send `Blob`. */
   sendBlob(payload: Blob): void {
-    this.send(payload);
+    this.send({ ...payload, kind: "blob" });
   }
 
   /** The next message. Rejects with `ClosedError` when the client stopped. */

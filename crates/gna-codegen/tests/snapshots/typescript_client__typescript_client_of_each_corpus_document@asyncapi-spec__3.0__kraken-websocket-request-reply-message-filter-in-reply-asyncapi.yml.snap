@@ -96,17 +96,17 @@ export class CurrencyExchangeClient {
 
   /** Send `Ping`. */
   sendPing(payload: Ping): void {
-    this.send(payload);
+    this.send({ ...payload, event: "ping" });
   }
 
   /** Send `Subscribe`. */
   sendSubscribe(payload: Subscribe): void {
-    this.send(payload);
+    this.send({ ...payload, event: "subscribe" });
   }
 
   /** Send `Unsubscribe`. */
   sendUnsubscribe(payload: Unsubscribe): void {
-    this.send(payload);
+    this.send({ ...payload, event: "unsubscribe" });
   }
 
   /** The next message. Rejects with `ClosedError` when the client stopped. */

@@ -15,8 +15,8 @@ export const unknownMessage: unique symbol = Symbol("gna.unknownMessage");
  * The messages that the client receives on channel `feed`.
  */
 export type FeedInbound =
-  | Note
-  | Event
+  | Note & { kind: "note" }
+  | Event & { kind: "event" }
   | FeedInboundUnknown;
 
 /** A message of `FeedInbound` that this SDK does not know. `raw` is the JSON value. */
@@ -50,21 +50,19 @@ export function encodeFeedInbound(message: FeedInbound): unknown {
 }
 
 export interface Note {
-  kind: "note";
   text: string;
 }
 
 export interface Event {
   at: string;
-  kind: "event";
 }
 
 /**
  * The messages that the client sends on channel `feed`.
  */
 export type FeedOutbound =
-  | Note
-  | Blob
+  | Note & { kind: "note" }
+  | Blob & { kind: "blob" }
   | FeedOutboundUnknown;
 
 /** A message of `FeedOutbound` that this SDK does not know. `raw` is the JSON value. */
@@ -99,5 +97,4 @@ export function encodeFeedOutbound(message: FeedOutbound): unknown {
 
 export interface Blob {
   data: Array<number>;
-  kind: "blob";
 }

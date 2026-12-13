@@ -102,22 +102,22 @@ export class ChatClient {
 
   /** Send `UserJoin`. */
   sendUserJoin(payload: UserJoin): void {
-    this.send(payload);
+    this.send({ ...payload, type: "user.join" });
   }
 
   /** Send `UserLeave`. */
   sendUserLeave(payload: UserLeave): void {
-    this.send(payload);
+    this.send({ ...payload, type: "user.leave" });
   }
 
   /** Send `Chat`. */
   sendChat(payload: Chat): void {
-    this.send(payload);
+    this.send({ ...payload, type: "chat.message" });
   }
 
   /** Send `Typing`. */
   sendTyping(payload: Typing): void {
-    this.send(payload);
+    this.send({ ...payload, type: "user.typing" });
   }
 
   /** The next message. Rejects with `ClosedError` when the client stopped. */
