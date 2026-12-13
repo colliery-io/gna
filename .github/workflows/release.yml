@@ -1,0 +1,81 @@
+# Build the gna binary for each target, on a v* tag (COLLIERY-I-0712).
+# A run by hand (workflow_dispatch) builds and checks the binaries, and
+# publishes nothing.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      # On a tag, the tag must be "v" and the version of Cargo.toml.
+      - id: version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            version=$(sh scripts/release-version.sh "$GITHUB_REF_NAME")
+          else
+            version=$(sh scripts/release-version.sh)
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build (${{ matrix.target }})
+    needs: version
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-apple-darwin
+            runner: macos-15-intel
+          - target: aarch64-apple-darwin
+            runner: macos-15
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-24.04
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-24.04-arm
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: cargo build --release --locked -p gna --target "$TARGET"
+      # The binary runs on its runner and gives the version of Cargo.toml.
+      - name: Check the binary
+        run: |
+          bin="target/$TARGET/release/gna"
+          file "$bin"
+          got=$("$bin" --version)
+          echo "$got"
+          if [ "$got" != "gna $VERSION" ]; then
+            echo "error: expected gna $VERSION" >&2
+            exit 1
+          fi
+      - if: runner.os == 'Linux'
+        name: Check that the binary is static
+        run: |
+          file "target/$TARGET/release/gna" | grep -E "static(-pie)? linked|statically linked"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gna-${{ matrix.target }}
+          path: target/${{ matrix.target }}/release/gna
+          if-no-files-found: error
