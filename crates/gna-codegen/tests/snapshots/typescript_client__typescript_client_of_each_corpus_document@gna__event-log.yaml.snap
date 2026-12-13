@@ -174,9 +174,9 @@ export class ReplayClient {
     return ReplayClient.connectWith({ ...options, url: ReplayClient.url(server, session) });
   }
 
-  /** Connect with a full config. `config.url` is the channel URL. The close codes 1000 end the client. */
+  /** Connect with a full config. `config.url` is the channel URL. The close codes 1000 end the stream with no error. */
   static async connectWith(config: Config): Promise<ReplayClient> {
-    config = { ...config, stopOnClose: [...(config.stopOnClose ?? []), 1000] };
+    config = { ...config, endOnClose: [...(config.endOnClose ?? []), 1000] };
     // The document's messages can be this large (`x-gna-max-message-bytes`).
     config = { ...config, maxMessageBytes: Math.max(config.maxMessageBytes ?? defaultMaxMessageBytes, 134217728) };
     return new ReplayClient(await Client.connect(config));

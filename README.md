@@ -29,6 +29,7 @@ These extensions of an AsyncAPI document change what gna generates:
 | `x-gna-tag` | a channel | The property that tells the messages of the channel apart, when gna cannot find it. |
 | `x-gna-frame` | a channel or a message | `binary` sends the messages in binary frames. The default is `text`. |
 | `x-gna-stop-close-codes` | a channel | Close codes of the server that stop the client with an error, with no reconnect. |
+| `x-gna-end-close-codes` | a channel | Close codes of the server that end the stream with no error, such as 1000 at the end of a replay: `recv` gives `None` in Rust, and the iteration ends in Python and TypeScript. A code cannot be in both lists. |
 | `x-gna-max-message-bytes` | a channel or a server | The largest message that the client accepts, in bytes. The runtimes accept 64 MiB by default. A larger message stops the client with a `MessageTooLarge` error. |
 | `x-rust-type` | a schema | A Rust type to use for the schema, such as a type of your own crate. Add its crate with `--rust-dependency`. |
 

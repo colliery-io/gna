@@ -184,23 +184,18 @@ impl<'a> Doc<'a> {
                 messages.push(message);
             }
 
-            let mut stop_close_codes = Vec::new();
-            if let Some(codes) = channel.get("x-gna-stop-close-codes") {
-                let list = codes
-                    .as_array()
-                    .ok_or_else(|| Error::new(&at, "`x-gna-stop-close-codes` must be a list"))?;
-                for code in list {
-                    let code = code
-                        .as_u64()
-                        .filter(|c| (1000..=4999).contains(c))
-                        .ok_or_else(|| {
-                            Error::new(
-                                &at,
-                                format!("close code {code} is not a number from 1000 to 4999"),
-                            )
-                        })?;
-                    stop_close_codes.push(code as u16);
-                }
+            let stop_close_codes = close_codes(channel, "x-gna-stop-close-codes", &at)?;
+            let end_close_codes = close_codes(channel, "x-gna-end-close-codes", &at)?;
+            if let Some(code) = end_close_codes
+                .iter()
+                .find(|c| stop_close_codes.contains(c))
+            {
+                return Err(Error::new(
+                    &at,
+                    format!(
+                        "close code {code} is in `x-gna-stop-close-codes` and `x-gna-end-close-codes`; a code either stops the client with an error or ends it cleanly"
+                    ),
+                ));
             }
             let servers_max = entries(self.root, "servers")
                 .map(|(key, server)| max_message_bytes(server, &child("/servers", key)))
@@ -217,6 +212,7 @@ impl<'a> Doc<'a> {
                 inbound: None,
                 outbound: None,
                 stop_close_codes,
+                end_close_codes,
                 max_message_bytes,
                 description: string(channel, "description"),
             });
@@ -366,6 +362,29 @@ fn entries<'v>(value: &'v Value, key: &str) -> impl Iterator<Item = (&'v String,
         .and_then(Value::as_object)
         .into_iter()
         .flat_map(Map::iter)
+}
+
+/// A list of close codes from the extension `key` of a channel.
+fn close_codes(channel: &Value, key: &str, at: &str) -> Result<Vec<u16>, Error> {
+    let Some(codes) = channel.get(key) else {
+        return Ok(Vec::new());
+    };
+    let list = codes
+        .as_array()
+        .ok_or_else(|| Error::new(at, format!("`{key}` must be a list")))?;
+    list.iter()
+        .map(|code| {
+            code.as_u64()
+                .filter(|c| (1000..=4999).contains(c))
+                .map(|c| c as u16)
+                .ok_or_else(|| {
+                    Error::new(
+                        at,
+                        format!("close code {code} is not a number from 1000 to 4999"),
+                    )
+                })
+        })
+        .collect()
 }
 
 /// The extension `x-gna-max-message-bytes`: a positive number of bytes.

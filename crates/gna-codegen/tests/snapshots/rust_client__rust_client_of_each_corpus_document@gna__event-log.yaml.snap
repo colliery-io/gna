@@ -169,9 +169,9 @@ impl ReplayClient {
     }
 
     /// Connect with a full config. `config.url` is the channel URL.
-    /// The close codes 1000 end the client.
+    /// The close codes 1000 end the stream: `recv` gives `None`.
     pub async fn connect_with(config: Config) -> Result<Self, Error> {
-        let config = config.stop_on_close([1000]);
+        let config = config.end_on_close([1000]);
         // The document's messages can be this large (`x-gna-max-message-bytes`).
         let limit = config.max_message_bytes.max(134217728);
         let config = config.max_message_bytes(limit);

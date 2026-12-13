@@ -133,6 +133,8 @@ pub struct ChannelModel {
     pub client_name: Option<String>,
     /// Close codes that end the client (`x-gna-stop-close-codes`).
     pub stop_close_codes: Vec<u16>,
+    /// Close codes that end the client with no error (`x-gna-end-close-codes`).
+    pub end_close_codes: Vec<u16>,
     /// The largest message the client must accept (`x-gna-max-message-bytes`).
     pub max_message_bytes: Option<u64>,
 }
@@ -640,6 +642,7 @@ impl Builder<'_> {
                 outbound,
                 client_name,
                 stop_close_codes: channel.stop_close_codes.clone(),
+                end_close_codes: channel.end_close_codes.clone(),
                 max_message_bytes: channel.max_message_bytes,
             });
         }

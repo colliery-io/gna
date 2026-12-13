@@ -110,6 +110,8 @@ Copied as they are: `runtime/mod.rs`, `runtime/native.rs`, `runtime/browser.rs`.
 | `clients[].channel` | string |
 | `clients[].doc` | list |
 | `clients[].doc[]` | string |
+| `clients[].end_codes` | list |
+| `clients[].end_codes[]` | number |
 | `clients[].has_inbound` | bool |
 | `clients[].has_outbound` | bool |
 | `clients[].inbound` | string |
@@ -218,6 +220,8 @@ Copied as they are: `_runtime/__init__.py`, `_runtime/_client.py`.
 | `clients[].binary_tags[]` | string |
 | `clients[].channel` | string |
 | `clients[].doc` | none, string |
+| `clients[].end_codes` | list |
+| `clients[].end_codes[]` | number |
 | `clients[].inbound` | none, string |
 | `clients[].max_message_bytes` | none, number |
 | `clients[].name` | string |
@@ -327,6 +331,8 @@ Copied as they are: `runtime.ts`.
 | `clients[].channel` | string |
 | `clients[].doc` | list |
 | `clients[].doc[]` | string |
+| `clients[].end_codes` | list |
+| `clients[].end_codes[]` | number |
 | `clients[].inbound` | none, string |
 | `clients[].max_message_bytes` | none, number |
 | `clients[].name` | string |

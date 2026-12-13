@@ -105,6 +105,10 @@ pub struct Config {
     pub auth: Option<AuthHook>,
     /// Close codes from the server that stop the client (no reconnect).
     pub stop_on_close: Vec<u16>,
+    /// Close codes from the server that end the client with no error:
+    /// `recv` gives `None`, as for a stream that ends on purpose
+    /// (GNA-T-0053). A code here wins over `stop_on_close`.
+    pub end_on_close: Vec<u16>,
     /// Stop after this many refused handshakes (HTTP 4xx) in a row. 1 by
     /// default (GNA-A-0003).
     pub max_refusals: u32,
@@ -284,6 +288,7 @@ impl Config {
             on_open: None,
             auth: None,
             stop_on_close: Vec::new(),
+            end_on_close: Vec::new(),
             max_refusals: 1,
             retry_first_connect: false,
             replay: true,
@@ -341,6 +346,13 @@ impl Config {
     /// Stop the client when the server closes with one of these codes.
     pub fn stop_on_close(mut self, codes: impl IntoIterator<Item = u16>) -> Self {
         self.stop_on_close.extend(codes);
+        self
+    }
+
+    /// End the client with no error when the server closes with one of
+    /// these codes.
+    pub fn end_on_close(mut self, codes: impl IntoIterator<Item = u16>) -> Self {
+        self.end_on_close.extend(codes);
         self
     }
 
@@ -1084,6 +1096,15 @@ async fn run<In: DeserializeOwned + Send + 'static>(
         };
         if shared.closed.load(Ordering::SeqCst) {
             let _ = state.send(State::Closed);
+            return;
+        }
+        if let Some(close) = &close
+            && config.end_on_close.contains(&close.code)
+        {
+            // A clean end: the receiver gives `None` once it is empty.
+            shared.closed.store(true, Ordering::SeqCst);
+            let _ = state.send(State::Closed);
+            tracing::info!(target: "gna_runtime", code = close.code, "the stream ended");
             return;
         }
         if let Some(close) = close

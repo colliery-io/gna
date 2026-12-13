@@ -199,6 +199,10 @@ class Config:
     """A hook that gives auth for each handshake."""
     stop_on_close: frozenset[int] = frozenset()
     """Close codes from the server that stop the client (no reconnect)."""
+    end_on_close: frozenset[int] = frozenset()
+    """Close codes from the server that end the client with no error: the
+    iteration stops, as for a stream that ends on purpose (GNA-T-0053). A code
+    here wins over `stop_on_close`."""
     max_refusals: int = 1
     """Stop after this many refused handshakes (HTTP 4xx) in a row (GNA-A-0003)."""
     retry_first_connect: bool = False
@@ -500,6 +504,12 @@ class Client:
             else:
                 _log.info("the connection ended: the connection dropped")
             self._full_reconnect = False
+            if rcvd is not None and rcvd.code in self._config.end_on_close:
+                # A clean end: `recv` raises ClosedError, iteration stops.
+                self._closed = True
+                self._set(State.CLOSED)
+                self._inbound.put_nowait(_END)
+                return
             if rcvd is not None and rcvd.code in self._config.stop_on_close:
                 self._finish(ClosedByServerError(rcvd.code, rcvd.reason))
                 return

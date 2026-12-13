@@ -182,3 +182,22 @@ fn the_max_message_size_comes_from_the_channel_or_the_servers() {
     let err = ir(&bad).unwrap_err();
     assert!(err.contains("`x-gna-max-message-bytes`"), "{err}");
 }
+
+/// GNA-T-0053: end codes, and a code in both lists is an error.
+#[test]
+fn end_close_codes_and_a_code_in_both_lists() {
+    let base = doc("{ type: string }", "{}");
+    let with = |ext: &str| {
+        base.replace(
+            "    address: /chat/{room}\n",
+            &format!("    address: /chat/{{room}}\n{ext}"),
+        )
+    };
+    let ended = ir(&with("    x-gna-end-close-codes: [1000]\n")).unwrap();
+    assert_eq!(ended.channels[0].end_close_codes, vec![1000]);
+    let err = ir(&with(
+        "    x-gna-end-close-codes: [1000]\n    x-gna-stop-close-codes: [1000, 4404]\n",
+    ))
+    .unwrap_err();
+    assert!(err.contains("close code 1000 is in"), "{err}");
+}

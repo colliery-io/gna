@@ -517,3 +517,20 @@ test("onReconnect gets the cause of each end", async () => {
     mock.stop();
   }
 });
+
+test("an end code ends the iteration cleanly", async () => {
+  // GNA-T-0053
+  const mock = await Mock.start({ connections: [{ on_connect: [{ send: join("last") }, { close: 1000 }] }] });
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: FAST, endOnClose: [1000] });
+    const got: string[] = [];
+    await within((async () => {
+      for await (const m of client) got.push((m as any).username);
+    })());
+    assert.deepEqual(got, ["last"]);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(connections(mock.events), 1);
+  } finally {
+    mock.stop();
+  }
+});

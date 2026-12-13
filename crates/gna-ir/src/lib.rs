@@ -125,6 +125,10 @@ pub struct Channel {
     /// extension `x-gna-stop-close-codes`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stop_close_codes: Vec<u16>,
+    /// Close codes of the server that end the client with no error, from
+    /// the channel extension `x-gna-end-close-codes` (GNA-T-0053).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub end_close_codes: Vec<u16>,
     /// The largest message the client must accept, in bytes, from the
     /// extension `x-gna-max-message-bytes` of the channel, or else the
     /// largest of the servers' (GNA-T-0051).

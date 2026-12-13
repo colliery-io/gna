@@ -82,9 +82,12 @@ class {{ c.name }}:
 
     @classmethod
     async def connect_with(cls, config: Config) -> {{ c.name }}:
-        """Connect with a full config. `config.url` is the channel URL.{% if c.stop_codes %} The close codes {{ c.stop_codes | join(", ") }} end the client.{% endif %}"""
+        """Connect with a full config. `config.url` is the channel URL.{% if c.stop_codes %} The close codes {{ c.stop_codes | join(", ") }} end the client.{% endif %}{% if c.end_codes %} The close codes {{ c.end_codes | join(", ") }} end the stream with no error.{% endif %}"""
 {% if c.stop_codes %}
         config = replace(config, stop_on_close=config.stop_on_close | {{ "{" }}{{ c.stop_codes | join(", ") }}{{ "}" }})
+{% endif %}
+{% if c.end_codes %}
+        config = replace(config, end_on_close=config.end_on_close | {{ "{" }}{{ c.end_codes | join(", ") }}{{ "}" }})
 {% endif %}
 {% if c.max_message_bytes %}
         # The document's messages can be this large (`x-gna-max-message-bytes`).

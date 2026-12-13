@@ -559,6 +559,8 @@ struct ClientView {
     has_outbound: bool,
     sends: Vec<SendView>,
     stop_codes: Vec<u16>,
+    /// Close codes that end the client with no error.
+    end_codes: Vec<u16>,
     /// The largest message from the document (`x-gna-max-message-bytes`).
     max_message_bytes: Option<u64>,
     /// `none`, `all` or `some` of the outbound messages go in binary frames.
@@ -678,6 +680,7 @@ pub fn client_with(
             has_outbound: channel.outbound.is_some(),
             sends,
             stop_codes: channel.stop_close_codes.clone(),
+            end_codes: channel.end_close_codes.clone(),
             max_message_bytes: channel.max_message_bytes,
             binary: binary_mode(model, channel.outbound.as_ref()).0,
             binary_patterns: binary_mode(model, channel.outbound.as_ref())

@@ -35,8 +35,8 @@ channels:
     address: /stream/replay/{session}
     title: Replay session
     description: A replay of a recorded session. It ends with close code 1000.
-    # Gná: the end of a replay ends the client.
-    x-gna-stop-close-codes: [1000]
+    # Gná: the end of a replay ends the stream, with no error.
+    x-gna-end-close-codes: [1000]
     parameters:
       session:
         description: The recorded session to replay.

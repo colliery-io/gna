@@ -590,3 +590,19 @@ def test_a_read_error_reaches_the_caller_and_each_end_logs_its_cause(caplog: pyt
         text = caplog.text
         assert "a read failed" in text, text
         assert "the connection dropped" in text, text
+
+
+def test_an_end_code_ends_the_iteration_cleanly() -> None:
+    # GNA-T-0053
+    script = {"connections": [{"on_connect": [{"send": join("last")}, {"close": 1000}]}]}
+    with Mock(script) as mock:
+
+        async def main() -> None:
+            config = Config(mock.channel_url(), backoff=FAST, end_on_close=frozenset({1000}))
+            client = await Client.connect(config)
+            got = [m["username"] async for m in client]
+            assert got == ["last"]
+            await asyncio.sleep(0.1)
+            assert connections(mock.events) == 1
+
+        asyncio.run(main())

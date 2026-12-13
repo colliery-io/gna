@@ -77,9 +77,15 @@ impl {{ c.name }} {
 {% if c.stop_codes %}
     /// The close codes {{ c.stop_codes | join(", ") }} end the client.
 {% endif %}
+{% if c.end_codes %}
+    /// The close codes {{ c.end_codes | join(", ") }} end the stream: `recv` gives `None`.
+{% endif %}
     pub async fn connect_with(config: Config) -> Result<Self, Error> {
 {% if c.stop_codes %}
         let config = config.stop_on_close([{{ c.stop_codes | join(", ") }}]);
+{% endif %}
+{% if c.end_codes %}
+        let config = config.end_on_close([{{ c.end_codes | join(", ") }}]);
 {% endif %}
 {% if c.max_message_bytes %}
         // The document's messages can be this large (`x-gna-max-message-bytes`).

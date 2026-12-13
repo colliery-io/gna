@@ -75,6 +75,12 @@ export interface Config {
   /** Close codes from the server that stop the client (no reconnect). */
   stopOnClose?: number[];
   /**
+   * Close codes from the server that end the client with no error: the
+   * iteration is done, as for a stream that ends on purpose (GNA-T-0053).
+   * A code here wins over `stopOnClose`.
+   */
+  endOnClose?: number[];
+  /**
    * Stop after this many refused handshakes (HTTP 4xx) in a row (default 1,
    * GNA-A-0003). Only with `ws`: the standard API gives no status.
    */
@@ -630,6 +636,12 @@ export class Client {
         if (opened && (event.code === 1009 || tooLarge)) {
           // 1009: a message was too big. A reconnect would get it again.
           this.fail(new MessageTooLargeError(`a message is larger than the limit (close code 1009${event.reason ? `: ${event.reason}` : ""})`));
+          return;
+        }
+        if (opened && (this.config.endOnClose ?? []).includes(event.code)) {
+          // A clean end: `recv` rejects with ClosedError, iteration is done.
+          this.closed = true;
+          this.end();
           return;
         }
         if (opened && (this.config.stopOnClose ?? []).includes(event.code)) {

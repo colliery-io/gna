@@ -1008,3 +1008,27 @@ async fn a_message_over_the_limit_stops_the_client() {
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(connections(&mock), 1, "no reconnect");
 }
+
+/// GNA-T-0053: an end code gives the messages, then `None`, with no error
+/// and no reconnect.
+#[tokio::test]
+async fn an_end_code_ends_the_stream_cleanly() {
+    let script = Script {
+        connections: vec![ConnectionScript {
+            on_connect: vec![Step::Send(join("last")), Step::Close(1000)],
+            ..Default::default()
+        }],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let config = Config::new(mock.channel_url("chat").unwrap())
+        .backoff(fast())
+        .end_on_close([1000]);
+    let mut client: Client<Value, Value> = Client::connect(config).await.unwrap();
+    assert_eq!(next(&mut client).await["username"], "last");
+    assert_eq!(
+        tokio::time::timeout(WAIT, client.recv()).await.unwrap(),
+        None
+    );
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(connections(&mock), 1);
+}

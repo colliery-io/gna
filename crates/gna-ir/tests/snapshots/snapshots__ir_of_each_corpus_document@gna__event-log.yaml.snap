@@ -417,7 +417,7 @@ input_file: corpus/gna/event-log.yaml
         ],
         "unknown_name": "Unknown"
       },
-      "stop_close_codes": [
+      "end_close_codes": [
         1000
       ],
       "max_message_bytes": 134217728,
