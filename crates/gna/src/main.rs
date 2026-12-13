@@ -266,7 +266,11 @@ fn generate(
         Ok(m) => m,
         Err(e) => return fail(document, &e),
     };
-    for warning in model.for_lang(lang.templates()).1 {
+    for warning in model
+        .warnings
+        .iter()
+        .chain(&model.for_lang(lang.templates()).1)
+    {
         eprintln!("warning: {warning}");
     }
     let files = match lang {

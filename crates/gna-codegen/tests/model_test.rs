@@ -1,4 +1,5 @@
 //! The type model: names, hoisting and tag fields (GNA-T-0007).
+mod common;
 
 use gna_codegen::model::{self, Model, TypeBody, TypeRef};
 
@@ -361,4 +362,74 @@ fn two_members_with_one_title_is_an_error() {
     let ir = gna_ir::normalize(&loaded, Default::default()).unwrap();
     let err = model::build(&ir).unwrap_err().to_string();
     assert!(err.contains("two members have the title `Now`"), "{err}");
+}
+
+/// GNA-T-0081: a request message with a same-channel reply and payload
+/// correlation IDs gets a request model and a reply union; the others get a
+/// warning.
+#[test]
+fn requests_and_their_reply_unions() {
+    let corpus =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/asyncapi-spec/3.0");
+    let ir = common::ir(
+        &corpus.join("kraken-websocket-request-reply-message-filter-in-reply-asyncapi.yml"),
+    );
+    let model = common::model(&ir);
+    let channel = model
+        .channels
+        .iter()
+        .find(|c| c.name == "currencyExchange")
+        .unwrap();
+    let requests: Vec<(&str, &str, &str, &str, bool)> = channel
+        .requests
+        .iter()
+        .map(|r| {
+            (
+                r.message.as_str(),
+                r.reply.as_str(),
+                r.request_pointer.as_str(),
+                r.reply_pointer.as_str(),
+                r.string_id,
+            )
+        })
+        .collect();
+    assert_eq!(
+        requests,
+        [
+            ("ping", "PingReply", "/reqid", "/reqid", false),
+            ("subscribe", "SubscribeReply", "/reqid", "/reqid", false),
+        ]
+    );
+    let reply = model
+        .types
+        .iter()
+        .find(|t| t.name == "SubscribeReply")
+        .unwrap();
+    let gna_codegen::model::TypeBody::Tagged { tag, variants, .. } = &reply.body else {
+        panic!("{reply:?}");
+    };
+    assert_eq!(tag.as_deref(), Some("event"));
+    let names: Vec<&str> = variants.iter().map(|v| v.name.as_str()).collect();
+    assert_eq!(names, ["SubscriptionStatus", "DummyCurrencyInfo"]);
+    assert!(
+        model
+            .warnings
+            .iter()
+            .any(|w| w.contains("receiveUnsubscribeRequest")),
+        "{:?}",
+        model.warnings
+    );
+
+    let ir =
+        common::ir(&corpus.join("kraken-websocket-request-reply-multiple-channels-asyncapi.yml"));
+    let model = common::model(&ir);
+    assert!(model.channels.iter().all(|c| c.requests.is_empty()));
+    assert!(
+        model
+            .warnings
+            .iter()
+            .any(|w| w.contains("the reply is on channel `pong`")),
+        "{:?}",
+        model.warnings
+    );
 }

@@ -225,6 +225,18 @@ class CurrencyExchangeOutboundUnknown(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
 
+
+class PingReplyUnknown(BaseModel):
+    """A message of `PingReply` that this SDK does not know. Its fields are kept as they came."""
+
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
+
+
+class SubscribeReplyUnknown(BaseModel):
+    """A message of `SubscribeReply` that this SDK does not know. Its fields are kept as they came."""
+
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
+
 Depth = int
 """Depth associated with book subscription in number of levels each side."""
 
@@ -295,6 +307,39 @@ CurrencyExchangeOutbound = Annotated[
 """The messages that the client sends on channel `currencyExchange`."""
 
 
+def _ping_reply_tag(value: Any) -> str:
+    if isinstance(value, dict):
+        tag = value.get("event", None)
+    else:
+        tag = getattr(value, "event", None)
+    key = json.dumps(tag, ensure_ascii=False, separators=(",", ":"))
+    return key if key in ("\"pong\"", ) else "__unknown__"
+
+PingReply = Annotated[
+    Annotated[Pong, Tag("\"pong\"")]
+    | Annotated[PingReplyUnknown, Tag("__unknown__")],
+    Discriminator(_ping_reply_tag),
+]
+"""The replies to `ping` on channel `currencyExchange`."""
+
+
+def _subscribe_reply_tag(value: Any) -> str:
+    if isinstance(value, dict):
+        tag = value.get("event", None)
+    else:
+        tag = getattr(value, "event", None)
+    key = json.dumps(tag, ensure_ascii=False, separators=(",", ":"))
+    return key if key in ("\"subscriptionStatus\"", "\"currencyInfo\"", ) else "__unknown__"
+
+SubscribeReply = Annotated[
+    Annotated[SubscriptionStatus, Tag("\"subscriptionStatus\"")]
+    | Annotated[DummyCurrencyInfo, Tag("\"currencyInfo\"")]
+    | Annotated[SubscribeReplyUnknown, Tag("__unknown__")],
+    Discriminator(_subscribe_reply_tag),
+]
+"""The replies to `subscribe` on channel `currencyExchange`."""
+
+
 Heartbeat.model_rebuild()
 Ping.model_rebuild()
 Pong.model_rebuild()
@@ -312,6 +357,8 @@ UnsubscribeSubscription.model_rebuild()
 CurrencyExchangeInboundUnknown.model_rebuild()
 DummyCurrencyInfo.model_rebuild()
 CurrencyExchangeOutboundUnknown.model_rebuild()
+PingReplyUnknown.model_rebuild()
+SubscribeReplyUnknown.model_rebuild()
 
 
 # GNA-T-0061: export the types, not the imports.
@@ -333,6 +380,8 @@ __all__ = [
     "CurrencyExchangeInboundUnknown",
     "DummyCurrencyInfo",
     "CurrencyExchangeOutboundUnknown",
+    "PingReplyUnknown",
+    "SubscribeReplyUnknown",
     "Depth",
     "Interval",
     "Maxratecount",
@@ -346,4 +395,6 @@ __all__ = [
     "Token",
     "CurrencyExchangeInbound",
     "CurrencyExchangeOutbound",
+    "PingReply",
+    "SubscribeReply",
 ]

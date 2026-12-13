@@ -279,6 +279,34 @@ class ChatOutboundReportMessage(BaseModel):
     payload: ReportPayload
 
 
+class PingMessageReplyUnknown(BaseModel):
+    """A message of `PingMessageReply` that this SDK does not know. Its fields are kept as they came."""
+
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
+
+
+class PingMessageReplyPongMessage(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    action: Literal["pong"] = "pong"
+
+    payload: None
+
+
+class ReportMessageReplyUnknown(BaseModel):
+    """A message of `ReportMessageReply` that this SDK does not know. Its fields are kept as they came."""
+
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
+
+
+class ReportMessageReplyReportedMessage(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    action: Literal["reported"] = "reported"
+
+    payload: None
+
+
 class RoomTopicInboundUnknown(BaseModel):
     """A message of `RoomTopicInbound` that this SDK does not know. Its fields are kept as they came."""
 
@@ -331,6 +359,20 @@ class RoomTopicOutboundPostMessage(BaseModel):
     payload: PostPayload
 
 
+class EchoMessageReplyUnknown(BaseModel):
+    """A message of `EchoMessageReply` that this SDK does not know. Its fields are kept as they came."""
+
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
+
+
+class EchoMessageReplyPostedMessage(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    action: Literal["posted"] = "posted"
+
+    payload: PostPayload
+
+
 class TopicHubInboundUnknown(BaseModel):
     """A message of `TopicHubInbound` that this SDK does not know. Its fields are kept as they came."""
 
@@ -355,6 +397,20 @@ class TopicHubOutboundPingMessage(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
     action: Literal["ping"] = "ping"
+
+    payload: None
+
+
+class PingMessageReply2Unknown(BaseModel):
+    """A message of `PingMessageReply2` that this SDK does not know. Its fields are kept as they came."""
+
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
+
+
+class PingMessageReply2PongMessage(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    action: Literal["pong"] = "pong"
 
     payload: None
 
@@ -410,6 +466,20 @@ class TopicHubRoomTopicOutboundPostMessage(BaseModel):
 
     payload: PostPayload
 
+
+class EchoMessageReply2Unknown(BaseModel):
+    """A message of `EchoMessageReply2` that this SDK does not know. Its fields are kept as they came."""
+
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
+
+
+class EchoMessageReply2PostedMessage(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+    action: Literal["posted"] = "posted"
+
+    payload: PostPayload
+
 ValidationFailureProperty = str | int
 """For required only: the missing member."""
 
@@ -451,6 +521,38 @@ ChatOutbound = Annotated[
 """The messages that the client sends on channel `chat`."""
 
 
+def _ping_message_reply_tag(value: Any) -> str:
+    if isinstance(value, dict):
+        tag = value.get("action", None)
+    else:
+        tag = getattr(value, "action", None)
+    key = json.dumps(tag, ensure_ascii=False, separators=(",", ":"))
+    return key if key in ("\"pong\"", ) else "__unknown__"
+
+PingMessageReply = Annotated[
+    Annotated[PingMessageReplyPongMessage, Tag("\"pong\"")]
+    | Annotated[PingMessageReplyUnknown, Tag("__unknown__")],
+    Discriminator(_ping_message_reply_tag),
+]
+"""The replies to `ping_message` on channel `chat`."""
+
+
+def _report_message_reply_tag(value: Any) -> str:
+    if isinstance(value, dict):
+        tag = value.get("action", None)
+    else:
+        tag = getattr(value, "action", None)
+    key = json.dumps(tag, ensure_ascii=False, separators=(",", ":"))
+    return key if key in ("\"reported\"", ) else "__unknown__"
+
+ReportMessageReply = Annotated[
+    Annotated[ReportMessageReplyReportedMessage, Tag("\"reported\"")]
+    | Annotated[ReportMessageReplyUnknown, Tag("__unknown__")],
+    Discriminator(_report_message_reply_tag),
+]
+"""The replies to `report_message` on channel `chat`."""
+
+
 def _room_topic_inbound_tag(value: Any) -> str:
     if isinstance(value, dict):
         tag = value.get("action", None)
@@ -486,6 +588,22 @@ RoomTopicOutbound = Annotated[
 """The messages that the client sends on channel `room_topic`."""
 
 
+def _echo_message_reply_tag(value: Any) -> str:
+    if isinstance(value, dict):
+        tag = value.get("action", None)
+    else:
+        tag = getattr(value, "action", None)
+    key = json.dumps(tag, ensure_ascii=False, separators=(",", ":"))
+    return key if key in ("\"posted\"", ) else "__unknown__"
+
+EchoMessageReply = Annotated[
+    Annotated[EchoMessageReplyPostedMessage, Tag("\"posted\"")]
+    | Annotated[EchoMessageReplyUnknown, Tag("__unknown__")],
+    Discriminator(_echo_message_reply_tag),
+]
+"""The replies to `echo_message` on channel `room_topic`."""
+
+
 def _topic_hub_inbound_tag(value: Any) -> str:
     if isinstance(value, dict):
         tag = value.get("action", None)
@@ -516,6 +634,22 @@ TopicHubOutbound = Annotated[
     Discriminator(_topic_hub_outbound_tag),
 ]
 """The messages that the client sends on channel `topic_hub`."""
+
+
+def _ping_message_reply2_tag(value: Any) -> str:
+    if isinstance(value, dict):
+        tag = value.get("action", None)
+    else:
+        tag = getattr(value, "action", None)
+    key = json.dumps(tag, ensure_ascii=False, separators=(",", ":"))
+    return key if key in ("\"pong\"", ) else "__unknown__"
+
+PingMessageReply2 = Annotated[
+    Annotated[PingMessageReply2PongMessage, Tag("\"pong\"")]
+    | Annotated[PingMessageReply2Unknown, Tag("__unknown__")],
+    Discriminator(_ping_message_reply2_tag),
+]
+"""The replies to `ping_message` on channel `topic_hub`."""
 
 
 def _topic_hub_room_topic_inbound_tag(value: Any) -> str:
@@ -553,6 +687,22 @@ TopicHubRoomTopicOutbound = Annotated[
 """The messages that the client sends on channel `topic_hub_room_topic`."""
 
 
+def _echo_message_reply2_tag(value: Any) -> str:
+    if isinstance(value, dict):
+        tag = value.get("action", None)
+    else:
+        tag = getattr(value, "action", None)
+    key = json.dumps(tag, ensure_ascii=False, separators=(",", ":"))
+    return key if key in ("\"posted\"", ) else "__unknown__"
+
+EchoMessageReply2 = Annotated[
+    Annotated[EchoMessageReply2PostedMessage, Tag("\"posted\"")]
+    | Annotated[EchoMessageReply2Unknown, Tag("__unknown__")],
+    Discriminator(_echo_message_reply2_tag),
+]
+"""The replies to `echo_message` on channel `topic_hub_room_topic`."""
+
+
 AnnouncementMessage.model_rebuild()
 AnnouncementPayload.model_rebuild()
 ChatMessage.model_rebuild()
@@ -582,6 +732,10 @@ ChatOutboundUnknown.model_rebuild()
 ChatOutboundChatMessage.model_rebuild()
 ChatOutboundPingMessage.model_rebuild()
 ChatOutboundReportMessage.model_rebuild()
+PingMessageReplyUnknown.model_rebuild()
+PingMessageReplyPongMessage.model_rebuild()
+ReportMessageReplyUnknown.model_rebuild()
+ReportMessageReplyReportedMessage.model_rebuild()
 RoomTopicInboundUnknown.model_rebuild()
 RoomTopicInboundRosterMessage.model_rebuild()
 RoomTopicInboundRoomEvent.model_rebuild()
@@ -589,10 +743,14 @@ RoomTopicInboundPostedMessage.model_rebuild()
 RoomTopicOutboundUnknown.model_rebuild()
 RoomTopicOutboundEchoMessage.model_rebuild()
 RoomTopicOutboundPostMessage.model_rebuild()
+EchoMessageReplyUnknown.model_rebuild()
+EchoMessageReplyPostedMessage.model_rebuild()
 TopicHubInboundUnknown.model_rebuild()
 TopicHubInboundPongMessage.model_rebuild()
 TopicHubOutboundUnknown.model_rebuild()
 TopicHubOutboundPingMessage.model_rebuild()
+PingMessageReply2Unknown.model_rebuild()
+PingMessageReply2PongMessage.model_rebuild()
 TopicHubRoomTopicInboundUnknown.model_rebuild()
 TopicHubRoomTopicInboundRoomEvent.model_rebuild()
 TopicHubRoomTopicInboundRosterMessage.model_rebuild()
@@ -600,6 +758,8 @@ TopicHubRoomTopicInboundPostedMessage.model_rebuild()
 TopicHubRoomTopicOutboundUnknown.model_rebuild()
 TopicHubRoomTopicOutboundEchoMessage.model_rebuild()
 TopicHubRoomTopicOutboundPostMessage.model_rebuild()
+EchoMessageReply2Unknown.model_rebuild()
+EchoMessageReply2PostedMessage.model_rebuild()
 
 
 # GNA-T-0061: export the types, not the imports.
@@ -633,6 +793,10 @@ __all__ = [
     "ChatOutboundChatMessage",
     "ChatOutboundPingMessage",
     "ChatOutboundReportMessage",
+    "PingMessageReplyUnknown",
+    "PingMessageReplyPongMessage",
+    "ReportMessageReplyUnknown",
+    "ReportMessageReplyReportedMessage",
     "RoomTopicInboundUnknown",
     "RoomTopicInboundRosterMessage",
     "RoomTopicInboundRoomEvent",
@@ -640,10 +804,14 @@ __all__ = [
     "RoomTopicOutboundUnknown",
     "RoomTopicOutboundEchoMessage",
     "RoomTopicOutboundPostMessage",
+    "EchoMessageReplyUnknown",
+    "EchoMessageReplyPostedMessage",
     "TopicHubInboundUnknown",
     "TopicHubInboundPongMessage",
     "TopicHubOutboundUnknown",
     "TopicHubOutboundPingMessage",
+    "PingMessageReply2Unknown",
+    "PingMessageReply2PongMessage",
     "TopicHubRoomTopicInboundUnknown",
     "TopicHubRoomTopicInboundRoomEvent",
     "TopicHubRoomTopicInboundRosterMessage",
@@ -651,13 +819,20 @@ __all__ = [
     "TopicHubRoomTopicOutboundUnknown",
     "TopicHubRoomTopicOutboundEchoMessage",
     "TopicHubRoomTopicOutboundPostMessage",
+    "EchoMessageReply2Unknown",
+    "EchoMessageReply2PostedMessage",
     "ValidationFailureProperty",
     "ChatInbound",
     "ChatOutbound",
+    "PingMessageReply",
+    "ReportMessageReply",
     "RoomTopicInbound",
     "RoomTopicOutbound",
+    "EchoMessageReply",
     "TopicHubInbound",
     "TopicHubOutbound",
+    "PingMessageReply2",
     "TopicHubRoomTopicInbound",
     "TopicHubRoomTopicOutbound",
+    "EchoMessageReply2",
 ]

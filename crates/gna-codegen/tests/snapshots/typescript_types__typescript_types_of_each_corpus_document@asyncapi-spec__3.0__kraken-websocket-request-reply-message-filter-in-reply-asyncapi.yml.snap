@@ -253,3 +253,77 @@ export function encodeCurrencyExchangeOutbound(message: CurrencyExchangeOutbound
   }
   return message;
 }
+
+/**
+ * The replies to `ping` on channel `currencyExchange`.
+ */
+export type PingReply =
+  | Pong & { event: "pong" }
+  | PingReplyUnknown;
+
+/** A message of `PingReply` that this SDK does not know. `raw` is the JSON value. */
+export interface PingReplyUnknown {
+  event: typeof unknownMessage;
+  raw: unknown;
+}
+
+/**
+ * Decode a JSON value as `PingReply`. Only the tag is checked: the
+ * other fields are not validated.
+ */
+export function decodePingReply(value: unknown): PingReply {
+  if (typeof value === "object" && value !== null) {
+    const tag = (value as Record<string, unknown>)["event"];
+    switch (tag) {
+      case "pong":
+        return value as PingReply;
+    }
+  }
+  return { event: unknownMessage, raw: value };
+}
+
+/** Encode `PingReply` as a JSON value. */
+export function encodePingReply(message: PingReply): unknown {
+  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["event"] === unknownMessage) {
+    return (message as PingReplyUnknown).raw;
+  }
+  return message;
+}
+
+/**
+ * The replies to `subscribe` on channel `currencyExchange`.
+ */
+export type SubscribeReply =
+  | SubscriptionStatus & { event: "subscriptionStatus" }
+  | DummyCurrencyInfo & { event: "currencyInfo" }
+  | SubscribeReplyUnknown;
+
+/** A message of `SubscribeReply` that this SDK does not know. `raw` is the JSON value. */
+export interface SubscribeReplyUnknown {
+  event: typeof unknownMessage;
+  raw: unknown;
+}
+
+/**
+ * Decode a JSON value as `SubscribeReply`. Only the tag is checked: the
+ * other fields are not validated.
+ */
+export function decodeSubscribeReply(value: unknown): SubscribeReply {
+  if (typeof value === "object" && value !== null) {
+    const tag = (value as Record<string, unknown>)["event"];
+    switch (tag) {
+      case "subscriptionStatus":
+      case "currencyInfo":
+        return value as SubscribeReply;
+    }
+  }
+  return { event: unknownMessage, raw: value };
+}
+
+/** Encode `SubscribeReply` as a JSON value. */
+export function encodeSubscribeReply(message: SubscribeReply): unknown {
+  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["event"] === unknownMessage) {
+    return (message as SubscribeReplyUnknown).raw;
+  }
+  return message;
+}

@@ -25,6 +25,9 @@ use crate::templates::Lang;
 pub struct Model {
     pub types: Vec<TypeDef>,
     pub channels: Vec<ChannelModel>,
+    /// What the model left out, such as a reply that gets no `request_x`
+    /// (GNA-T-0081). The CLI prints them.
+    pub warnings: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -139,6 +142,30 @@ pub struct ChannelModel {
     pub end_close_codes: Vec<u16>,
     /// The largest message the client must accept (`x-gna-max-message-bytes`).
     pub max_message_bytes: Option<u64>,
+    /// The request/reply pairs of the channel: one per request message
+    /// (GNA-T-0081).
+    pub requests: Vec<RequestModel>,
+}
+
+/// A request message whose reply comes on the same channel, matched by a
+/// correlation ID in the payload (GNA-T-0081).
+#[derive(Debug, Clone, PartialEq)]
+pub struct RequestModel {
+    /// The key of the request message in the channel.
+    pub message: String,
+    /// The variant of the request in the outbound union.
+    pub variant: String,
+    /// The name of the reply union type: the reply messages and an unknown
+    /// member.
+    pub reply: String,
+    /// The JSON pointer of the ID in the request, such as `/reqid`.
+    pub request_pointer: String,
+    /// The JSON pointer of the ID in the reply.
+    pub reply_pointer: String,
+    /// The ID is a string (the client makes a UUID); else an integer.
+    pub string_id: bool,
+    /// The request schema requires the ID field.
+    pub id_required: bool,
 }
 
 /// Why the model cannot be built.
@@ -380,11 +407,13 @@ pub fn build_with(ir: &Ir, options: ModelOptions) -> Result<Model, Error> {
         let name = builder.components[&named.name].clone();
         builder.define(name, &named.schema)?;
     }
-    let channels = builder.channels()?;
+    let mut warnings = Vec::new();
+    let channels = builder.channels(&mut warnings)?;
     builder.mark_tags();
     Ok(Model {
         types: builder.types,
         channels,
+        warnings,
     })
 }
 
@@ -729,7 +758,7 @@ impl Builder<'_> {
         })
     }
 
-    fn channels(&mut self) -> Result<Vec<ChannelModel>, Error> {
+    fn channels(&mut self, warnings: &mut Vec<String>) -> Result<Vec<ChannelModel>, Error> {
         let mut out = Vec::new();
         // One type per message, for both directions of its channel.
         let mut payloads: BTreeMap<(String, String), Option<TypeRef>> = BTreeMap::new();
@@ -818,6 +847,8 @@ impl Builder<'_> {
                 unions[slot] = Some(name);
             }
             let [inbound, outbound] = unions;
+            let requests =
+                self.requests(channel, inbound.as_deref(), outbound.as_deref(), warnings);
             let client_name = (inbound.is_some() || outbound.is_some())
                 .then(|| self.unique(&format!("{type_name}Client")));
             out.push(ChannelModel {
@@ -831,9 +862,222 @@ impl Builder<'_> {
                 stop_close_codes: channel.stop_close_codes.clone(),
                 end_close_codes: channel.end_close_codes.clone(),
                 max_message_bytes: channel.max_message_bytes,
+                requests,
             });
         }
         Ok(out)
+    }
+
+    /// The request/reply pairs of a channel (GNA-T-0081): each message that
+    /// the client sends in an operation with a reply on the same channel,
+    /// with a correlation ID in the payload of the request and the reply.
+    /// Each other reply gets a warning and no request.
+    fn requests(
+        &mut self,
+        channel: &gna_ir::Channel,
+        inbound: Option<&str>,
+        outbound: Option<&str>,
+        warnings: &mut Vec<String>,
+    ) -> Vec<RequestModel> {
+        let mut out = Vec::new();
+        let client_sends = |op: &gna_ir::Operation| {
+            matches!(
+                (self.ir.document_describes, op.action),
+                (gna_ir::Side::Server, gna_ir::Action::Receive)
+                    | (gna_ir::Side::Client, gna_ir::Action::Send)
+            )
+        };
+        let operations: Vec<&gna_ir::Operation> = self
+            .ir
+            .operations
+            .iter()
+            .filter(|op| op.channel == channel.name && op.reply.is_some() && client_sends(op))
+            .collect();
+        for op in operations {
+            let reply = op.reply.as_ref().expect("filtered");
+            let skip = |why: String| format!("operation `{}`: no request method: {why}", op.name);
+            if reply.channel != channel.name {
+                warnings.push(skip(format!(
+                    "the reply is on channel `{}`; gna matches replies on the request's channel only",
+                    reply.channel
+                )));
+                continue;
+            }
+            if reply.address.is_some() {
+                warnings.push(skip(
+                    "a `reply.address` is not supported over WebSocket".to_owned(),
+                ));
+                continue;
+            }
+            let pointer = |key: &str| {
+                channel
+                    .messages
+                    .iter()
+                    .find(|m| m.key == key)
+                    .and_then(|m| m.correlation_id.as_ref())
+                    .and_then(|c| c.location.strip_prefix("$message.payload#"))
+                    .map(str::to_owned)
+            };
+            let Some(reply_pointer) = reply.messages.iter().find_map(|k| pointer(k)) else {
+                warnings.push(skip(
+                    "the reply messages have no `correlationId` in the payload".to_owned(),
+                ));
+                continue;
+            };
+            let (Some(inbound), Some(outbound)) = (inbound, outbound) else {
+                continue;
+            };
+            for key in &op.messages {
+                let Some(request_pointer) = pointer(key) else {
+                    warnings.push(skip(format!(
+                        "message `{key}` has no `correlationId` in the payload"
+                    )));
+                    continue;
+                };
+                if out.iter().any(|r: &RequestModel| &r.message == key) {
+                    continue;
+                }
+                let (Some(variant), Some(reply_type)) = (
+                    self.union_variant(channel, outbound, key, false),
+                    self.reply_union(channel, inbound, key, &reply.messages),
+                ) else {
+                    continue;
+                };
+                let (string_id, id_required) = channel
+                    .messages
+                    .iter()
+                    .find(|m| &m.key == key)
+                    .and_then(|m| m.payload.as_ref())
+                    .map(|p| self.id_field(p, &request_pointer))
+                    .unwrap_or((true, false));
+                out.push(RequestModel {
+                    message: key.clone(),
+                    variant,
+                    reply: reply_type,
+                    request_pointer,
+                    reply_pointer: reply_pointer.clone(),
+                    string_id,
+                    id_required,
+                });
+            }
+        }
+        out
+    }
+
+    /// The variant name of message `key` in a union type of the channel.
+    fn union_variant(
+        &self,
+        channel: &gna_ir::Channel,
+        union_type: &str,
+        key: &str,
+        inbound: bool,
+    ) -> Option<String> {
+        let union = if inbound {
+            channel.inbound.as_ref()
+        } else {
+            channel.outbound.as_ref()
+        }?;
+        let index = union.members.iter().position(|m| m.message == key)?;
+        match &self.types.iter().find(|t| t.name == union_type)?.body {
+            TypeBody::Tagged { variants, .. } => variants.get(index).map(|v| v.name.clone()),
+            _ => None,
+        }
+    }
+
+    /// A union type of the reply messages, from the variants of the
+    /// channel's inbound union.
+    fn reply_union(
+        &mut self,
+        channel: &gna_ir::Channel,
+        inbound_type: &str,
+        request: &str,
+        replies: &[String],
+    ) -> Option<String> {
+        let union = channel.inbound.as_ref()?;
+        let TypeBody::Tagged {
+            tag,
+            variants,
+            unknown,
+            content,
+        } = &self.types.iter().find(|t| t.name == inbound_type)?.body
+        else {
+            return None;
+        };
+        let picked: Vec<Variant> = union
+            .members
+            .iter()
+            .zip(variants)
+            .filter(|(m, _)| replies.contains(&m.message))
+            .map(|(_, v)| v.clone())
+            .collect();
+        if picked.is_empty() {
+            return None;
+        }
+        let (tag, unknown, content) = (tag.clone(), unknown.clone(), content.clone());
+        let name = self.unique(&format!("{}Reply", request.to_upper_camel_case()));
+        self.types.push(TypeDef {
+            name: name.clone(),
+            doc: Some(format!(
+                "The replies to `{request}` on channel `{}`.",
+                channel.name
+            )),
+            body: TypeBody::Tagged {
+                tag,
+                variants: picked,
+                unknown,
+                content,
+            },
+            rust_type: None,
+        });
+        Some(name)
+    }
+
+    /// Whether the ID field at `pointer` in a request payload is a string
+    /// (else an integer), and whether the payload requires it.
+    fn id_field(&self, payload: &Schema, pointer: &str) -> (bool, bool) {
+        let tokens: Vec<&str> = pointer.split('/').skip(1).collect();
+        let mut schema = payload.clone();
+        let mut required = false;
+        for token in tokens {
+            let Some((next, req)) = self.field(&schema, token) else {
+                return (true, false);
+            };
+            schema = next;
+            required = req;
+        }
+        let integer = matches!(self.resolved(&schema).kind, SchemaKind::Integer);
+        (!integer, required)
+    }
+
+    /// A property of an object schema (through refs and `allOf`), and
+    /// whether it is required.
+    fn field(&self, schema: &Schema, name: &str) -> Option<(Schema, bool)> {
+        match &schema.kind {
+            SchemaKind::Ref { name: r } => {
+                let target = self.component(r).ok()?.clone();
+                self.field(&target, name)
+            }
+            SchemaKind::Object { properties, .. } => properties
+                .iter()
+                .find(|p| p.name == name)
+                .map(|p| (p.schema.clone(), p.required)),
+            SchemaKind::AllOf { parts } => parts.iter().find_map(|p| self.field(p, name)),
+            _ => None,
+        }
+    }
+
+    fn resolved(&self, schema: &Schema) -> Schema {
+        let mut current = schema.clone();
+        for _ in 0..16 {
+            match &current.kind {
+                SchemaKind::Ref { name } => match self.component(name) {
+                    Ok(target) => current = target.clone(),
+                    Err(_) => break,
+                },
+                _ => break,
+            }
+        }
+        current
     }
 
     /// Mark each struct field that is the tag of a union the struct is in.

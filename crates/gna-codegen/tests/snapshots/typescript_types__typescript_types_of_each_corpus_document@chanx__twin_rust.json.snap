@@ -281,6 +281,78 @@ export function encodeChatOutbound(message: ChatOutbound): unknown {
 }
 
 /**
+ * The replies to `ping_message` on channel `chat`.
+ */
+export type PingMessageReply =
+  | { action: "pong"; payload: null }
+  | PingMessageReplyUnknown;
+
+/** A message of `PingMessageReply` that this SDK does not know. `raw` is the JSON value. */
+export interface PingMessageReplyUnknown {
+  action: typeof unknownMessage;
+  raw: unknown;
+}
+
+/**
+ * Decode a JSON value as `PingMessageReply`. Only the tag is checked: the
+ * other fields are not validated.
+ */
+export function decodePingMessageReply(value: unknown): PingMessageReply {
+  if (typeof value === "object" && value !== null) {
+    const tag = (value as Record<string, unknown>)["action"];
+    switch (tag) {
+      case "pong":
+        return value as PingMessageReply;
+    }
+  }
+  return { action: unknownMessage, raw: value };
+}
+
+/** Encode `PingMessageReply` as a JSON value. */
+export function encodePingMessageReply(message: PingMessageReply): unknown {
+  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["action"] === unknownMessage) {
+    return (message as PingMessageReplyUnknown).raw;
+  }
+  return message;
+}
+
+/**
+ * The replies to `report_message` on channel `chat`.
+ */
+export type ReportMessageReply =
+  | { action: "reported"; payload: null }
+  | ReportMessageReplyUnknown;
+
+/** A message of `ReportMessageReply` that this SDK does not know. `raw` is the JSON value. */
+export interface ReportMessageReplyUnknown {
+  action: typeof unknownMessage;
+  raw: unknown;
+}
+
+/**
+ * Decode a JSON value as `ReportMessageReply`. Only the tag is checked: the
+ * other fields are not validated.
+ */
+export function decodeReportMessageReply(value: unknown): ReportMessageReply {
+  if (typeof value === "object" && value !== null) {
+    const tag = (value as Record<string, unknown>)["action"];
+    switch (tag) {
+      case "reported":
+        return value as ReportMessageReply;
+    }
+  }
+  return { action: unknownMessage, raw: value };
+}
+
+/** Encode `ReportMessageReply` as a JSON value. */
+export function encodeReportMessageReply(message: ReportMessageReply): unknown {
+  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["action"] === unknownMessage) {
+    return (message as ReportMessageReplyUnknown).raw;
+  }
+  return message;
+}
+
+/**
  * The messages that the client receives on channel `room_topic`.
  */
 export type RoomTopicInbound =
@@ -359,6 +431,42 @@ export function encodeRoomTopicOutbound(message: RoomTopicOutbound): unknown {
 }
 
 /**
+ * The replies to `echo_message` on channel `room_topic`.
+ */
+export type EchoMessageReply =
+  | { action: "posted"; payload: PostPayload }
+  | EchoMessageReplyUnknown;
+
+/** A message of `EchoMessageReply` that this SDK does not know. `raw` is the JSON value. */
+export interface EchoMessageReplyUnknown {
+  action: typeof unknownMessage;
+  raw: unknown;
+}
+
+/**
+ * Decode a JSON value as `EchoMessageReply`. Only the tag is checked: the
+ * other fields are not validated.
+ */
+export function decodeEchoMessageReply(value: unknown): EchoMessageReply {
+  if (typeof value === "object" && value !== null) {
+    const tag = (value as Record<string, unknown>)["action"];
+    switch (tag) {
+      case "posted":
+        return value as EchoMessageReply;
+    }
+  }
+  return { action: unknownMessage, raw: value };
+}
+
+/** Encode `EchoMessageReply` as a JSON value. */
+export function encodeEchoMessageReply(message: EchoMessageReply): unknown {
+  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["action"] === unknownMessage) {
+    return (message as EchoMessageReplyUnknown).raw;
+  }
+  return message;
+}
+
+/**
  * The messages that the client receives on channel `topic_hub`.
  */
 export type TopicHubInbound =
@@ -426,6 +534,42 @@ export function decodeTopicHubOutbound(value: unknown): TopicHubOutbound {
 export function encodeTopicHubOutbound(message: TopicHubOutbound): unknown {
   if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["action"] === unknownMessage) {
     return (message as TopicHubOutboundUnknown).raw;
+  }
+  return message;
+}
+
+/**
+ * The replies to `ping_message` on channel `topic_hub`.
+ */
+export type PingMessageReply2 =
+  | { action: "pong"; payload: null }
+  | PingMessageReply2Unknown;
+
+/** A message of `PingMessageReply2` that this SDK does not know. `raw` is the JSON value. */
+export interface PingMessageReply2Unknown {
+  action: typeof unknownMessage;
+  raw: unknown;
+}
+
+/**
+ * Decode a JSON value as `PingMessageReply2`. Only the tag is checked: the
+ * other fields are not validated.
+ */
+export function decodePingMessageReply2(value: unknown): PingMessageReply2 {
+  if (typeof value === "object" && value !== null) {
+    const tag = (value as Record<string, unknown>)["action"];
+    switch (tag) {
+      case "pong":
+        return value as PingMessageReply2;
+    }
+  }
+  return { action: unknownMessage, raw: value };
+}
+
+/** Encode `PingMessageReply2` as a JSON value. */
+export function encodePingMessageReply2(message: PingMessageReply2): unknown {
+  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["action"] === unknownMessage) {
+    return (message as PingMessageReply2Unknown).raw;
   }
   return message;
 }
@@ -504,6 +648,42 @@ export function decodeTopicHubRoomTopicOutbound(value: unknown): TopicHubRoomTop
 export function encodeTopicHubRoomTopicOutbound(message: TopicHubRoomTopicOutbound): unknown {
   if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["action"] === unknownMessage) {
     return (message as TopicHubRoomTopicOutboundUnknown).raw;
+  }
+  return message;
+}
+
+/**
+ * The replies to `echo_message` on channel `topic_hub_room_topic`.
+ */
+export type EchoMessageReply2 =
+  | { action: "posted"; payload: PostPayload }
+  | EchoMessageReply2Unknown;
+
+/** A message of `EchoMessageReply2` that this SDK does not know. `raw` is the JSON value. */
+export interface EchoMessageReply2Unknown {
+  action: typeof unknownMessage;
+  raw: unknown;
+}
+
+/**
+ * Decode a JSON value as `EchoMessageReply2`. Only the tag is checked: the
+ * other fields are not validated.
+ */
+export function decodeEchoMessageReply2(value: unknown): EchoMessageReply2 {
+  if (typeof value === "object" && value !== null) {
+    const tag = (value as Record<string, unknown>)["action"];
+    switch (tag) {
+      case "posted":
+        return value as EchoMessageReply2;
+    }
+  }
+  return { action: unknownMessage, raw: value };
+}
+
+/** Encode `EchoMessageReply2` as a JSON value. */
+export function encodeEchoMessageReply2(message: EchoMessageReply2): unknown {
+  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["action"] === unknownMessage) {
+    return (message as EchoMessageReply2Unknown).raw;
   }
   return message;
 }
