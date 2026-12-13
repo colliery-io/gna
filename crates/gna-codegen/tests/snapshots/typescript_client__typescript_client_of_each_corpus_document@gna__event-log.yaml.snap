@@ -111,6 +111,18 @@ export class LiveClient {
     return this.client.handshake;
   }
 
+  /**
+   * Options that send the messages that `hook` gives first, on each
+   * connection, such as a hello. They are typed and encoded as `send`
+   * encodes (GNA-T-0057).
+   */
+  static withOnOpen<C extends ConnectOptions>(
+    options: C,
+    hook: (handshake: Handshake) => LiveOutbound[] | Promise<LiveOutbound[]>,
+  ): C {
+    return { ...options, onOpen: async (handshake: Handshake) => (await hook(handshake)).map(encodeLiveOutbound) };
+  }
+
   /** Send a message. */
   send(message: LiveOutbound): void {
     const value = encodeLiveOutbound(message);
@@ -194,6 +206,18 @@ export class ReplayClient {
   /** What the server answered to the current connection's handshake. */
   get handshake(): Handshake | null {
     return this.client.handshake;
+  }
+
+  /**
+   * Options that send the messages that `hook` gives first, on each
+   * connection, such as a hello. They are typed and encoded as `send`
+   * encodes (GNA-T-0057).
+   */
+  static withOnOpen<C extends ConnectOptions>(
+    options: C,
+    hook: (handshake: Handshake) => ReplayOutbound[] | Promise<ReplayOutbound[]>,
+  ): C {
+    return { ...options, onOpen: async (handshake: Handshake) => (await hook(handshake)).map(encodeReplayOutbound) };
   }
 
   /** Send a message. */

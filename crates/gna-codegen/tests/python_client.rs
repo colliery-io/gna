@@ -140,6 +140,11 @@ fn python_packages_pass_ty_and_import() {
          \x20   assert name in pkg.__all__ and hasattr(pkg, name), name\n\
          for name in ['BaseModel', 'Annotated', 'Literal', 'TypeAdapter', 'Field']:\n\
          \x20   assert name not in pkg.__all__, name\n\
+         # GNA-T-0057: the typed on_open hook encodes as send does.\n\
+         import d_gna_event_log_yaml as el\n\
+         cfg = el.LiveClient.with_on_open(el.Config('ws://x'), lambda h: [el.Hello(from_='now')])\n\
+         sent = asyncio.run(cfg.on_open(el.Handshake(headers={}, protocol=None)))\n\
+         assert sent == [{'type': 'hello', 'from': 'now'}], sent\n\
          from d_colliery_cloacina_yaml import *\n\
          assert 'BaseModel' not in dir() and 'TypeAdapter' not in dir()\n",
     );

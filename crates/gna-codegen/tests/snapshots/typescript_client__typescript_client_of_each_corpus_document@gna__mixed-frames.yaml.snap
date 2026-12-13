@@ -86,6 +86,18 @@ export class FeedClient {
     return this.client.handshake;
   }
 
+  /**
+   * Options that send the messages that `hook` gives first, on each
+   * connection, such as a hello. They are typed and encoded as `send`
+   * encodes (GNA-T-0057).
+   */
+  static withOnOpen<C extends ConnectOptions>(
+    options: C,
+    hook: (handshake: Handshake) => FeedOutbound[] | Promise<FeedOutbound[]>,
+  ): C {
+    return { ...options, onOpen: async (handshake: Handshake) => (await hook(handshake)).map(encodeFeedOutbound) };
+  }
+
   /** Send a message. */
   send(message: FeedOutbound): void {
     const value = encodeFeedOutbound(message);

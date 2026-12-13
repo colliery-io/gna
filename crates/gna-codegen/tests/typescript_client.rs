@@ -55,6 +55,12 @@ fn typescript_packages_pass_tsc_strict() {
             std::fs::write(target, file.contents).unwrap();
         }
     }
+    // GNA-T-0057: a typed on_open hook takes the outbound union.
+    std::fs::write(
+        root.join("pkgs/check_on_open.ts"),
+        "import { LiveClient } from \"./d_gna_event_log_yaml/src/index.js\";\nexport const options = LiveClient.withOnOpen({ backoff: { initial: 1, max: 1, factor: 1 } }, () => [{ type: \"hello\", from: \"now\" }]);\n",
+    )
+    .unwrap();
     // GNA-T-0061: every error class comes from a package's index.
     std::fs::write(
         root.join("pkgs/check_exports.ts"),

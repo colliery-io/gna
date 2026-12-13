@@ -241,6 +241,18 @@ export class SmartylightingStreetlights10EventStreetlightIdLightingMeasuredClien
     return this.client.handshake;
   }
 
+  /**
+   * Options that send the messages that `hook` gives first, on each
+   * connection, such as a hello. They are typed and encoded as `send`
+   * encodes (GNA-T-0057).
+   */
+  static withOnOpen<C extends ConnectOptions>(
+    options: C,
+    hook: (handshake: Handshake) => SmartylightingStreetlights10EventStreetlightIdLightingMeasuredOutbound[] | Promise<SmartylightingStreetlights10EventStreetlightIdLightingMeasuredOutbound[]>,
+  ): C {
+    return { ...options, onOpen: async (handshake: Handshake) => (await hook(handshake)).map(encodeSmartylightingStreetlights10EventStreetlightIdLightingMeasuredOutbound) };
+  }
+
   /** Send a message. */
   send(message: SmartylightingStreetlights10EventStreetlightIdLightingMeasuredOutbound): void {
     const value = encodeSmartylightingStreetlights10EventStreetlightIdLightingMeasuredOutbound(message);

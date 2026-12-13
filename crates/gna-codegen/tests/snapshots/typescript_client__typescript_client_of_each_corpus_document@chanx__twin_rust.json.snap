@@ -97,6 +97,18 @@ export class ChatClient {
     return this.client.handshake;
   }
 
+  /**
+   * Options that send the messages that `hook` gives first, on each
+   * connection, such as a hello. They are typed and encoded as `send`
+   * encodes (GNA-T-0057).
+   */
+  static withOnOpen<C extends ConnectOptions>(
+    options: C,
+    hook: (handshake: Handshake) => ChatOutbound[] | Promise<ChatOutbound[]>,
+  ): C {
+    return { ...options, onOpen: async (handshake: Handshake) => (await hook(handshake)).map(encodeChatOutbound) };
+  }
+
   /** Send a message. */
   send(message: ChatOutbound): void {
     const value = encodeChatOutbound(message);
@@ -175,6 +187,18 @@ export class RoomTopicClient {
     return this.client.handshake;
   }
 
+  /**
+   * Options that send the messages that `hook` gives first, on each
+   * connection, such as a hello. They are typed and encoded as `send`
+   * encodes (GNA-T-0057).
+   */
+  static withOnOpen<C extends ConnectOptions>(
+    options: C,
+    hook: (handshake: Handshake) => RoomTopicOutbound[] | Promise<RoomTopicOutbound[]>,
+  ): C {
+    return { ...options, onOpen: async (handshake: Handshake) => (await hook(handshake)).map(encodeRoomTopicOutbound) };
+  }
+
   /** Send a message. */
   send(message: RoomTopicOutbound): void {
     const value = encodeRoomTopicOutbound(message);
@@ -248,6 +272,18 @@ export class TopicHubClient {
     return this.client.handshake;
   }
 
+  /**
+   * Options that send the messages that `hook` gives first, on each
+   * connection, such as a hello. They are typed and encoded as `send`
+   * encodes (GNA-T-0057).
+   */
+  static withOnOpen<C extends ConnectOptions>(
+    options: C,
+    hook: (handshake: Handshake) => TopicHubOutbound[] | Promise<TopicHubOutbound[]>,
+  ): C {
+    return { ...options, onOpen: async (handshake: Handshake) => (await hook(handshake)).map(encodeTopicHubOutbound) };
+  }
+
   /** Send a message. */
   send(message: TopicHubOutbound): void {
     const value = encodeTopicHubOutbound(message);
@@ -303,6 +339,18 @@ export class TopicHubRoomTopicClient {
   /** What the server answered to the current connection's handshake. */
   get handshake(): Handshake | null {
     return this.client.handshake;
+  }
+
+  /**
+   * Options that send the messages that `hook` gives first, on each
+   * connection, such as a hello. They are typed and encoded as `send`
+   * encodes (GNA-T-0057).
+   */
+  static withOnOpen<C extends ConnectOptions>(
+    options: C,
+    hook: (handshake: Handshake) => TopicHubRoomTopicOutbound[] | Promise<TopicHubRoomTopicOutbound[]>,
+  ): C {
+    return { ...options, onOpen: async (handshake: Handshake) => (await hook(handshake)).map(encodeTopicHubRoomTopicOutbound) };
   }
 
   /** Send a message. */

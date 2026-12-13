@@ -105,6 +105,20 @@ impl AccumulatorClient {
         })
     }
 
+    /// Send the messages that `hook` gives first, on each connection, such as
+    /// a hello. They are typed and encoded as `send` encodes (GNA-T-0057).
+    pub fn with_on_open(
+        config: Config,
+        hook: impl Fn(&super::runtime::Handshake) -> Vec<AccumulatorOutbound> + Send + Sync + 'static,
+    ) -> Config {
+        config.on_open(move |handshake| {
+            hook(handshake)
+                .iter()
+                .filter_map(|message| serde_json::to_value(message).ok())
+                .collect()
+        })
+    }
+
     /// Send a message.
     pub fn send(&self, message: &AccumulatorOutbound) -> Result<(), Error> {
         // The server reads binary frames on this channel.
@@ -172,6 +186,20 @@ impl DeliveryClient {
         let config = config.stop_on_close([4400, 4426]);
         Ok(Self {
             inner: super::runtime::Client::connect(config).await?,
+        })
+    }
+
+    /// Send the messages that `hook` gives first, on each connection, such as
+    /// a hello. They are typed and encoded as `send` encodes (GNA-T-0057).
+    pub fn with_on_open(
+        config: Config,
+        hook: impl Fn(&super::runtime::Handshake) -> Vec<DeliveryOutbound> + Send + Sync + 'static,
+    ) -> Config {
+        config.on_open(move |handshake| {
+            hook(handshake)
+                .iter()
+                .filter_map(|message| serde_json::to_value(message).ok())
+                .collect()
         })
     }
 
@@ -264,6 +292,20 @@ impl ReactorClient {
     pub async fn connect_with(config: Config) -> Result<Self, Error> {
         Ok(Self {
             inner: super::runtime::Client::connect(config).await?,
+        })
+    }
+
+    /// Send the messages that `hook` gives first, on each connection, such as
+    /// a hello. They are typed and encoded as `send` encodes (GNA-T-0057).
+    pub fn with_on_open(
+        config: Config,
+        hook: impl Fn(&super::runtime::Handshake) -> Vec<ReactorOutbound> + Send + Sync + 'static,
+    ) -> Config {
+        config.on_open(move |handshake| {
+            hook(handshake)
+                .iter()
+                .filter_map(|message| serde_json::to_value(message).ok())
+                .collect()
         })
     }
 

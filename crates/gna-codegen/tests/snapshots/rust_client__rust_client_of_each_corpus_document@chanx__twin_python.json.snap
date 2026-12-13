@@ -81,6 +81,20 @@ impl ChatClient {
         })
     }
 
+    /// Send the messages that `hook` gives first, on each connection, such as
+    /// a hello. They are typed and encoded as `send` encodes (GNA-T-0057).
+    pub fn with_on_open(
+        config: Config,
+        hook: impl Fn(&super::runtime::Handshake) -> Vec<ChatOutbound> + Send + Sync + 'static,
+    ) -> Config {
+        config.on_open(move |handshake| {
+            hook(handshake)
+                .iter()
+                .filter_map(|message| serde_json::to_value(message).ok())
+                .collect()
+        })
+    }
+
     /// Send a message.
     pub fn send(&self, message: &ChatOutbound) -> Result<(), Error> {
         self.inner.send(message)
@@ -163,6 +177,20 @@ impl RoomTopicClient {
         })
     }
 
+    /// Send the messages that `hook` gives first, on each connection, such as
+    /// a hello. They are typed and encoded as `send` encodes (GNA-T-0057).
+    pub fn with_on_open(
+        config: Config,
+        hook: impl Fn(&super::runtime::Handshake) -> Vec<RoomTopicOutbound> + Send + Sync + 'static,
+    ) -> Config {
+        config.on_open(move |handshake| {
+            hook(handshake)
+                .iter()
+                .filter_map(|message| serde_json::to_value(message).ok())
+                .collect()
+        })
+    }
+
     /// Send a message.
     pub fn send(&self, message: &RoomTopicOutbound) -> Result<(), Error> {
         self.inner.send(message)
@@ -240,6 +268,20 @@ impl TopicHubClient {
         })
     }
 
+    /// Send the messages that `hook` gives first, on each connection, such as
+    /// a hello. They are typed and encoded as `send` encodes (GNA-T-0057).
+    pub fn with_on_open(
+        config: Config,
+        hook: impl Fn(&super::runtime::Handshake) -> Vec<TopicHubOutbound> + Send + Sync + 'static,
+    ) -> Config {
+        config.on_open(move |handshake| {
+            hook(handshake)
+                .iter()
+                .filter_map(|message| serde_json::to_value(message).ok())
+                .collect()
+        })
+    }
+
     /// Send a message.
     pub fn send(&self, message: &TopicHubOutbound) -> Result<(), Error> {
         self.inner.send(message)
@@ -304,6 +346,20 @@ impl TopicHubRoomTopicClient {
     pub async fn connect_with(config: Config) -> Result<Self, Error> {
         Ok(Self {
             inner: super::runtime::Client::connect(config).await?,
+        })
+    }
+
+    /// Send the messages that `hook` gives first, on each connection, such as
+    /// a hello. They are typed and encoded as `send` encodes (GNA-T-0057).
+    pub fn with_on_open(
+        config: Config,
+        hook: impl Fn(&super::runtime::Handshake) -> Vec<TopicHubRoomTopicOutbound> + Send + Sync + 'static,
+    ) -> Config {
+        config.on_open(move |handshake| {
+            hook(handshake)
+                .iter()
+                .filter_map(|message| serde_json::to_value(message).ok())
+                .collect()
         })
     }
 

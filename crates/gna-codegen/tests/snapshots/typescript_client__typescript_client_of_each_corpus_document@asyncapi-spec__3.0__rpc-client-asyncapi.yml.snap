@@ -80,6 +80,18 @@ export class QueueClient {
     return this.client.handshake;
   }
 
+  /**
+   * Options that send the messages that `hook` gives first, on each
+   * connection, such as a hello. They are typed and encoded as `send`
+   * encodes (GNA-T-0057).
+   */
+  static withOnOpen<C extends ConnectOptions>(
+    options: C,
+    hook: (handshake: Handshake) => QueueOutbound[] | Promise<QueueOutbound[]>,
+  ): C {
+    return { ...options, onOpen: async (handshake: Handshake) => (await hook(handshake)).map(encodeQueueOutbound) };
+  }
+
   /** Send a message. */
   send(message: QueueOutbound): void {
     const value = encodeQueueOutbound(message);

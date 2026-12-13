@@ -213,6 +213,15 @@ fn a_rust_map_keeps_its_key_order() {
     // GNA-T-0058: a const member takes only its own value.
     let start: event_log::types::Start = serde_json::from_str("\"stored\"").unwrap();
     assert!(matches!(start, event_log::types::Start::Stored(_)), "{start:?}");
+    // GNA-T-0057: the typed on_open hook encodes as send does.
+    use event_log::types::{Hello, LiveOutbound, Start, StartNow};
+    let config = event_log::client::LiveClient::with_on_open(event_log::Config::new("ws://x"), |_| {
+        vec![LiveOutbound::Hello(Hello { from: Start::Now(StartNow::Now) })]
+    });
+    let hook = config.on_open.as_ref().unwrap();
+    let values = (hook.0)(&event_log::Handshake::default());
+    assert_eq!(values[0]["type"], "hello", "{values:?}");
+    assert_eq!(values[0]["from"], "now", "{values:?}");
     println!("key order kept");
 }
 "##,
