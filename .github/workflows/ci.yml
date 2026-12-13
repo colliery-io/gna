@@ -21,6 +21,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo check --workspace --all-targets
       - run: cargo clippy --workspace --all-targets -- -D warnings
+      # The install and release scripts (GNA-T-0070, GNA-T-0072).
+      - run: shellcheck install.sh scripts/*.sh
 
   fmt:
     name: Format
