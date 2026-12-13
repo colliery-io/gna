@@ -83,7 +83,9 @@ class LiveClient:
     async def connect_with(cls, config: Config) -> LiveClient:
         """Connect with a full config. `config.url` is the channel URL."""
         # The document's messages can be this large (`x-gna-max-message-bytes`).
-        config = replace(config, max_message_bytes=max(config.max_message_bytes, 134217728))
+        # A value set in the config wins (GNA-T-0067).
+        if config.max_message_bytes is None:
+            config = replace(config, max_message_bytes=134217728)
         return cls(await Client.connect(config))
 
     async def __aenter__(self) -> LiveClient:
@@ -201,7 +203,9 @@ class ReplayClient:
         """Connect with a full config. `config.url` is the channel URL. The close codes 1000 end the stream with no error."""
         config = replace(config, end_on_close=config.end_on_close | {1000})
         # The document's messages can be this large (`x-gna-max-message-bytes`).
-        config = replace(config, max_message_bytes=max(config.max_message_bytes, 134217728))
+        # A value set in the config wins (GNA-T-0067).
+        if config.max_message_bytes is None:
+            config = replace(config, max_message_bytes=134217728)
         return cls(await Client.connect(config))
 
     async def __aenter__(self) -> ReplayClient:

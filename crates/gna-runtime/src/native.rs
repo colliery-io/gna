@@ -181,7 +181,11 @@ pub(crate) async fn handshake(
             .headers_mut()
             .insert("sec-websocket-protocol", value);
     }
-    let limit = Some(config.max_message_bytes);
+    let limit = Some(
+        config
+            .max_message_bytes
+            .unwrap_or(super::DEFAULT_MAX_MESSAGE_BYTES),
+    );
     let ws_config = tungstenite::protocol::WebSocketConfig::default()
         .max_message_size(limit)
         .max_frame_size(limit);

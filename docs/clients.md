@@ -119,7 +119,7 @@ The imports between the files are relative and end in `.js` (`./runtime.js`), as
 
 `max_message_bytes` (TypeScript: `maxMessageBytes`) is the largest message that a client accepts. The default is 64 MiB. It is also the worst-case buffer of one connection: one connection can hold one message of that size in memory. A larger message stops the client with a `MessageTooLarge` error and no reconnect.
 
-To raise the limit, set `x-gna-max-message-bytes` on the channel or the server in the document, or set it in `Config`:
+To change the limit, set `x-gna-max-message-bytes` on the channel or the server in the document, or set it in `Config`:
 
 ```rust
 let config = Config::new(url).max_message_bytes(256 << 20);
@@ -133,7 +133,7 @@ config = Config(url, max_message_bytes=256 << 20)
 const options = { url, maxMessageBytes: 256 * 1024 * 1024 };
 ```
 
-The client uses the larger of the two values. So `Config` can raise the limit of the document, but cannot lower it. To lower the limit below the value of the document, change the document and generate again. To lower it below 64 MiB when the document gives no value, set it in `Config`.
+A value in `Config` wins over the value of the document, also when it is lower. With no value in `Config`, the limit is the value of the document, else 64 MiB.
 
 Where the client cannot set the limit, it ignores this value, and the WebSocket implementation sets the limit:
 

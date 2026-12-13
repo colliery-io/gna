@@ -92,7 +92,8 @@ export interface Config {
    */
   heartbeat?: { interval: number; timeout: number } | null;
   /**
-   * The largest message to accept, in bytes (64 MiB by default). With `ws`
+   * The largest message to accept, in bytes. Unset: the document's value,
+   * else 64 MiB. A value set here wins over the document's (GNA-T-0067). With `ws`
    * it is its `maxPayload`; Node's global WebSocket has no setting. A larger
    * message (close code 1009) stops the client with `MessageTooLargeError`
    * (GNA-T-0051).

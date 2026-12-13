@@ -238,9 +238,11 @@ class Config:
     close_timeout: float = 5.0
     """How long `close` waits for the server's close frame, in seconds
     (GNA-T-0054)."""
-    max_message_bytes: int = DEFAULT_MAX_MESSAGE_BYTES
-    """The largest message to accept, in bytes (64 MiB by default). A larger
-    message stops the client with `MessageTooLargeError`."""
+    max_message_bytes: int | None = None
+    """The largest message to accept, in bytes. `None`: the document's value,
+    else `DEFAULT_MAX_MESSAGE_BYTES` (64 MiB). A value set here wins over the
+    document's (GNA-T-0067). A larger message stops the client with
+    `MessageTooLargeError`."""
     """Skip a message that does not decode, and count it in
     `Dropped.undecodable`. Off by default: `recv` raises `DecodeError`."""
 
@@ -404,6 +406,11 @@ class Client:
         if self._task is not None:
             await self._task
 
+    def _limit(self) -> int:
+        """The largest message to accept, in bytes."""
+        limit = self._config.max_message_bytes
+        return DEFAULT_MAX_MESSAGE_BYTES if limit is None else max(limit, 1)
+
     def _set(self, state: State) -> None:
         self._state = state
 
@@ -437,7 +444,7 @@ class Client:
                 # websockets uses this after a heartbeat timeout too, so it is
                 # no longer than the heartbeat's timeout.
                 close_timeout=min(self._config.close_timeout, hb.timeout) if hb else self._config.close_timeout,
-                max_size=self._config.max_message_bytes,
+                max_size=self._limit(),
                 open_timeout=10,
             )
         except InvalidStatus as e:
@@ -503,7 +510,7 @@ class Client:
                 # websockets closed with 1009: a message was over max_size.
                 self._finish(MessageTooLargeError(
                     f"a message is larger than max_message_bytes "
-                    f"({self._config.max_message_bytes}); raise the limit"
+                    f"({self._limit()}); raise the limit"
                 ))
                 return
             # Each end of a session logs its cause (GNA-T-0052).

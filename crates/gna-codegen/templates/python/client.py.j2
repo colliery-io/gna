@@ -92,7 +92,9 @@ class {{ c.name }}:
 {% endif %}
 {% if c.max_message_bytes %}
         # The document's messages can be this large (`x-gna-max-message-bytes`).
-        config = replace(config, max_message_bytes=max(config.max_message_bytes, {{ c.max_message_bytes }}))
+        # A value set in the config wins (GNA-T-0067).
+        if config.max_message_bytes is None:
+            config = replace(config, max_message_bytes={{ c.max_message_bytes }})
 {% endif %}
         return cls(await Client.connect(config))
 

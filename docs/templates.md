@@ -166,7 +166,7 @@ impl ConnStream {
 - `ws_base`
 <!-- runtime-python:end -->
 
-The generated client calls these members of `Client`: `connect` (a class method), `send`, `try_send`, `recv`, `close`, `state`, `dropped`, `handshake` and `skip_undecodable`. `Config` must be a dataclass with `stop_on_close`, `end_on_close` and `max_message_bytes`, because the client sets them with `dataclasses.replace`.
+The generated client calls these members of `Client`: `connect` (a class method), `send`, `try_send`, `recv`, `close`, `state`, `dropped`, `handshake` and `skip_undecodable`. `Config` must be a dataclass with `stop_on_close`, `end_on_close` and `max_message_bytes`, because the client sets them with `dataclasses.replace`. `max_message_bytes` is `None` when the caller did not set it: the client then sets the document's value.
 
 ### TypeScript
 
@@ -184,7 +184,6 @@ The generated client calls these members of `Client`: `connect` (a class method)
 - `Config`
 - `ConnectError`
 - `DecodeError`
-- `defaultMaxMessageBytes`
 - `Dropped`
 - `EncodeError`
 - `GaveUpError`

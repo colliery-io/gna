@@ -138,11 +138,13 @@ pub struct Config {
     /// [`Dropped::undecodable`]. Off by default: `recv` gives
     /// [`Error::Decode`].
     pub skip_undecodable: bool,
-    /// The largest message to accept, in bytes. 64 MiB by default. A larger
-    /// message stops the client with [`Error::MessageTooLarge`]: it is not a
-    /// fault that a reconnect mends (GNA-T-0051). Ignored on wasm32, where
-    /// the browser sets the limit.
-    pub max_message_bytes: usize,
+    /// The largest message to accept, in bytes. `None`: the document's
+    /// value, else [`DEFAULT_MAX_MESSAGE_BYTES`] (64 MiB). A value set here
+    /// wins over the document's (GNA-T-0067). A larger message stops the
+    /// client with [`Error::MessageTooLarge`]: it is not a fault that a
+    /// reconnect mends (GNA-T-0051). Ignored on wasm32, where the browser
+    /// sets the limit.
+    pub max_message_bytes: Option<usize>,
 }
 
 /// The default of [`Config::max_message_bytes`]: 64 MiB.
@@ -301,13 +303,14 @@ impl Config {
             reconnect_when_inbound_full: false,
             inbound_capacity: 256,
             skip_undecodable: false,
-            max_message_bytes: DEFAULT_MAX_MESSAGE_BYTES,
+            max_message_bytes: None,
         }
     }
 
-    /// The largest message to accept, in bytes (64 MiB by default).
+    /// The largest message to accept, in bytes (64 MiB by default). It wins
+    /// over the document's value.
     pub fn max_message_bytes(mut self, bytes: usize) -> Self {
-        self.max_message_bytes = bytes.max(1);
+        self.max_message_bytes = Some(bytes.max(1));
         self
     }
 

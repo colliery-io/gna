@@ -90,8 +90,12 @@ impl {{ c.name }} {
 {% endif %}
 {% if c.max_message_bytes %}
         // The document's messages can be this large (`x-gna-max-message-bytes`).
-        let limit = config.max_message_bytes.max({{ c.max_message_bytes }});
-        let config = config.max_message_bytes(limit);
+        // A value set in the config wins (GNA-T-0067).
+        let config = if config.max_message_bytes.is_some() {
+            config
+        } else {
+            config.max_message_bytes({{ c.max_message_bytes }})
+        };
 {% endif %}
         Ok(Self {
             inner: super::runtime::Client::connect(config).await?,

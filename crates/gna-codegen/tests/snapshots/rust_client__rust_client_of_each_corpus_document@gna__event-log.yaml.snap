@@ -92,8 +92,12 @@ impl LiveClient {
     /// Connect with a full config. `config.url` is the channel URL.
     pub async fn connect_with(config: Config) -> Result<Self, Error> {
         // The document's messages can be this large (`x-gna-max-message-bytes`).
-        let limit = config.max_message_bytes.max(134217728);
-        let config = config.max_message_bytes(limit);
+        // A value set in the config wins (GNA-T-0067).
+        let config = if config.max_message_bytes.is_some() {
+            config
+        } else {
+            config.max_message_bytes(134217728)
+        };
         Ok(Self {
             inner: super::runtime::Client::connect(config).await?,
         })
@@ -193,8 +197,12 @@ impl ReplayClient {
     pub async fn connect_with(config: Config) -> Result<Self, Error> {
         let config = config.end_on_close([1000]);
         // The document's messages can be this large (`x-gna-max-message-bytes`).
-        let limit = config.max_message_bytes.max(134217728);
-        let config = config.max_message_bytes(limit);
+        // A value set in the config wins (GNA-T-0067).
+        let config = if config.max_message_bytes.is_some() {
+            config
+        } else {
+            config.max_message_bytes(134217728)
+        };
         Ok(Self {
             inner: super::runtime::Client::connect(config).await?,
         })
