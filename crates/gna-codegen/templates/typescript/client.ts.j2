@@ -155,6 +155,19 @@ export class {{ c.name }} {
     this.send({% if s.wrap %}{{ s.wrap }}{% elif s.ty %}payload{% else %}{{ s.make }}{% endif %});
   }
 {% endfor %}
+{% for r in c.requests %}
+
+  /**
+   * Send `{{ r.variant }}` and wait for its reply, matched by the ID at
+   * `{{ r.pointer }}` (GNA-T-0085). The client sets the ID when the message has
+   * none. `timeoutMs` defaults to `Config.requestTimeout`; a `signal` stops the wait.
+   */
+  async {{ r.method }}({% if r.ty %}payload: {{ r.ty }}, {% endif %}options: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<{{ r.reply }}> {
+    const value = encode{{ c.outbound }}({{ r.expr }});
+    const reply = await this.client.request(value, { request: {{ r.request }}, reply: {{ r.reply_pointer }}, stringId: {{ r.string_id }} }, options);
+    return decode{{ r.reply }}(reply);
+  }
+{% endfor %}
 {% endif %}
 {% if c.inbound %}
 

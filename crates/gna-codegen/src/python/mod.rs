@@ -671,6 +671,8 @@ struct ClientView {
     inbound: Option<String>,
     outbound: Option<String>,
     sends: Vec<SendView>,
+    /// `request_x` methods (GNA-T-0085).
+    requests: Vec<RequestView>,
     stop_codes: Vec<u16>,
     /// Close codes that end the client with no error.
     end_codes: Vec<u16>,
@@ -696,6 +698,25 @@ struct SendView {
     /// Adjacent tagging: the expression that wraps `payload` (the body) in
     /// its envelope.
     wrap: Option<String>,
+}
+
+/// A `request_x` method (GNA-T-0085).
+#[derive(Serialize)]
+struct RequestView {
+    method: String,
+    variant: String,
+    ty: Option<String>,
+    /// The expression of the message to send, as in `send_x`.
+    expr: String,
+    reply: String,
+    /// The name of the reply's TypeAdapter.
+    adapter: String,
+    /// The JSON pointers as Python literals, and as text for docs.
+    request: String,
+    reply_pointer: String,
+    pointer: String,
+    /// `True` or `False`.
+    string_id: &'static str,
 }
 
 /// The `client.py` module of the Python SDK.
@@ -786,13 +807,42 @@ pub fn client_with(
             }
             _ => Vec::new(),
         };
+        let snake = channel.type_name.to_snake_case();
+        let mut used_requests = HashSet::new();
+        let requests = channel
+            .requests
+            .iter()
+            .filter_map(|r| {
+                let send = sends.iter().find(|s| s.variant == r.variant)?;
+                let method = unique_field(
+                    &format!("request_{}", r.variant.to_snake_case()),
+                    &mut used_requests,
+                );
+                Some(RequestView {
+                    adapter: format!("_{snake}_{method}_reply"),
+                    method,
+                    variant: r.variant.clone(),
+                    ty: send.ty.clone(),
+                    expr: match (&send.wrap, &send.ty) {
+                        (Some(wrap), _) => wrap.clone(),
+                        (None, Some(_)) => "payload".into(),
+                        (None, None) => send.make.clone(),
+                    },
+                    reply: r.reply.clone(),
+                    request: py_str(&r.request_pointer),
+                    reply_pointer: py_str(&r.reply_pointer),
+                    pointer: r.request_pointer.clone(),
+                    string_id: if r.string_id { "True" } else { "False" },
+                })
+            })
+            .collect();
         let description = ir
             .channels
             .iter()
             .find(|c| c.name == channel.name)
             .and_then(|c| c.description.as_deref());
         clients.push(ClientView {
-            snake: channel.type_name.to_snake_case(),
+            snake,
             name,
             channel: py_doc(&channel.name),
             doc: description.map(py_doc),
@@ -802,6 +852,7 @@ pub fn client_with(
             inbound: channel.inbound.clone(),
             outbound: channel.outbound.clone(),
             sends,
+            requests,
             stop_codes: channel.stop_close_codes.clone(),
             end_codes: channel.end_close_codes.clone(),
             max_message_bytes: channel.max_message_bytes,

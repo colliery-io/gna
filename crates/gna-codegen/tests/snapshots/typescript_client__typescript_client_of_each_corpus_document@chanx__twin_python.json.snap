@@ -37,6 +37,11 @@ input_file: corpus/chanx/twin_python.json
 import { Client, wsBase, type Config, type Dropped, type Handshake, type State } from "./runtime.js";
 import {
   decodeChatInbound,
+  decodeEchoMessageReply,
+  decodeEchoMessageReply2,
+  decodePingMessageReply,
+  decodePingMessageReply2,
+  decodeReportMessageReply,
   decodeRoomTopicInbound,
   decodeTopicHubInbound,
   decodeTopicHubRoomTopicInbound,
@@ -47,7 +52,12 @@ import {
   type ChatInbound,
   type ChatOutbound,
   type ChatPayload,
+  type EchoMessageReply,
+  type EchoMessageReply2,
+  type PingMessageReply,
+  type PingMessageReply2,
   type PostPayload,
+  type ReportMessageReply,
   type ReportPayload,
   type RoomTopicInbound,
   type RoomTopicOutbound,
@@ -142,6 +152,28 @@ export class ChatClient {
     this.send({ action: "report", payload: payload });
   }
 
+  /**
+   * Send `PingMessage` and wait for its reply, matched by the ID at
+   * `/ref` (GNA-T-0085). The client sets the ID when the message has
+   * none. `timeoutMs` defaults to `Config.requestTimeout`; a `signal` stops the wait.
+   */
+  async requestPingMessage(payload: null, options: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<PingMessageReply> {
+    const value = encodeChatOutbound({ action: "ping", payload: payload });
+    const reply = await this.client.request(value, { request: "/ref", reply: "/ref", stringId: true }, options);
+    return decodePingMessageReply(reply);
+  }
+
+  /**
+   * Send `ReportMessage` and wait for its reply, matched by the ID at
+   * `/ref` (GNA-T-0085). The client sets the ID when the message has
+   * none. `timeoutMs` defaults to `Config.requestTimeout`; a `signal` stops the wait.
+   */
+  async requestReportMessage(payload: ReportPayload, options: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<ReportMessageReply> {
+    const value = encodeChatOutbound({ action: "report", payload: payload });
+    const reply = await this.client.request(value, { request: "/ref", reply: "/ref", stringId: true }, options);
+    return decodeReportMessageReply(reply);
+  }
+
   /** The next message. Rejects with `ClosedError` when the client stopped. */
   async recv(): Promise<ChatInbound> {
     return decodeChatInbound(await this.client.recv());
@@ -231,6 +263,17 @@ export class RoomTopicClient {
     this.send({ action: "post", payload: payload });
   }
 
+  /**
+   * Send `EchoMessage` and wait for its reply, matched by the ID at
+   * `/ref` (GNA-T-0085). The client sets the ID when the message has
+   * none. `timeoutMs` defaults to `Config.requestTimeout`; a `signal` stops the wait.
+   */
+  async requestEchoMessage(payload: PostPayload, options: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<EchoMessageReply> {
+    const value = encodeRoomTopicOutbound({ action: "echo", payload: payload });
+    const reply = await this.client.request(value, { request: "/ref", reply: "/ref", stringId: true }, options);
+    return decodeEchoMessageReply(reply);
+  }
+
   /** The next message. Rejects with `ClosedError` when the client stopped. */
   async recv(): Promise<RoomTopicInbound> {
     return decodeRoomTopicInbound(await this.client.recv());
@@ -313,6 +356,17 @@ export class TopicHubClient {
   /** Send `PingMessage`. */
   sendPingMessage(payload: null): void {
     this.send({ action: "ping", payload: payload });
+  }
+
+  /**
+   * Send `PingMessage` and wait for its reply, matched by the ID at
+   * `/ref` (GNA-T-0085). The client sets the ID when the message has
+   * none. `timeoutMs` defaults to `Config.requestTimeout`; a `signal` stops the wait.
+   */
+  async requestPingMessage(payload: null, options: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<PingMessageReply2> {
+    const value = encodeTopicHubOutbound({ action: "ping", payload: payload });
+    const reply = await this.client.request(value, { request: "/ref", reply: "/ref", stringId: true }, options);
+    return decodePingMessageReply2(reply);
   }
 
   /** The next message. Rejects with `ClosedError` when the client stopped. */
@@ -402,6 +456,17 @@ export class TopicHubRoomTopicClient {
   /** Send `PostMessage`. */
   sendPostMessage(payload: PostPayload): void {
     this.send({ action: "post", payload: payload });
+  }
+
+  /**
+   * Send `EchoMessage` and wait for its reply, matched by the ID at
+   * `/ref` (GNA-T-0085). The client sets the ID when the message has
+   * none. `timeoutMs` defaults to `Config.requestTimeout`; a `signal` stops the wait.
+   */
+  async requestEchoMessage(payload: PostPayload, options: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<EchoMessageReply2> {
+    const value = encodeTopicHubRoomTopicOutbound({ action: "echo", payload: payload });
+    const reply = await this.client.request(value, { request: "/ref", reply: "/ref", stringId: true }, options);
+    return decodeEchoMessageReply2(reply);
   }
 
   /** The next message. Rejects with `ClosedError` when the client stopped. */

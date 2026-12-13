@@ -372,6 +372,9 @@ impl Model {
             if let Some(n) = &mut channel.outbound {
                 rename(n);
             }
+            for request in &mut channel.requests {
+                rename(&mut request.reply);
+            }
         }
         (model, warnings)
     }

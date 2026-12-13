@@ -121,6 +121,54 @@ impl ChatClient {
         self.send(&ChatOutbound::ReportMessage(payload))
     }
 
+    /// Send `PingMessage` and wait for its reply, matched by the ID at
+    /// `/ref` (GNA-T-0085). The client sets the ID when the message
+    /// has none. The timeout is `Config::request_timeout`.
+    pub async fn request_ping_message(&self, payload: ()) -> Result<PingMessageReply, Error> {
+        self.request_ping_message_with(payload, None).await
+    }
+
+    /// [`Self::request_ping_message`] with its own timeout.
+    pub async fn request_ping_message_with(
+        &self,
+        payload: (),
+        timeout: Option<std::time::Duration>,
+    ) -> Result<PingMessageReply, Error> {
+        let message = serde_json::to_value(ChatOutbound::PingMessage(payload))
+            .map_err(|e| Error::Encode(e.to_string()))?;
+        let correlation = super::runtime::Correlation {
+            request: "/ref".to_owned(),
+            reply: "/ref".to_owned(),
+            string_id: true,
+        };
+        let reply = self.inner.request(message, &correlation, timeout).await?;
+        serde_json::from_value(reply).map_err(|e| Error::Decode(e.to_string()))
+    }
+
+    /// Send `ReportMessage` and wait for its reply, matched by the ID at
+    /// `/ref` (GNA-T-0085). The client sets the ID when the message
+    /// has none. The timeout is `Config::request_timeout`.
+    pub async fn request_report_message(&self, payload: ReportPayload) -> Result<ReportMessageReply, Error> {
+        self.request_report_message_with(payload, None).await
+    }
+
+    /// [`Self::request_report_message`] with its own timeout.
+    pub async fn request_report_message_with(
+        &self,
+        payload: ReportPayload,
+        timeout: Option<std::time::Duration>,
+    ) -> Result<ReportMessageReply, Error> {
+        let message = serde_json::to_value(ChatOutbound::ReportMessage(payload))
+            .map_err(|e| Error::Encode(e.to_string()))?;
+        let correlation = super::runtime::Correlation {
+            request: "/ref".to_owned(),
+            reply: "/ref".to_owned(),
+            string_id: true,
+        };
+        let reply = self.inner.request(message, &correlation, timeout).await?;
+        serde_json::from_value(reply).map_err(|e| Error::Decode(e.to_string()))
+    }
+
     /// The next message, or `None` when the client stopped.
     pub async fn recv(&mut self) -> Option<Result<ChatInbound, Error>> {
         self.inner.recv().await
@@ -212,6 +260,30 @@ impl RoomTopicClient {
         self.send(&RoomTopicOutbound::PostMessage(payload))
     }
 
+    /// Send `EchoMessage` and wait for its reply, matched by the ID at
+    /// `/ref` (GNA-T-0085). The client sets the ID when the message
+    /// has none. The timeout is `Config::request_timeout`.
+    pub async fn request_echo_message(&self, payload: PostPayload) -> Result<EchoMessageReply, Error> {
+        self.request_echo_message_with(payload, None).await
+    }
+
+    /// [`Self::request_echo_message`] with its own timeout.
+    pub async fn request_echo_message_with(
+        &self,
+        payload: PostPayload,
+        timeout: Option<std::time::Duration>,
+    ) -> Result<EchoMessageReply, Error> {
+        let message = serde_json::to_value(RoomTopicOutbound::EchoMessage(payload))
+            .map_err(|e| Error::Encode(e.to_string()))?;
+        let correlation = super::runtime::Correlation {
+            request: "/ref".to_owned(),
+            reply: "/ref".to_owned(),
+            string_id: true,
+        };
+        let reply = self.inner.request(message, &correlation, timeout).await?;
+        serde_json::from_value(reply).map_err(|e| Error::Decode(e.to_string()))
+    }
+
     /// The next message, or `None` when the client stopped.
     pub async fn recv(&mut self) -> Option<Result<RoomTopicInbound, Error>> {
         self.inner.recv().await
@@ -296,6 +368,30 @@ impl TopicHubClient {
     /// Send `PingMessage`.
     pub fn send_ping_message(&self, payload: ()) -> Result<(), Error> {
         self.send(&TopicHubOutbound::PingMessage(payload))
+    }
+
+    /// Send `PingMessage` and wait for its reply, matched by the ID at
+    /// `/ref` (GNA-T-0085). The client sets the ID when the message
+    /// has none. The timeout is `Config::request_timeout`.
+    pub async fn request_ping_message(&self, payload: ()) -> Result<PingMessageReply2, Error> {
+        self.request_ping_message_with(payload, None).await
+    }
+
+    /// [`Self::request_ping_message`] with its own timeout.
+    pub async fn request_ping_message_with(
+        &self,
+        payload: (),
+        timeout: Option<std::time::Duration>,
+    ) -> Result<PingMessageReply2, Error> {
+        let message = serde_json::to_value(TopicHubOutbound::PingMessage(payload))
+            .map_err(|e| Error::Encode(e.to_string()))?;
+        let correlation = super::runtime::Correlation {
+            request: "/ref".to_owned(),
+            reply: "/ref".to_owned(),
+            string_id: true,
+        };
+        let reply = self.inner.request(message, &correlation, timeout).await?;
+        serde_json::from_value(reply).map_err(|e| Error::Decode(e.to_string()))
     }
 
     /// The next message, or `None` when the client stopped.
@@ -387,6 +483,30 @@ impl TopicHubRoomTopicClient {
     /// Send `PostMessage`.
     pub fn send_post_message(&self, payload: PostPayload) -> Result<(), Error> {
         self.send(&TopicHubRoomTopicOutbound::PostMessage(payload))
+    }
+
+    /// Send `EchoMessage` and wait for its reply, matched by the ID at
+    /// `/ref` (GNA-T-0085). The client sets the ID when the message
+    /// has none. The timeout is `Config::request_timeout`.
+    pub async fn request_echo_message(&self, payload: PostPayload) -> Result<EchoMessageReply2, Error> {
+        self.request_echo_message_with(payload, None).await
+    }
+
+    /// [`Self::request_echo_message`] with its own timeout.
+    pub async fn request_echo_message_with(
+        &self,
+        payload: PostPayload,
+        timeout: Option<std::time::Duration>,
+    ) -> Result<EchoMessageReply2, Error> {
+        let message = serde_json::to_value(TopicHubRoomTopicOutbound::EchoMessage(payload))
+            .map_err(|e| Error::Encode(e.to_string()))?;
+        let correlation = super::runtime::Correlation {
+            request: "/ref".to_owned(),
+            reply: "/ref".to_owned(),
+            string_id: true,
+        };
+        let reply = self.inner.request(message, &correlation, timeout).await?;
+        serde_json::from_value(reply).map_err(|e| Error::Decode(e.to_string()))
     }
 
     /// The next message, or `None` when the client stopped.

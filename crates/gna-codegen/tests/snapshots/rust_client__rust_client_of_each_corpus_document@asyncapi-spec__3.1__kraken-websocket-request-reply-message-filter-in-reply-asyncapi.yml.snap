@@ -114,6 +114,54 @@ impl CurrencyExchangeClient {
         self.send(&CurrencyExchangeOutbound::Unsubscribe(payload))
     }
 
+    /// Send `Ping` and wait for its reply, matched by the ID at
+    /// `/reqid` (GNA-T-0085). The client sets the ID when the message
+    /// has none. The timeout is `Config::request_timeout`.
+    pub async fn request_ping(&self, payload: Ping) -> Result<PingReply, Error> {
+        self.request_ping_with(payload, None).await
+    }
+
+    /// [`Self::request_ping`] with its own timeout.
+    pub async fn request_ping_with(
+        &self,
+        payload: Ping,
+        timeout: Option<std::time::Duration>,
+    ) -> Result<PingReply, Error> {
+        let message = serde_json::to_value(CurrencyExchangeOutbound::Ping(payload))
+            .map_err(|e| Error::Encode(e.to_string()))?;
+        let correlation = super::runtime::Correlation {
+            request: "/reqid".to_owned(),
+            reply: "/reqid".to_owned(),
+            string_id: false,
+        };
+        let reply = self.inner.request(message, &correlation, timeout).await?;
+        serde_json::from_value(reply).map_err(|e| Error::Decode(e.to_string()))
+    }
+
+    /// Send `Subscribe` and wait for its reply, matched by the ID at
+    /// `/reqid` (GNA-T-0085). The client sets the ID when the message
+    /// has none. The timeout is `Config::request_timeout`.
+    pub async fn request_subscribe(&self, payload: Subscribe) -> Result<SubscribeReply, Error> {
+        self.request_subscribe_with(payload, None).await
+    }
+
+    /// [`Self::request_subscribe`] with its own timeout.
+    pub async fn request_subscribe_with(
+        &self,
+        payload: Subscribe,
+        timeout: Option<std::time::Duration>,
+    ) -> Result<SubscribeReply, Error> {
+        let message = serde_json::to_value(CurrencyExchangeOutbound::Subscribe(payload))
+            .map_err(|e| Error::Encode(e.to_string()))?;
+        let correlation = super::runtime::Correlation {
+            request: "/reqid".to_owned(),
+            reply: "/reqid".to_owned(),
+            string_id: false,
+        };
+        let reply = self.inner.request(message, &correlation, timeout).await?;
+        serde_json::from_value(reply).map_err(|e| Error::Decode(e.to_string()))
+    }
+
     /// The next message, or `None` when the client stopped.
     pub async fn recv(&mut self) -> Option<Result<CurrencyExchangeInbound, Error>> {
         self.inner.recv().await

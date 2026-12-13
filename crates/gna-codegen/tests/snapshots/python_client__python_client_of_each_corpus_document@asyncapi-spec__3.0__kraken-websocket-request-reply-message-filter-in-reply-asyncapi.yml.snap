@@ -34,13 +34,15 @@ from urllib.parse import quote
 
 from pydantic import TypeAdapter, ValidationError
 
-from ._runtime import Client, Config, DecodeError, Dropped, Handshake, State, ws_base
+from ._runtime import Client, Config, Correlation, DecodeError, Dropped, Handshake, State, ws_base
 
 from .types import *  # noqa: F403
 
 
 _currency_exchange_inbound: TypeAdapter[CurrencyExchangeInbound] = TypeAdapter(CurrencyExchangeInbound)
 _currency_exchange_outbound: TypeAdapter[CurrencyExchangeOutbound] = TypeAdapter(CurrencyExchangeOutbound)
+_currency_exchange_request_ping_reply: TypeAdapter[PingReply] = TypeAdapter(PingReply)
+_currency_exchange_request_subscribe_reply: TypeAdapter[SubscribeReply] = TypeAdapter(SubscribeReply)
 
 
 class CurrencyExchangeClient:
@@ -123,6 +125,30 @@ class CurrencyExchangeClient:
     async def send_unsubscribe(self, payload: Unsubscribe) -> None:
         """Send `Unsubscribe`."""
         await self.send(payload)
+
+    async def request_ping(self, payload: Ping, *, timeout: float | None = None) -> PingReply:
+        """Send `Ping` and wait for its reply, matched by the ID at
+        `/reqid` (GNA-T-0085). The client sets the ID when the message has
+        none. `timeout` is in seconds; the default is `Config.request_timeout`."""
+        value = _currency_exchange_outbound.dump_python(payload, mode="json")
+        correlation = Correlation(request="/reqid", reply="/reqid", string_id=False)
+        reply = await self._client.request(value, correlation, timeout=timeout)
+        try:
+            return _currency_exchange_request_ping_reply.validate_python(reply)
+        except ValidationError as e:
+            raise DecodeError(str(e)) from e
+
+    async def request_subscribe(self, payload: Subscribe, *, timeout: float | None = None) -> SubscribeReply:
+        """Send `Subscribe` and wait for its reply, matched by the ID at
+        `/reqid` (GNA-T-0085). The client sets the ID when the message has
+        none. `timeout` is in seconds; the default is `Config.request_timeout`."""
+        value = _currency_exchange_outbound.dump_python(payload, mode="json")
+        correlation = Correlation(request="/reqid", reply="/reqid", string_id=False)
+        reply = await self._client.request(value, correlation, timeout=timeout)
+        try:
+            return _currency_exchange_request_subscribe_reply.validate_python(reply)
+        except ValidationError as e:
+            raise DecodeError(str(e)) from e
 
     async def recv(self) -> CurrencyExchangeInbound:
         """The next message. Raises `ClosedError` when the client stopped, or

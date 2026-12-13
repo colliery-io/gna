@@ -34,7 +34,7 @@ from urllib.parse import quote
 
 from pydantic import TypeAdapter, ValidationError
 
-from ._runtime import Client, Config, DecodeError, Dropped, Handshake, State, ws_base
+from ._runtime import Client, Config, Correlation, DecodeError, Dropped, Handshake, State, ws_base
 
 from .types import *  # noqa: F403
 
@@ -47,6 +47,8 @@ default here; a server with variables also has a `server_` function."""
 
 _chat_inbound: TypeAdapter[ChatInbound] = TypeAdapter(ChatInbound)
 _chat_outbound: TypeAdapter[ChatOutbound] = TypeAdapter(ChatOutbound)
+_chat_request_ping_message_reply: TypeAdapter[PingMessageReply] = TypeAdapter(PingMessageReply)
+_chat_request_report_message_reply: TypeAdapter[ReportMessageReply] = TypeAdapter(ReportMessageReply)
 
 
 class ChatClient:
@@ -130,6 +132,30 @@ class ChatClient:
         """Send `ReportMessage`."""
         await self.send(ChatOutboundReportMessage(payload=payload))
 
+    async def request_ping_message(self, payload: None, *, timeout: float | None = None) -> PingMessageReply:
+        """Send `PingMessage` and wait for its reply, matched by the ID at
+        `/ref` (GNA-T-0085). The client sets the ID when the message has
+        none. `timeout` is in seconds; the default is `Config.request_timeout`."""
+        value = _chat_outbound.dump_python(ChatOutboundPingMessage(payload=payload), mode="json")
+        correlation = Correlation(request="/ref", reply="/ref", string_id=True)
+        reply = await self._client.request(value, correlation, timeout=timeout)
+        try:
+            return _chat_request_ping_message_reply.validate_python(reply)
+        except ValidationError as e:
+            raise DecodeError(str(e)) from e
+
+    async def request_report_message(self, payload: ReportPayload, *, timeout: float | None = None) -> ReportMessageReply:
+        """Send `ReportMessage` and wait for its reply, matched by the ID at
+        `/ref` (GNA-T-0085). The client sets the ID when the message has
+        none. `timeout` is in seconds; the default is `Config.request_timeout`."""
+        value = _chat_outbound.dump_python(ChatOutboundReportMessage(payload=payload), mode="json")
+        correlation = Correlation(request="/ref", reply="/ref", string_id=True)
+        reply = await self._client.request(value, correlation, timeout=timeout)
+        try:
+            return _chat_request_report_message_reply.validate_python(reply)
+        except ValidationError as e:
+            raise DecodeError(str(e)) from e
+
     async def recv(self) -> ChatInbound:
         """The next message. Raises `ClosedError` when the client stopped, or
         `DecodeError` when a message does not decode and
@@ -160,6 +186,7 @@ class ChatClient:
 
 _room_topic_inbound: TypeAdapter[RoomTopicInbound] = TypeAdapter(RoomTopicInbound)
 _room_topic_outbound: TypeAdapter[RoomTopicOutbound] = TypeAdapter(RoomTopicOutbound)
+_room_topic_request_echo_message_reply: TypeAdapter[EchoMessageReply] = TypeAdapter(EchoMessageReply)
 
 
 class RoomTopicClient:
@@ -239,6 +266,18 @@ class RoomTopicClient:
         """Send `PostMessage`."""
         await self.send(RoomTopicOutboundPostMessage(payload=payload))
 
+    async def request_echo_message(self, payload: PostPayload, *, timeout: float | None = None) -> EchoMessageReply:
+        """Send `EchoMessage` and wait for its reply, matched by the ID at
+        `/ref` (GNA-T-0085). The client sets the ID when the message has
+        none. `timeout` is in seconds; the default is `Config.request_timeout`."""
+        value = _room_topic_outbound.dump_python(RoomTopicOutboundEchoMessage(payload=payload), mode="json")
+        correlation = Correlation(request="/ref", reply="/ref", string_id=True)
+        reply = await self._client.request(value, correlation, timeout=timeout)
+        try:
+            return _room_topic_request_echo_message_reply.validate_python(reply)
+        except ValidationError as e:
+            raise DecodeError(str(e)) from e
+
     async def recv(self) -> RoomTopicInbound:
         """The next message. Raises `ClosedError` when the client stopped, or
         `DecodeError` when a message does not decode and
@@ -269,6 +308,7 @@ class RoomTopicClient:
 
 _topic_hub_inbound: TypeAdapter[TopicHubInbound] = TypeAdapter(TopicHubInbound)
 _topic_hub_outbound: TypeAdapter[TopicHubOutbound] = TypeAdapter(TopicHubOutbound)
+_topic_hub_request_ping_message_reply: TypeAdapter[PingMessageReply2] = TypeAdapter(PingMessageReply2)
 
 
 class TopicHubClient:
@@ -344,6 +384,18 @@ class TopicHubClient:
         """Send `PingMessage`."""
         await self.send(TopicHubOutboundPingMessage(payload=payload))
 
+    async def request_ping_message(self, payload: None, *, timeout: float | None = None) -> PingMessageReply2:
+        """Send `PingMessage` and wait for its reply, matched by the ID at
+        `/ref` (GNA-T-0085). The client sets the ID when the message has
+        none. `timeout` is in seconds; the default is `Config.request_timeout`."""
+        value = _topic_hub_outbound.dump_python(TopicHubOutboundPingMessage(payload=payload), mode="json")
+        correlation = Correlation(request="/ref", reply="/ref", string_id=True)
+        reply = await self._client.request(value, correlation, timeout=timeout)
+        try:
+            return _topic_hub_request_ping_message_reply.validate_python(reply)
+        except ValidationError as e:
+            raise DecodeError(str(e)) from e
+
     async def recv(self) -> TopicHubInbound:
         """The next message. Raises `ClosedError` when the client stopped, or
         `DecodeError` when a message does not decode and
@@ -374,6 +426,7 @@ class TopicHubClient:
 
 _topic_hub_room_topic_inbound: TypeAdapter[TopicHubRoomTopicInbound] = TypeAdapter(TopicHubRoomTopicInbound)
 _topic_hub_room_topic_outbound: TypeAdapter[TopicHubRoomTopicOutbound] = TypeAdapter(TopicHubRoomTopicOutbound)
+_topic_hub_room_topic_request_echo_message_reply: TypeAdapter[EchoMessageReply2] = TypeAdapter(EchoMessageReply2)
 
 
 class TopicHubRoomTopicClient:
@@ -452,6 +505,18 @@ class TopicHubRoomTopicClient:
     async def send_post_message(self, payload: PostPayload) -> None:
         """Send `PostMessage`."""
         await self.send(TopicHubRoomTopicOutboundPostMessage(payload=payload))
+
+    async def request_echo_message(self, payload: PostPayload, *, timeout: float | None = None) -> EchoMessageReply2:
+        """Send `EchoMessage` and wait for its reply, matched by the ID at
+        `/ref` (GNA-T-0085). The client sets the ID when the message has
+        none. `timeout` is in seconds; the default is `Config.request_timeout`."""
+        value = _topic_hub_room_topic_outbound.dump_python(TopicHubRoomTopicOutboundEchoMessage(payload=payload), mode="json")
+        correlation = Correlation(request="/ref", reply="/ref", string_id=True)
+        reply = await self._client.request(value, correlation, timeout=timeout)
+        try:
+            return _topic_hub_room_topic_request_echo_message_reply.validate_python(reply)
+        except ValidationError as e:
+            raise DecodeError(str(e)) from e
 
     async def recv(self) -> TopicHubRoomTopicInbound:
         """The next message. Raises `ClosedError` when the client stopped, or

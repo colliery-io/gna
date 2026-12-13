@@ -409,6 +409,8 @@ struct ClientView {
     inbound: Option<String>,
     outbound: Option<String>,
     sends: Vec<SendView>,
+    /// `requestX` methods (GNA-T-0085).
+    requests: Vec<RequestView>,
     stop_codes: Vec<u16>,
     /// Close codes that end the client with no error.
     end_codes: Vec<u16>,
@@ -416,6 +418,22 @@ struct ClientView {
     max_message_bytes: Option<u64>,
     /// The TS expression that says whether `value` goes in a binary frame.
     binary_expr: String,
+}
+
+/// A `requestX` method (GNA-T-0085).
+#[derive(Serialize)]
+struct RequestView {
+    method: String,
+    variant: String,
+    ty: Option<String>,
+    /// The expression of the message to send, as in `sendX`.
+    expr: String,
+    reply: String,
+    /// The JSON pointers as TS literals, and as text for docs.
+    request: String,
+    reply_pointer: String,
+    pointer: String,
+    string_id: &'static str,
 }
 
 #[derive(Serialize)]
@@ -609,6 +627,31 @@ pub fn client_with(
                 }
             }
         }
+        let mut used_requests = std::collections::HashSet::new();
+        let requests: Vec<RequestView> = channel
+            .requests
+            .iter()
+            .filter_map(|r| {
+                let send = sends.iter().find(|s: &&SendView| s.variant == r.variant)?;
+                imports.insert(format!("type {}", r.reply));
+                imports.insert(format!("decode{}", r.reply));
+                Some(RequestView {
+                    method: camel(&format!("request_{}", r.variant), &mut used_requests),
+                    variant: r.variant.clone(),
+                    ty: send.ty.clone(),
+                    expr: match (&send.wrap, &send.ty) {
+                        (Some(wrap), _) => wrap.clone(),
+                        (None, Some(_)) => "payload".into(),
+                        (None, None) => send.make.clone(),
+                    },
+                    reply: r.reply.clone(),
+                    request: ts_str(&r.request_pointer),
+                    reply_pointer: ts_str(&r.reply_pointer),
+                    pointer: r.request_pointer.replace("*/", "*\\/"),
+                    string_id: if r.string_id { "true" } else { "false" },
+                })
+            })
+            .collect();
         let description = ir
             .channels
             .iter()
@@ -624,6 +667,7 @@ pub fn client_with(
             inbound: channel.inbound.clone(),
             outbound: channel.outbound.clone(),
             sends,
+            requests,
             stop_codes: channel.stop_close_codes.clone(),
             end_codes: channel.end_close_codes.clone(),
             max_message_bytes: channel.max_message_bytes,

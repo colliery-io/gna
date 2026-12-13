@@ -606,6 +606,8 @@ struct ClientView {
     has_inbound: bool,
     has_outbound: bool,
     sends: Vec<SendView>,
+    /// `request_x` methods (GNA-T-0085).
+    requests: Vec<RequestView>,
     stop_codes: Vec<u16>,
     /// Close codes that end the client with no error.
     end_codes: Vec<u16>,
@@ -643,6 +645,22 @@ struct SendView {
     method: String,
     variant: String,
     ty: Option<String>,
+}
+
+/// A `request_x` method: send a message and wait for its reply
+/// (GNA-T-0085).
+#[derive(Serialize)]
+struct RequestView {
+    method: String,
+    variant: String,
+    ty: Option<String>,
+    /// The reply union type.
+    reply: String,
+    /// The JSON pointers as Rust string literals, and as text for docs.
+    request: String,
+    reply_pointer: String,
+    pointer: String,
+    string_id: bool,
 }
 
 /// The `client.rs` module of the Rust SDK.
@@ -707,6 +725,27 @@ pub fn client_with(
             }
             _ => Vec::new(),
         };
+        let mut used_requests = HashSet::new();
+        let requests = channel
+            .requests
+            .iter()
+            .filter_map(|r| {
+                let send = sends.iter().find(|s| s.variant == r.variant)?;
+                Some(RequestView {
+                    method: unique_field(
+                        &format!("request_{}", r.variant.to_snake_case()),
+                        &mut used_requests,
+                    ),
+                    variant: r.variant.clone(),
+                    ty: send.ty.clone(),
+                    reply: r.reply.clone(),
+                    request: format!("{:?}", r.request_pointer),
+                    reply_pointer: format!("{:?}", r.reply_pointer),
+                    pointer: r.request_pointer.clone(),
+                    string_id: r.string_id,
+                })
+            })
+            .collect();
         let description = ir
             .channels
             .iter()
@@ -730,6 +769,7 @@ pub fn client_with(
             has_inbound: channel.inbound.is_some(),
             has_outbound: channel.outbound.is_some(),
             sends,
+            requests,
             stop_codes: channel.stop_close_codes.clone(),
             end_codes: channel.end_close_codes.clone(),
             max_message_bytes: channel.max_message_bytes,

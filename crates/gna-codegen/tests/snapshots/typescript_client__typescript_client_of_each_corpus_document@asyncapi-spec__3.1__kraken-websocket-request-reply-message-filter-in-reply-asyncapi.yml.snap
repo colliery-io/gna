@@ -37,11 +37,15 @@ input_file: corpus/asyncapi-spec/3.1/kraken-websocket-request-reply-message-filt
 import { Client, wsBase, type Config, type Dropped, type Handshake, type State } from "./runtime.js";
 import {
   decodeCurrencyExchangeInbound,
+  decodePingReply,
+  decodeSubscribeReply,
   encodeCurrencyExchangeOutbound,
   type CurrencyExchangeInbound,
   type CurrencyExchangeOutbound,
   type Ping,
+  type PingReply,
   type Subscribe,
+  type SubscribeReply,
   type Unsubscribe,
 } from "./types.js";
 
@@ -119,6 +123,28 @@ export class CurrencyExchangeClient {
   /** Send `Unsubscribe`. */
   sendUnsubscribe(payload: Unsubscribe): void {
     this.send({ ...payload, event: "unsubscribe" });
+  }
+
+  /**
+   * Send `Ping` and wait for its reply, matched by the ID at
+   * `/reqid` (GNA-T-0085). The client sets the ID when the message has
+   * none. `timeoutMs` defaults to `Config.requestTimeout`; a `signal` stops the wait.
+   */
+  async requestPing(payload: Ping, options: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<PingReply> {
+    const value = encodeCurrencyExchangeOutbound({ ...payload, event: "ping" });
+    const reply = await this.client.request(value, { request: "/reqid", reply: "/reqid", stringId: false }, options);
+    return decodePingReply(reply);
+  }
+
+  /**
+   * Send `Subscribe` and wait for its reply, matched by the ID at
+   * `/reqid` (GNA-T-0085). The client sets the ID when the message has
+   * none. `timeoutMs` defaults to `Config.requestTimeout`; a `signal` stops the wait.
+   */
+  async requestSubscribe(payload: Subscribe, options: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<SubscribeReply> {
+    const value = encodeCurrencyExchangeOutbound({ ...payload, event: "subscribe" });
+    const reply = await this.client.request(value, { request: "/reqid", reply: "/reqid", stringId: false }, options);
+    return decodeSubscribeReply(reply);
   }
 
   /** The next message. Rejects with `ClosedError` when the client stopped. */
