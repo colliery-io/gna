@@ -140,6 +140,30 @@ class Correlation:
     """A string ID (a UUID) when the client makes one; else an integer."""
 
 
+@dataclass(frozen=True)
+class InOrder:
+    """How an in-order reply is known: the value of its `tag` property is one of
+    `values`. No tag: each inbound value is a reply (GNA-T-0088)."""
+
+    tag: str | None
+    values: tuple[Any, ...] = ()
+
+
+_FIFO_KEY = "fifo#"
+"""The key of an in-order request in the outbox. A JSON ID never starts so."""
+
+
+class _FifoWaiting:
+    """An in-order request. `future` is None once it timed out or was cancelled
+    after it went out: it keeps its place for its late reply."""
+
+    def __init__(self, ident: int, replies: InOrder, future: asyncio.Future[Any]) -> None:
+        self.ident = ident
+        self.replies = replies
+        self.future: asyncio.Future[Any] | None = future
+        self.sent = False
+
+
 class _Waiting:
     """A request that waits for its reply."""
 
@@ -366,6 +390,8 @@ class Client:
         self._expired: deque[tuple[str, str]] = deque(maxlen=256)
         self._counter = 0
         self._late_replies = 0
+        # In-order requests, oldest first (GNA-T-0088).
+        self._fifo: deque[_FifoWaiting] = deque()
         self._inbound: asyncio.Queue[object] = asyncio.Queue()
         self._dropped_outbound = 0
         self._dropped_inbound = 0
@@ -471,6 +497,43 @@ class Client:
                 del self._waiting[key]
                 self._expired.append((key, correlation.reply))
 
+    async def request_in_order(
+        self, message: Any, replies: InOrder, *, timeout: float | None = None
+    ) -> Any:
+        """Send a request whose reply comes in order, with no correlation ID
+        (GNA-T-0088): the next inbound value that `replies` matches answers the
+        oldest waiting request. A request that timed out keeps its place, so
+        its late reply goes to `recv`. Timeouts, reconnects and close work as
+        for `request`."""
+        if self._closed:
+            raise ClosedError("the client is closed")
+        try:
+            text = json.dumps(message)
+        except (TypeError, ValueError) as e:
+            raise EncodeError(str(e)) from e
+        self._counter += 1
+        future: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
+        entry = _FifoWaiting(self._counter, replies, future)
+        key = f"{_FIFO_KEY}{entry.ident}"
+        self._fifo.append(entry)
+        try:
+            self._enqueue(text, False, key)
+        except GnaError:
+            self._fifo.remove(entry)
+            raise
+        limit = self._config.request_timeout if timeout is None else timeout
+        try:
+            return await asyncio.wait_for(future, limit)
+        except asyncio.TimeoutError:
+            raise RequestTimeoutError(f"no reply within {limit} s") from None
+        finally:
+            if entry in self._fifo:
+                if entry.sent:
+                    entry.future = None
+                else:
+                    self._fifo.remove(entry)
+                    self._outbox = deque(o for o in self._outbox if o[2] != key)
+
     def _next_id(self, string_id: bool) -> Any:
         self._counter += 1
         return str(uuid.uuid4()) if string_id else self._counter
@@ -478,8 +541,21 @@ class Client:
     def _take_reply(self, value: Any) -> bool:
         """Give an inbound value to its request, when it is a reply. A late reply
         is counted and goes on to `recv`."""
-        if not self._waiting and not self._expired:
+        if not self._waiting and not self._expired and not self._fifo:
             return False
+        # In order (GNA-T-0088): a value of a reply type answers the oldest
+        # request.
+        if self._fifo:
+            front = self._fifo[0]
+            tag = front.replies.tag
+            if tag is None or (isinstance(value, dict) and value.get(tag) in front.replies.values):
+                self._fifo.popleft()
+                if front.future is None:
+                    self._late_replies += 1
+                    return False
+                if not front.future.done():
+                    front.future.set_result(value)
+                return True
         for pointer in {w.reply for w in self._waiting.values()}:
             ident = _pointer_get(value, pointer)
             if ident is None:
@@ -509,6 +585,12 @@ class Client:
             del self._waiting[key]
             if not waiting.future.done():
                 waiting.future.set_exception(error)
+        for entry in list(self._fifo):
+            if sent_only and not entry.sent:
+                continue
+            self._fifo.remove(entry)
+            if entry.future is not None and not entry.future.done():
+                entry.future.set_exception(error)
 
     async def try_send(self, message: Any, *, binary: bool = False) -> bool:
         """Send only when connected. False when not connected: the caller can
@@ -773,6 +855,10 @@ class Client:
                     self._outbox.popleft()
                     if key is not None and key in self._waiting:
                         self._waiting[key].sent = True
+                    elif key is not None and key.startswith(_FIFO_KEY):
+                        for entry in self._fifo:
+                            if f"{_FIFO_KEY}{entry.ident}" == key:
+                                entry.sent = True
                 self._wake.clear()
                 if self._outbox:
                     continue

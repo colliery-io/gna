@@ -1316,3 +1316,104 @@ async fn a_reply_skips_a_full_receiver_that_drops() {
     assert_eq!(reply["username"], "me");
     assert_eq!(client.dropped().inbound, 1);
 }
+
+// In order, with no correlation ID (GNA-T-0088): an echoed chat message is
+// the reply.
+
+use gna_runtime::InOrder;
+
+fn echoes() -> InOrder {
+    InOrder {
+        tag: Some("type".into()),
+        values: vec![json!("chat.message")],
+    }
+}
+
+#[tokio::test]
+async fn in_order_replies_match_requests_in_order() {
+    let script = Script {
+        connections: vec![ConnectionScript {
+            on_connect: vec![Step::Later {
+                ms: 50,
+                steps: vec![Step::Send(join("push"))],
+            }],
+            // Immediate echoes: the mock answers in the order it reads.
+            replies: vec![reply("chat.message", vec![Step::Echo])],
+            ..Default::default()
+        }],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let mut client = client(&mock, |c| c).await;
+    let replies = echoes();
+    let (a, b) = tokio::join!(
+        client.request_in_order(chat_message(Some("a")), &replies, None),
+        client.request_in_order(chat_message(Some("b")), &replies, None),
+    );
+    assert_eq!(a.unwrap()["text"], "a");
+    assert_eq!(b.unwrap()["text"], "b");
+    // A message that is not a reply type goes to recv.
+    assert_eq!(next(&mut client).await["username"], "push");
+}
+
+#[tokio::test]
+async fn an_in_order_request_that_timed_out_keeps_its_place() {
+    let mock = Mock::start(
+        chat_ir(),
+        replies(vec![reply(
+            "chat.message",
+            vec![Step::Later {
+                ms: 300,
+                steps: vec![Step::Echo],
+            }],
+        )]),
+    )
+    .await
+    .unwrap();
+    let mut client = client(&mock, |c| c).await;
+    let a = client
+        .request_in_order(
+            chat_message(Some("a")),
+            &echoes(),
+            Some(Duration::from_millis(100)),
+        )
+        .await;
+    assert_eq!(a, Err(Error::Timeout));
+    // B must get its own reply, not the late reply of A.
+    let b = client
+        .request_in_order(chat_message(Some("b")), &echoes(), None)
+        .await
+        .unwrap();
+    assert_eq!(b["text"], "b");
+    assert_eq!(next(&mut client).await["text"], "a");
+    assert_eq!(client.dropped().late_replies, 1);
+}
+
+#[tokio::test]
+async fn a_drop_fails_the_in_order_requests_in_flight() {
+    let script = Script {
+        connections: vec![
+            ConnectionScript {
+                replies: vec![reply(
+                    "chat.message",
+                    vec![Step::Later {
+                        ms: 100,
+                        steps: vec![Step::Drop],
+                    }],
+                )],
+                ..Default::default()
+            },
+            ConnectionScript::default(),
+        ],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let client = client(&mock, |c| c).await;
+    let replies = echoes();
+    let (a, b) = tokio::join!(
+        client.request_in_order(chat_message(Some("a")), &replies, None),
+        client.request_in_order(chat_message(Some("b")), &replies, None),
+    );
+    assert_eq!(
+        (a, b),
+        (Err(Error::ConnectionLost), Err(Error::ConnectionLost))
+    );
+}

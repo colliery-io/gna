@@ -145,6 +145,19 @@ operations:
       - $ref: '#/channels/reactor/messages/getState'
       - $ref: '#/channels/reactor/messages/pause'
       - $ref: '#/channels/reactor/messages/resume'
+    # The server answers each command with one frame, in order, with no
+    # correlation ID: the generated clients match replies in order
+    # (GNA-T-0088).
+    x-gna-reply-order: fifo
+    reply:
+      channel:
+        $ref: '#/channels/reactor'
+      messages:
+        - $ref: '#/channels/reactor/messages/fired'
+        - $ref: '#/channels/reactor/messages/state'
+        - $ref: '#/channels/reactor/messages/paused'
+        - $ref: '#/channels/reactor/messages/resumed'
+        - $ref: '#/channels/reactor/messages/error'
   sendReactorResponse:
     action: send
     channel:

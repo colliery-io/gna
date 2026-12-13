@@ -162,6 +162,7 @@ impl ConnStream {
 - `GnaError`
 - `Handshake`
 - `Heartbeat`
+- `InOrder`
 - `MessageTooLargeError`
 - `ReadError`
 - `RefusedError`
@@ -170,7 +171,7 @@ impl ConnStream {
 - `ws_base`
 <!-- runtime-python:end -->
 
-The generated client calls these members of `Client`: `connect` (a class method), `send`, `try_send`, `request`, `recv`, `close`, `state`, `dropped`, `handshake` and `skip_undecodable`. `Config` must be a dataclass with `stop_on_close`, `end_on_close` and `max_message_bytes`, because the client sets them with `dataclasses.replace`. `max_message_bytes` is `None` when the caller did not set it: the client then sets the document's value.
+The generated client calls these members of `Client`: `connect` (a class method), `send`, `try_send`, `request`, `request_in_order`, `recv`, `close`, `state`, `dropped`, `handshake` and `skip_undecodable`. `Config` must be a dataclass with `stop_on_close`, `end_on_close` and `max_message_bytes`, because the client sets them with `dataclasses.replace`. `max_message_bytes` is `None` when the caller did not set it: the client then sets the document's value.
 
 ### TypeScript
 
@@ -308,6 +309,10 @@ Copied as they are: `runtime/mod.rs`, `runtime/native.rs`, `runtime/browser.rs`.
 | `clients[].path` | string |
 | `clients[].requests` | list |
 | `clients[].requests[]` | map |
+| `clients[].requests[].fifo` | bool |
+| `clients[].requests[].fifo_tag` | string |
+| `clients[].requests[].fifo_values` | list |
+| `clients[].requests[].fifo_values[]` | string |
 | `clients[].requests[].method` | string |
 | `clients[].requests[].pointer` | string |
 | `clients[].requests[].reply` | string |
@@ -441,6 +446,10 @@ Copied as they are: `_runtime/__init__.py`, `_runtime/_client.py`.
 | `clients[].requests[]` | map |
 | `clients[].requests[].adapter` | string |
 | `clients[].requests[].expr` | string |
+| `clients[].requests[].fifo` | bool |
+| `clients[].requests[].fifo_tag` | string |
+| `clients[].requests[].fifo_values` | list |
+| `clients[].requests[].fifo_values[]` | string |
 | `clients[].requests[].method` | string |
 | `clients[].requests[].pointer` | string |
 | `clients[].requests[].reply` | string |
@@ -578,6 +587,10 @@ Copied as they are: `runtime.ts`.
 | `clients[].requests` | list |
 | `clients[].requests[]` | map |
 | `clients[].requests[].expr` | string |
+| `clients[].requests[].fifo` | bool |
+| `clients[].requests[].fifo_tag` | string |
+| `clients[].requests[].fifo_values` | list |
+| `clients[].requests[].fifo_values[]` | string |
 | `clients[].requests[].method` | string |
 | `clients[].requests[].pointer` | string |
 | `clients[].requests[].reply` | string |

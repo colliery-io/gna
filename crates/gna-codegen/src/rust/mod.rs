@@ -661,6 +661,11 @@ struct RequestView {
     reply_pointer: String,
     pointer: String,
     string_id: bool,
+    /// In order, with no correlation ID (GNA-T-0088): the tag literal and the
+    /// tag values as JSON.
+    fifo: bool,
+    fifo_tag: Option<String>,
+    fifo_values: Vec<String>,
 }
 
 /// The `client.rs` module of the Rust SDK.
@@ -743,6 +748,9 @@ pub fn client_with(
                     reply_pointer: format!("{:?}", r.reply_pointer),
                     pointer: r.request_pointer.clone(),
                     string_id: r.string_id,
+                    fifo: r.fifo,
+                    fifo_tag: r.reply_tag.as_ref().map(|t| format!("{t:?}")),
+                    fifo_values: r.reply_tag_values.iter().map(|v| v.to_string()).collect(),
                 })
             })
             .collect();

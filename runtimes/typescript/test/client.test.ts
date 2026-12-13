@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import {
-  AuthStopError, BufferFullError, DecodeError, MessageTooLargeError, RequestTimeoutError, ConnectionLostError, DuplicateIdError, type Correlation, Client, type WebSocketConstructor, ClosedByServerError, ClosedError, ConnectError, GaveUpError, backoffDelay, basic, bearer, wsBase, type Backoff, type State,
+  AuthStopError, BufferFullError, DecodeError, MessageTooLargeError, RequestTimeoutError, ConnectionLostError, DuplicateIdError, type Correlation, type InOrder, Client, type WebSocketConstructor, ClosedByServerError, ClosedError, ConnectError, GaveUpError, backoffDelay, basic, bearer, wsBase, type Backoff, type State,
 } from "../src/index.js";
 import { Mock, connections, received } from "./mock.js";
 
@@ -745,6 +745,63 @@ test("a reply skips a full receiver that drops", async () => {
     const reply = (await within(client.request(join("me"), byUsername))) as any;
     assert.equal(reply.username, "me");
     assert.equal(client.dropped.inbound, 1);
+  } finally {
+    mock.stop();
+  }
+});
+
+// In order, with no correlation ID (GNA-T-0088): an echoed chat message is the reply.
+const echoes: InOrder = { tag: "type", values: ["chat.message"] };
+
+test("in-order replies match requests in order", async () => {
+  const mock = await Mock.start({
+    connections: [
+      {
+        on_connect: [{ later: { ms: 50, steps: [{ send: join("push") }] } }],
+        // Immediate echoes: the mock answers in the order it reads.
+        replies: [{ tag: "chat.message", steps: ["echo"] }],
+      },
+    ],
+  });
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: FAST });
+    const [a, b] = (await within(
+      Promise.all([client.requestInOrder(chatMessage("a"), echoes), client.requestInOrder(chatMessage("b"), echoes)]),
+    )) as any[];
+    assert.deepEqual([a.text, b.text], ["a", "b"]);
+    assert.equal(((await within(client.recv())) as any).username, "push");
+  } finally {
+    mock.stop();
+  }
+});
+
+test("an in-order request that timed out keeps its place", async () => {
+  const mock = await Mock.start(replies(["chat.message", [{ later: { ms: 300, steps: ["echo"] } }]]));
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: FAST });
+    await assert.rejects(client.requestInOrder(chatMessage("a"), echoes, { timeoutMs: 100 }), (e: unknown) => e instanceof RequestTimeoutError);
+    const b = (await within(client.requestInOrder(chatMessage("b"), echoes))) as any;
+    assert.equal(b.text, "b");
+    assert.equal(((await within(client.recv())) as any).text, "a");
+    assert.equal(client.dropped.lateReplies, 1);
+  } finally {
+    mock.stop();
+  }
+});
+
+test("a drop fails the in-order requests in flight", async () => {
+  const mock = await Mock.start({
+    connections: [{ replies: [{ tag: "chat.message", steps: [{ later: { ms: 100, steps: ["drop"] } }] }] }, {}],
+  });
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: FAST });
+    const results = await within(
+      Promise.allSettled([client.requestInOrder(chatMessage("a"), echoes), client.requestInOrder(chatMessage("b"), echoes)]),
+    );
+    for (const r of results) {
+      assert.equal(r.status, "rejected");
+      assert.ok((r as PromiseRejectedResult).reason instanceof ConnectionLostError, String((r as PromiseRejectedResult).reason));
+    }
   } finally {
     mock.stop();
   }

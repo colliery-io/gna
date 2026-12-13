@@ -166,6 +166,14 @@ pub struct RequestModel {
     pub string_id: bool,
     /// The request schema requires the ID field.
     pub id_required: bool,
+    /// `x-gna-reply-order: fifo`: replies match requests in order, with no
+    /// correlation ID; the pointers are empty (GNA-T-0088).
+    pub fifo: bool,
+    /// For `fifo`: the tag property of the reply union, and the tag value of
+    /// each reply message. An inbound message with one of these values is a
+    /// reply. No tag: each inbound message is a reply.
+    pub reply_tag: Option<String>,
+    pub reply_tag_values: Vec<Value>,
 }
 
 /// Why the model cannot be built.
@@ -921,21 +929,26 @@ impl Builder<'_> {
                     .and_then(|c| c.location.strip_prefix("$message.payload#"))
                     .map(str::to_owned)
             };
-            let Some(reply_pointer) = reply.messages.iter().find_map(|k| pointer(k)) else {
+            let reply_pointer = reply.messages.iter().find_map(|k| pointer(k));
+            if reply_pointer.is_none() && !reply.fifo {
                 warnings.push(skip(
-                    "the reply messages have no `correlationId` in the payload".to_owned(),
+                    "the reply messages have no `correlationId` in the payload (`x-gna-reply-order: fifo` matches replies in order)".to_owned(),
                 ));
                 continue;
-            };
+            }
             let (Some(inbound), Some(outbound)) = (inbound, outbound) else {
                 continue;
             };
             for key in &op.messages {
-                let Some(request_pointer) = pointer(key) else {
-                    warnings.push(skip(format!(
-                        "message `{key}` has no `correlationId` in the payload"
-                    )));
-                    continue;
+                let request_pointer = match (reply.fifo, pointer(key)) {
+                    (true, _) => String::new(),
+                    (false, Some(p)) => p,
+                    (false, None) => {
+                        warnings.push(skip(format!(
+                            "message `{key}` has no `correlationId` in the payload"
+                        )));
+                        continue;
+                    }
                 };
                 if out.iter().any(|r: &RequestModel| &r.message == key) {
                     continue;
@@ -946,21 +959,47 @@ impl Builder<'_> {
                 ) else {
                     continue;
                 };
-                let (string_id, id_required) = channel
-                    .messages
+                let (string_id, id_required) = if reply.fifo {
+                    (false, false)
+                } else {
+                    channel
+                        .messages
+                        .iter()
+                        .find(|m| &m.key == key)
+                        .and_then(|m| m.payload.as_ref())
+                        .map(|p| self.id_field(p, &request_pointer))
+                        .unwrap_or((true, false))
+                };
+                let (reply_tag, reply_tag_values) = match self
+                    .types
                     .iter()
-                    .find(|m| &m.key == key)
-                    .and_then(|m| m.payload.as_ref())
-                    .map(|p| self.id_field(p, &request_pointer))
-                    .unwrap_or((true, false));
+                    .find(|t| t.name == reply_type)
+                    .map(|t| &t.body)
+                {
+                    Some(TypeBody::Tagged { tag, variants, .. }) => (
+                        tag.clone(),
+                        variants
+                            .iter()
+                            .filter_map(|v| v.tag_value.clone())
+                            .collect(),
+                    ),
+                    _ => (None, Vec::new()),
+                };
                 out.push(RequestModel {
                     message: key.clone(),
                     variant,
                     reply: reply_type,
                     request_pointer,
-                    reply_pointer: reply_pointer.clone(),
+                    reply_pointer: if reply.fifo {
+                        String::new()
+                    } else {
+                        reply_pointer.clone().unwrap_or_default()
+                    },
                     string_id,
                     id_required,
+                    fifo: reply.fifo,
+                    reply_tag,
+                    reply_tag_values,
                 });
             }
         }

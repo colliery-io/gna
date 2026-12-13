@@ -243,6 +243,10 @@ pub struct Reply {
     /// `$message.header#/replyTo`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub address: Option<String>,
+    /// `x-gna-reply-order: fifo` on the operation: the server answers each
+    /// request in order, with no correlation ID (GNA-T-0088).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fifo: bool,
 }
 
 /// The WebSocket frame type of a message. The payload is JSON either way.

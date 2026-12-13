@@ -34,7 +34,7 @@ from urllib.parse import quote
 
 from pydantic import TypeAdapter, ValidationError
 
-from ._runtime import Client, Config, Correlation, DecodeError, Dropped, Handshake, State, ws_base
+from ._runtime import Client, Config, Correlation, DecodeError, Dropped, Handshake, InOrder, State, ws_base
 
 from .types import *  # noqa: F403
 
@@ -277,6 +277,11 @@ class DeliveryClient:
 
 _reactor_inbound: TypeAdapter[ReactorInbound] = TypeAdapter(ReactorInbound)
 _reactor_outbound: TypeAdapter[ReactorOutbound] = TypeAdapter(ReactorOutbound)
+_reactor_request_force_fire_reply: TypeAdapter[ForceFireReply] = TypeAdapter(ForceFireReply)
+_reactor_request_fire_with_reply: TypeAdapter[FireWithReply] = TypeAdapter(FireWithReply)
+_reactor_request_get_state_reply: TypeAdapter[GetStateReply] = TypeAdapter(GetStateReply)
+_reactor_request_pause_reply: TypeAdapter[PauseReply] = TypeAdapter(PauseReply)
+_reactor_request_resume_reply: TypeAdapter[ResumeReply] = TypeAdapter(ResumeReply)
 
 
 class ReactorClient:
@@ -369,6 +374,66 @@ class ReactorClient:
     async def send_resume(self, payload: ReactorResume) -> None:
         """Send `Resume`."""
         await self.send(payload)
+
+    async def request_force_fire(self, payload: ReactorForceFire, *, timeout: float | None = None) -> ForceFireReply:
+        """Send `ForceFire` and wait for its reply. The server answers in order,
+        with no ID (`x-gna-reply-order: fifo`, GNA-T-0088). `timeout` is in
+        seconds; the default is `Config.request_timeout`."""
+        value = _reactor_outbound.dump_python(payload, mode="json")
+        replies = InOrder(tag="type", values=("fired", "state", "paused", "resumed", "error", ))
+        reply = await self._client.request_in_order(value, replies, timeout=timeout)
+        try:
+            return _reactor_request_force_fire_reply.validate_python(reply)
+        except ValidationError as e:
+            raise DecodeError(str(e)) from e
+
+    async def request_fire_with(self, payload: ReactorFireWith, *, timeout: float | None = None) -> FireWithReply:
+        """Send `FireWith` and wait for its reply. The server answers in order,
+        with no ID (`x-gna-reply-order: fifo`, GNA-T-0088). `timeout` is in
+        seconds; the default is `Config.request_timeout`."""
+        value = _reactor_outbound.dump_python(payload, mode="json")
+        replies = InOrder(tag="type", values=("fired", "state", "paused", "resumed", "error", ))
+        reply = await self._client.request_in_order(value, replies, timeout=timeout)
+        try:
+            return _reactor_request_fire_with_reply.validate_python(reply)
+        except ValidationError as e:
+            raise DecodeError(str(e)) from e
+
+    async def request_get_state(self, payload: ReactorGetState, *, timeout: float | None = None) -> GetStateReply:
+        """Send `GetState` and wait for its reply. The server answers in order,
+        with no ID (`x-gna-reply-order: fifo`, GNA-T-0088). `timeout` is in
+        seconds; the default is `Config.request_timeout`."""
+        value = _reactor_outbound.dump_python(payload, mode="json")
+        replies = InOrder(tag="type", values=("fired", "state", "paused", "resumed", "error", ))
+        reply = await self._client.request_in_order(value, replies, timeout=timeout)
+        try:
+            return _reactor_request_get_state_reply.validate_python(reply)
+        except ValidationError as e:
+            raise DecodeError(str(e)) from e
+
+    async def request_pause(self, payload: ReactorPause, *, timeout: float | None = None) -> PauseReply:
+        """Send `Pause` and wait for its reply. The server answers in order,
+        with no ID (`x-gna-reply-order: fifo`, GNA-T-0088). `timeout` is in
+        seconds; the default is `Config.request_timeout`."""
+        value = _reactor_outbound.dump_python(payload, mode="json")
+        replies = InOrder(tag="type", values=("fired", "state", "paused", "resumed", "error", ))
+        reply = await self._client.request_in_order(value, replies, timeout=timeout)
+        try:
+            return _reactor_request_pause_reply.validate_python(reply)
+        except ValidationError as e:
+            raise DecodeError(str(e)) from e
+
+    async def request_resume(self, payload: ReactorResume, *, timeout: float | None = None) -> ResumeReply:
+        """Send `Resume` and wait for its reply. The server answers in order,
+        with no ID (`x-gna-reply-order: fifo`, GNA-T-0088). `timeout` is in
+        seconds; the default is `Config.request_timeout`."""
+        value = _reactor_outbound.dump_python(payload, mode="json")
+        replies = InOrder(tag="type", values=("fired", "state", "paused", "resumed", "error", ))
+        reply = await self._client.request_in_order(value, replies, timeout=timeout)
+        try:
+            return _reactor_request_resume_reply.validate_python(reply)
+        except ValidationError as e:
+            raise DecodeError(str(e)) from e
 
     async def recv(self) -> ReactorInbound:
         """The next message. Raises `ClosedError` when the client stopped, or

@@ -12,7 +12,7 @@ from urllib.parse import quote
 
 from pydantic import TypeAdapter, ValidationError
 
-from ._runtime import Client, Config, Correlation, DecodeError, Dropped, Handshake, State, ws_base
+from ._runtime import Client, Config, Correlation, DecodeError, Dropped, Handshake, InOrder, State, ws_base
 
 from .types import *  # noqa: F403
 {% if servers %}
@@ -170,12 +170,21 @@ class {{ c.name }}:
 {% for r in c.requests %}
 
     async def {{ r.method }}(self{% if r.ty %}, payload: {{ r.ty }}{% endif %}, *, timeout: float | None = None) -> {{ r.reply }}:
+{% if r.fifo %}
+        """Send `{{ r.variant }}` and wait for its reply. The server answers in order,
+        with no ID (`x-gna-reply-order: fifo`, GNA-T-0088). `timeout` is in
+        seconds; the default is `Config.request_timeout`."""
+        value = _{{ c.snake }}_outbound.dump_python({{ r.expr }}, mode="json")
+        replies = InOrder(tag={{ r.fifo_tag }}, values=({% for v in r.fifo_values %}{{ v }}, {% endfor %}))
+        reply = await self._client.request_in_order(value, replies, timeout=timeout)
+{% else %}
         """Send `{{ r.variant }}` and wait for its reply, matched by the ID at
         `{{ r.pointer }}` (GNA-T-0085). The client sets the ID when the message has
         none. `timeout` is in seconds; the default is `Config.request_timeout`."""
         value = _{{ c.snake }}_outbound.dump_python({{ r.expr }}, mode="json")
         correlation = Correlation(request={{ r.request }}, reply={{ r.reply_pointer }}, string_id={{ r.string_id }})
         reply = await self._client.request(value, correlation, timeout=timeout)
+{% endif %}
         try:
             return {{ r.adapter }}.validate_python(reply)
         except ValidationError as e:

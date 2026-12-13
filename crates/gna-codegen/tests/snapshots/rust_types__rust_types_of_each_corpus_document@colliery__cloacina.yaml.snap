@@ -506,6 +506,421 @@ impl<'de> serde::Deserialize<'de> for ReactorOutbound {
     }
 }
 
+/// The replies to `forceFire` on channel `reactor`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ForceFireReply {
+    Fired(ReactorFired),
+    State(ReactorState),
+    Paused(ReactorPaused),
+    Resumed(ReactorResumed),
+    Error(ReactorError),
+    /// A message that this SDK does not know, as JSON.
+    Unknown(serde_json::Value),
+}
+
+impl ForceFireReply {
+    /// The payload property whose value names the message.
+    pub const TAG: Option<&'static str> = Some("type");
+}
+
+impl serde::Serialize for ForceFireReply {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Fired(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("type".to_owned(), serde_json::Value::from("fired"));
+                }
+                value.serialize(serializer)
+            }
+            Self::State(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("type".to_owned(), serde_json::Value::from("state"));
+                }
+                value.serialize(serializer)
+            }
+            Self::Paused(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("type".to_owned(), serde_json::Value::from("paused"));
+                }
+                value.serialize(serializer)
+            }
+            Self::Resumed(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("type".to_owned(), serde_json::Value::from("resumed"));
+                }
+                value.serialize(serializer)
+            }
+            Self::Error(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("type".to_owned(), serde_json::Value::from("error"));
+                }
+                value.serialize(serializer)
+            }
+            Self::Unknown(value) => value.serialize(serializer),
+        }
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for ForceFireReply {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        let tag = value.get("type").cloned();
+        if tag == Some(serde_json::Value::from("fired")) {
+            return serde_json::from_value(value).map(Self::Fired).map_err(serde::de::Error::custom);
+        }
+        if tag == Some(serde_json::Value::from("state")) {
+            return serde_json::from_value(value).map(Self::State).map_err(serde::de::Error::custom);
+        }
+        if tag == Some(serde_json::Value::from("paused")) {
+            return serde_json::from_value(value).map(Self::Paused).map_err(serde::de::Error::custom);
+        }
+        if tag == Some(serde_json::Value::from("resumed")) {
+            return serde_json::from_value(value).map(Self::Resumed).map_err(serde::de::Error::custom);
+        }
+        if tag == Some(serde_json::Value::from("error")) {
+            return serde_json::from_value(value).map(Self::Error).map_err(serde::de::Error::custom);
+        }
+        Ok(Self::Unknown(value))
+    }
+}
+
+/// The replies to `fireWith` on channel `reactor`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum FireWithReply {
+    Fired(ReactorFired),
+    State(ReactorState),
+    Paused(ReactorPaused),
+    Resumed(ReactorResumed),
+    Error(ReactorError),
+    /// A message that this SDK does not know, as JSON.
+    Unknown(serde_json::Value),
+}
+
+impl FireWithReply {
+    /// The payload property whose value names the message.
+    pub const TAG: Option<&'static str> = Some("type");
+}
+
+impl serde::Serialize for FireWithReply {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Fired(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("type".to_owned(), serde_json::Value::from("fired"));
+                }
+                value.serialize(serializer)
+            }
+            Self::State(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("type".to_owned(), serde_json::Value::from("state"));
+                }
+                value.serialize(serializer)
+            }
+            Self::Paused(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("type".to_owned(), serde_json::Value::from("paused"));
+                }
+                value.serialize(serializer)
+            }
+            Self::Resumed(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("type".to_owned(), serde_json::Value::from("resumed"));
+                }
+                value.serialize(serializer)
+            }
+            Self::Error(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("type".to_owned(), serde_json::Value::from("error"));
+                }
+                value.serialize(serializer)
+            }
+            Self::Unknown(value) => value.serialize(serializer),
+        }
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for FireWithReply {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        let tag = value.get("type").cloned();
+        if tag == Some(serde_json::Value::from("fired")) {
+            return serde_json::from_value(value).map(Self::Fired).map_err(serde::de::Error::custom);
+        }
+        if tag == Some(serde_json::Value::from("state")) {
+            return serde_json::from_value(value).map(Self::State).map_err(serde::de::Error::custom);
+        }
+        if tag == Some(serde_json::Value::from("paused")) {
+            return serde_json::from_value(value).map(Self::Paused).map_err(serde::de::Error::custom);
+        }
+        if tag == Some(serde_json::Value::from("resumed")) {
+            return serde_json::from_value(value).map(Self::Resumed).map_err(serde::de::Error::custom);
+        }
+        if tag == Some(serde_json::Value::from("error")) {
+            return serde_json::from_value(value).map(Self::Error).map_err(serde::de::Error::custom);
+        }
+        Ok(Self::Unknown(value))
+    }
+}
+
+/// The replies to `getState` on channel `reactor`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum GetStateReply {
+    Fired(ReactorFired),
+    State(ReactorState),
+    Paused(ReactorPaused),
+    Resumed(ReactorResumed),
+    Error(ReactorError),
+    /// A message that this SDK does not know, as JSON.
+    Unknown(serde_json::Value),
+}
+
+impl GetStateReply {
+    /// The payload property whose value names the message.
+    pub const TAG: Option<&'static str> = Some("type");
+}
+
+impl serde::Serialize for GetStateReply {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Fired(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("type".to_owned(), serde_json::Value::from("fired"));
+                }
+                value.serialize(serializer)
+            }
+            Self::State(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("type".to_owned(), serde_json::Value::from("state"));
+                }
+                value.serialize(serializer)
+            }
+            Self::Paused(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("type".to_owned(), serde_json::Value::from("paused"));
+                }
+                value.serialize(serializer)
+            }
+            Self::Resumed(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("type".to_owned(), serde_json::Value::from("resumed"));
+                }
+                value.serialize(serializer)
+            }
+            Self::Error(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("type".to_owned(), serde_json::Value::from("error"));
+                }
+                value.serialize(serializer)
+            }
+            Self::Unknown(value) => value.serialize(serializer),
+        }
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for GetStateReply {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        let tag = value.get("type").cloned();
+        if tag == Some(serde_json::Value::from("fired")) {
+            return serde_json::from_value(value).map(Self::Fired).map_err(serde::de::Error::custom);
+        }
+        if tag == Some(serde_json::Value::from("state")) {
+            return serde_json::from_value(value).map(Self::State).map_err(serde::de::Error::custom);
+        }
+        if tag == Some(serde_json::Value::from("paused")) {
+            return serde_json::from_value(value).map(Self::Paused).map_err(serde::de::Error::custom);
+        }
+        if tag == Some(serde_json::Value::from("resumed")) {
+            return serde_json::from_value(value).map(Self::Resumed).map_err(serde::de::Error::custom);
+        }
+        if tag == Some(serde_json::Value::from("error")) {
+            return serde_json::from_value(value).map(Self::Error).map_err(serde::de::Error::custom);
+        }
+        Ok(Self::Unknown(value))
+    }
+}
+
+/// The replies to `pause` on channel `reactor`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PauseReply {
+    Fired(ReactorFired),
+    State(ReactorState),
+    Paused(ReactorPaused),
+    Resumed(ReactorResumed),
+    Error(ReactorError),
+    /// A message that this SDK does not know, as JSON.
+    Unknown(serde_json::Value),
+}
+
+impl PauseReply {
+    /// The payload property whose value names the message.
+    pub const TAG: Option<&'static str> = Some("type");
+}
+
+impl serde::Serialize for PauseReply {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Fired(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("type".to_owned(), serde_json::Value::from("fired"));
+                }
+                value.serialize(serializer)
+            }
+            Self::State(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("type".to_owned(), serde_json::Value::from("state"));
+                }
+                value.serialize(serializer)
+            }
+            Self::Paused(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("type".to_owned(), serde_json::Value::from("paused"));
+                }
+                value.serialize(serializer)
+            }
+            Self::Resumed(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("type".to_owned(), serde_json::Value::from("resumed"));
+                }
+                value.serialize(serializer)
+            }
+            Self::Error(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("type".to_owned(), serde_json::Value::from("error"));
+                }
+                value.serialize(serializer)
+            }
+            Self::Unknown(value) => value.serialize(serializer),
+        }
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for PauseReply {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        let tag = value.get("type").cloned();
+        if tag == Some(serde_json::Value::from("fired")) {
+            return serde_json::from_value(value).map(Self::Fired).map_err(serde::de::Error::custom);
+        }
+        if tag == Some(serde_json::Value::from("state")) {
+            return serde_json::from_value(value).map(Self::State).map_err(serde::de::Error::custom);
+        }
+        if tag == Some(serde_json::Value::from("paused")) {
+            return serde_json::from_value(value).map(Self::Paused).map_err(serde::de::Error::custom);
+        }
+        if tag == Some(serde_json::Value::from("resumed")) {
+            return serde_json::from_value(value).map(Self::Resumed).map_err(serde::de::Error::custom);
+        }
+        if tag == Some(serde_json::Value::from("error")) {
+            return serde_json::from_value(value).map(Self::Error).map_err(serde::de::Error::custom);
+        }
+        Ok(Self::Unknown(value))
+    }
+}
+
+/// The replies to `resume` on channel `reactor`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ResumeReply {
+    Fired(ReactorFired),
+    State(ReactorState),
+    Paused(ReactorPaused),
+    Resumed(ReactorResumed),
+    Error(ReactorError),
+    /// A message that this SDK does not know, as JSON.
+    Unknown(serde_json::Value),
+}
+
+impl ResumeReply {
+    /// The payload property whose value names the message.
+    pub const TAG: Option<&'static str> = Some("type");
+}
+
+impl serde::Serialize for ResumeReply {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Fired(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("type".to_owned(), serde_json::Value::from("fired"));
+                }
+                value.serialize(serializer)
+            }
+            Self::State(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("type".to_owned(), serde_json::Value::from("state"));
+                }
+                value.serialize(serializer)
+            }
+            Self::Paused(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("type".to_owned(), serde_json::Value::from("paused"));
+                }
+                value.serialize(serializer)
+            }
+            Self::Resumed(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("type".to_owned(), serde_json::Value::from("resumed"));
+                }
+                value.serialize(serializer)
+            }
+            Self::Error(payload) => {
+                let mut value = serde_json::to_value(payload).map_err(serde::ser::Error::custom)?;
+                if let Some(map) = value.as_object_mut() {
+                    map.insert("type".to_owned(), serde_json::Value::from("error"));
+                }
+                value.serialize(serializer)
+            }
+            Self::Unknown(value) => value.serialize(serializer),
+        }
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for ResumeReply {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        let tag = value.get("type").cloned();
+        if tag == Some(serde_json::Value::from("fired")) {
+            return serde_json::from_value(value).map(Self::Fired).map_err(serde::de::Error::custom);
+        }
+        if tag == Some(serde_json::Value::from("state")) {
+            return serde_json::from_value(value).map(Self::State).map_err(serde::de::Error::custom);
+        }
+        if tag == Some(serde_json::Value::from("paused")) {
+            return serde_json::from_value(value).map(Self::Paused).map_err(serde::de::Error::custom);
+        }
+        if tag == Some(serde_json::Value::from("resumed")) {
+            return serde_json::from_value(value).map(Self::Resumed).map_err(serde::de::Error::custom);
+        }
+        if tag == Some(serde_json::Value::from("error")) {
+            return serde_json::from_value(value).map(Self::Error).map_err(serde::de::Error::custom);
+        }
+        Ok(Self::Unknown(value))
+    }
+}
+
 /// Bytes that go in JSON as a standard base64 string.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct Base64Bytes(pub Vec<u8>);

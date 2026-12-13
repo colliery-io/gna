@@ -158,13 +158,23 @@ export class {{ c.name }} {
 {% for r in c.requests %}
 
   /**
+{% if r.fifo %}
+   * Send `{{ r.variant }}` and wait for its reply. The server answers in order,
+   * with no ID (`x-gna-reply-order: fifo`, GNA-T-0088). `timeoutMs` defaults to
+   * `Config.requestTimeout`; a `signal` stops the wait.
+{% else %}
    * Send `{{ r.variant }}` and wait for its reply, matched by the ID at
    * `{{ r.pointer }}` (GNA-T-0085). The client sets the ID when the message has
    * none. `timeoutMs` defaults to `Config.requestTimeout`; a `signal` stops the wait.
+{% endif %}
    */
   async {{ r.method }}({% if r.ty %}payload: {{ r.ty }}, {% endif %}options: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<{{ r.reply }}> {
     const value = encode{{ c.outbound }}({{ r.expr }});
+{% if r.fifo %}
+    const reply = await this.client.requestInOrder(value, { tag: {{ r.fifo_tag }}, values: [{{ r.fifo_values | join(", ") }}] }, options);
+{% else %}
     const reply = await this.client.request(value, { request: {{ r.request }}, reply: {{ r.reply_pointer }}, stringId: {{ r.string_id }} }, options);
+{% endif %}
     return decode{{ r.reply }}(reply);
   }
 {% endfor %}

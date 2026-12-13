@@ -284,6 +284,36 @@ class ReactorOutboundUnknown(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
 
+
+class ForceFireReplyUnknown(BaseModel):
+    """A message of `ForceFireReply` that this SDK does not know. Its fields are kept as they came."""
+
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
+
+
+class FireWithReplyUnknown(BaseModel):
+    """A message of `FireWithReply` that this SDK does not know. Its fields are kept as they came."""
+
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
+
+
+class GetStateReplyUnknown(BaseModel):
+    """A message of `GetStateReply` that this SDK does not know. Its fields are kept as they came."""
+
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
+
+
+class PauseReplyUnknown(BaseModel):
+    """A message of `PauseReply` that this SDK does not know. Its fields are kept as they came."""
+
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
+
+
+class ResumeReplyUnknown(BaseModel):
+    """A message of `ResumeReply` that this SDK does not know. Its fields are kept as they came."""
+
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
+
 AccumulatorEvent = Any
 """Any JSON value: the event type of the accumulator. The server forwards the bytes of the binary frame as they are."""
 
@@ -376,6 +406,106 @@ ReactorOutbound = Annotated[
 """The messages that the client sends on channel `reactor`."""
 
 
+def _force_fire_reply_tag(value: Any) -> str:
+    if isinstance(value, dict):
+        tag = value.get("type", None)
+    else:
+        tag = getattr(value, "type", None)
+    key = json.dumps(tag, ensure_ascii=False, separators=(",", ":"))
+    return key if key in ("\"fired\"", "\"state\"", "\"paused\"", "\"resumed\"", "\"error\"", ) else "__unknown__"
+
+ForceFireReply = Annotated[
+    Annotated[ReactorFired, Tag("\"fired\"")]
+    | Annotated[ReactorState, Tag("\"state\"")]
+    | Annotated[ReactorPaused, Tag("\"paused\"")]
+    | Annotated[ReactorResumed, Tag("\"resumed\"")]
+    | Annotated[ReactorError, Tag("\"error\"")]
+    | Annotated[ForceFireReplyUnknown, Tag("__unknown__")],
+    Discriminator(_force_fire_reply_tag),
+]
+"""The replies to `forceFire` on channel `reactor`."""
+
+
+def _fire_with_reply_tag(value: Any) -> str:
+    if isinstance(value, dict):
+        tag = value.get("type", None)
+    else:
+        tag = getattr(value, "type", None)
+    key = json.dumps(tag, ensure_ascii=False, separators=(",", ":"))
+    return key if key in ("\"fired\"", "\"state\"", "\"paused\"", "\"resumed\"", "\"error\"", ) else "__unknown__"
+
+FireWithReply = Annotated[
+    Annotated[ReactorFired, Tag("\"fired\"")]
+    | Annotated[ReactorState, Tag("\"state\"")]
+    | Annotated[ReactorPaused, Tag("\"paused\"")]
+    | Annotated[ReactorResumed, Tag("\"resumed\"")]
+    | Annotated[ReactorError, Tag("\"error\"")]
+    | Annotated[FireWithReplyUnknown, Tag("__unknown__")],
+    Discriminator(_fire_with_reply_tag),
+]
+"""The replies to `fireWith` on channel `reactor`."""
+
+
+def _get_state_reply_tag(value: Any) -> str:
+    if isinstance(value, dict):
+        tag = value.get("type", None)
+    else:
+        tag = getattr(value, "type", None)
+    key = json.dumps(tag, ensure_ascii=False, separators=(",", ":"))
+    return key if key in ("\"fired\"", "\"state\"", "\"paused\"", "\"resumed\"", "\"error\"", ) else "__unknown__"
+
+GetStateReply = Annotated[
+    Annotated[ReactorFired, Tag("\"fired\"")]
+    | Annotated[ReactorState, Tag("\"state\"")]
+    | Annotated[ReactorPaused, Tag("\"paused\"")]
+    | Annotated[ReactorResumed, Tag("\"resumed\"")]
+    | Annotated[ReactorError, Tag("\"error\"")]
+    | Annotated[GetStateReplyUnknown, Tag("__unknown__")],
+    Discriminator(_get_state_reply_tag),
+]
+"""The replies to `getState` on channel `reactor`."""
+
+
+def _pause_reply_tag(value: Any) -> str:
+    if isinstance(value, dict):
+        tag = value.get("type", None)
+    else:
+        tag = getattr(value, "type", None)
+    key = json.dumps(tag, ensure_ascii=False, separators=(",", ":"))
+    return key if key in ("\"fired\"", "\"state\"", "\"paused\"", "\"resumed\"", "\"error\"", ) else "__unknown__"
+
+PauseReply = Annotated[
+    Annotated[ReactorFired, Tag("\"fired\"")]
+    | Annotated[ReactorState, Tag("\"state\"")]
+    | Annotated[ReactorPaused, Tag("\"paused\"")]
+    | Annotated[ReactorResumed, Tag("\"resumed\"")]
+    | Annotated[ReactorError, Tag("\"error\"")]
+    | Annotated[PauseReplyUnknown, Tag("__unknown__")],
+    Discriminator(_pause_reply_tag),
+]
+"""The replies to `pause` on channel `reactor`."""
+
+
+def _resume_reply_tag(value: Any) -> str:
+    if isinstance(value, dict):
+        tag = value.get("type", None)
+    else:
+        tag = getattr(value, "type", None)
+    key = json.dumps(tag, ensure_ascii=False, separators=(",", ":"))
+    return key if key in ("\"fired\"", "\"state\"", "\"paused\"", "\"resumed\"", "\"error\"", ) else "__unknown__"
+
+ResumeReply = Annotated[
+    Annotated[ReactorFired, Tag("\"fired\"")]
+    | Annotated[ReactorState, Tag("\"state\"")]
+    | Annotated[ReactorPaused, Tag("\"paused\"")]
+    | Annotated[ReactorResumed, Tag("\"resumed\"")]
+    | Annotated[ReactorError, Tag("\"error\"")]
+    | Annotated[ResumeReplyUnknown, Tag("__unknown__")],
+    Discriminator(_resume_reply_tag),
+]
+"""The replies to `resume` on channel `reactor`."""
+
+
 DeliveryAck.model_rebuild()
 DeliveryHello.model_rebuild()
 DeliveryPush.model_rebuild()
@@ -401,6 +531,11 @@ DeliveryInboundUnknown.model_rebuild()
 DeliveryOutboundUnknown.model_rebuild()
 ReactorInboundUnknown.model_rebuild()
 ReactorOutboundUnknown.model_rebuild()
+ForceFireReplyUnknown.model_rebuild()
+FireWithReplyUnknown.model_rebuild()
+GetStateReplyUnknown.model_rebuild()
+PauseReplyUnknown.model_rebuild()
+ResumeReplyUnknown.model_rebuild()
 
 
 # GNA-T-0061: export the types, not the imports.
@@ -432,6 +567,11 @@ __all__ = [
     "DeliveryOutboundUnknown",
     "ReactorInboundUnknown",
     "ReactorOutboundUnknown",
+    "ForceFireReplyUnknown",
+    "FireWithReplyUnknown",
+    "GetStateReplyUnknown",
+    "PauseReplyUnknown",
+    "ResumeReplyUnknown",
     "AccumulatorEvent",
     "BytesType",
     "ProtocolVersion",
@@ -440,4 +580,9 @@ __all__ = [
     "DeliveryOutbound",
     "ReactorInbound",
     "ReactorOutbound",
+    "ForceFireReply",
+    "FireWithReply",
+    "GetStateReply",
+    "PauseReply",
+    "ResumeReply",
 ]

@@ -362,10 +362,23 @@ impl<'a> Doc<'a> {
                         }
                         None => None,
                     };
+                    let fifo = match operation.get("x-gna-reply-order") {
+                        None => false,
+                        Some(Value::String(s)) if s == "fifo" => true,
+                        Some(other) => {
+                            return Err(Error::new(
+                                &format!("{at}/x-gna-reply-order"),
+                                format!(
+                                    "`x-gna-reply-order` is {other}; the one value is \"fifo\""
+                                ),
+                            ));
+                        }
+                    };
                     Some(crate::Reply {
                         channel: reply_channel.name.clone(),
                         messages: message_keys(r, reply_channel, reply_ref, &rat)?,
                         address,
+                        fifo,
                     })
                 }
                 None => None,

@@ -171,9 +171,15 @@ impl {{ c.name }} {
 {% endfor %}
 {% for r in c.requests %}
 
+{% if r.fifo %}
+    /// Send `{{ r.variant }}` and wait for its reply. The server answers in
+    /// order, with no ID (`x-gna-reply-order: fifo`, GNA-T-0088). The timeout
+    /// is `Config::request_timeout`.
+{% else %}
     /// Send `{{ r.variant }}` and wait for its reply, matched by the ID at
     /// `{{ r.pointer }}` (GNA-T-0085). The client sets the ID when the message
     /// has none. The timeout is `Config::request_timeout`.
+{% endif %}
     pub async fn {{ r.method }}(&self{% if r.ty %}, payload: {{ r.ty }}{% endif %}) -> Result<{{ r.reply }}, Error> {
         self.{{ r.method }}_with({% if r.ty %}payload, {% endif %}None).await
     }
@@ -188,12 +194,20 @@ impl {{ c.name }} {
     ) -> Result<{{ r.reply }}, Error> {
         let message = serde_json::to_value({{ c.outbound }}::{{ r.variant }}{% if r.ty %}(payload){% endif %})
             .map_err(|e| Error::Encode(e.to_string()))?;
+{% if r.fifo %}
+        let replies = super::runtime::InOrder {
+            tag: {% if r.fifo_tag %}Some({{ r.fifo_tag }}.to_owned()){% else %}None{% endif %},
+            values: vec![{% for v in r.fifo_values %}serde_json::json!({{ v }}){% if not loop.last %}, {% endif %}{% endfor %}],
+        };
+        let reply = self.inner.request_in_order(message, &replies, timeout).await?;
+{% else %}
         let correlation = super::runtime::Correlation {
             request: {{ r.request }}.to_owned(),
             reply: {{ r.reply_pointer }}.to_owned(),
             string_id: {% if r.string_id %}true{% else %}false{% endif %},
         };
         let reply = self.inner.request(message, &correlation, timeout).await?;
+{% endif %}
         serde_json::from_value(reply).map_err(|e| Error::Decode(e.to_string()))
     }
 {% endfor %}

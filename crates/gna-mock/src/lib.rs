@@ -413,6 +413,7 @@ async fn serve(
         state: state.clone(),
         samples: Arc::new(samples),
         sink: Arc::new(tokio::sync::Mutex::new(Some(sink))),
+        ended: Arc::new(Notify::new()),
     };
     if !out.run(&script.on_connect, None).await {
         out.close().await;
@@ -430,6 +431,8 @@ async fn serve(
     loop {
         let next = tokio::select! {
             next = stream.next() => next,
+            // A `later` step closed or dropped the connection.
+            () = out.ended.notified() => break,
             () = &mut stall => {
                 // Stop reading: no ping is answered. Hold the socket a while.
                 tokio::time::sleep(Duration::from_secs(60)).await;
@@ -488,6 +491,8 @@ struct Out {
     state: Arc<State>,
     samples: Arc<Vec<Value>>,
     sink: Arc<tokio::sync::Mutex<Option<Sink>>>,
+    /// Tells the read loop that a `later` step ended the connection.
+    ended: Arc<Notify>,
 }
 
 impl Out {
@@ -561,6 +566,7 @@ impl Out {
                         tokio::time::sleep(Duration::from_millis(ms)).await;
                         if !out.run(&steps, echo.as_ref()).await {
                             out.close().await;
+                            out.ended.notify_one();
                         }
                     });
                 }

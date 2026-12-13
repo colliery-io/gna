@@ -245,6 +245,26 @@ function uuid(): string {
   return `${s.slice(0, 8)}-${s.slice(8, 12)}-${s.slice(12, 16)}-${s.slice(16, 20)}-${s.slice(20)}`;
 }
 
+/**
+ * How an in-order reply is known: the value of its `tag` property is one of
+ * `values`. No tag: each inbound value is a reply (GNA-T-0088).
+ */
+export interface InOrder {
+  tag: string | null;
+  values: unknown[];
+}
+
+/** The key of an in-order request in the outbox. A JSON ID never starts so. */
+const FIFO_KEY = "fifo#";
+
+/** An in-order request; `entry` is null once it timed out after it went out. */
+interface FifoWaiting {
+  id: number;
+  replies: InOrder;
+  sent: boolean;
+  entry: { resolve: (value: unknown) => void; reject: (error: Error) => void } | null;
+}
+
 interface Waiting {
   reply: string;
   sent: boolean;
@@ -378,6 +398,8 @@ export class Client {
   private readonly expired: Array<[string, string]> = [];
   private counter = 0;
   private lateReplies = 0;
+  /** In-order requests, oldest first (GNA-T-0088). */
+  private fifo: FifoWaiting[] = [];
   private readonly inbox: Item[] = [];
   private waiters: Array<(item: Item) => void> = [];
   private socket: WebSocketLike | null = null;
@@ -578,9 +600,109 @@ export class Client {
     });
   }
 
+  /**
+   * Send a request whose reply comes in order, with no correlation ID
+   * (GNA-T-0088): the next inbound value that `replies` matches answers the
+   * oldest waiting request. A request that timed out keeps its place, so its
+   * late reply goes to `recv`. Timeouts, reconnects and close work as for
+   * `request`.
+   */
+  requestInOrder(
+    message: unknown,
+    replies: InOrder,
+    options: { timeoutMs?: number; signal?: AbortSignal } = {},
+  ): Promise<unknown> {
+    if (this.closed) return Promise.reject(new ClosedError("the client is closed"));
+    let text: string;
+    try {
+      text = JSON.stringify(message);
+    } catch (e) {
+      return Promise.reject(new EncodeError(String(e)));
+    }
+    this.counter += 1;
+    const id = this.counter;
+    const key = `${FIFO_KEY}${id}`;
+    return new Promise<unknown>((resolve, reject) => {
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const forget = () => {
+        if (timer) clearTimeout(timer);
+        options.signal?.removeEventListener("abort", onAbort);
+      };
+      // The wait ends with no reply: keep the place of a request that went out.
+      const leave = () => {
+        const index = this.fifo.indexOf(waiting);
+        if (index < 0) return;
+        if (waiting.sent) {
+          waiting.entry = null;
+        } else {
+          this.fifo.splice(index, 1);
+          const at = this.outbox.findIndex((o) => o.request === key);
+          if (at >= 0) this.outbox.splice(at, 1);
+        }
+      };
+      const onAbort = () => {
+        forget();
+        leave();
+        reject(options.signal?.reason ?? new Error("aborted"));
+      };
+      const waiting: FifoWaiting = {
+        id,
+        replies,
+        sent: false,
+        entry: {
+          resolve: (value) => {
+            forget();
+            resolve(value);
+          },
+          reject: (error) => {
+            forget();
+            reject(error);
+          },
+        },
+      };
+      if (options.signal?.aborted) {
+        reject(options.signal.reason ?? new Error("aborted"));
+        return;
+      }
+      if (!this.connected && this.outbox.length >= (this.config.sendBuffer ?? 100)) {
+        reject(new BufferFullError("the send buffer is full while the client reconnects"));
+        return;
+      }
+      this.fifo.push(waiting);
+      options.signal?.addEventListener("abort", onAbort, { once: true });
+      const limit = options.timeoutMs ?? this.config.requestTimeout ?? 30_000;
+      timer = setTimeout(() => {
+        forget();
+        leave();
+        reject(new RequestTimeoutError(`no reply within ${limit} ms`));
+      }, limit);
+      this.outbox.push({ text, binary: false, request: key });
+      this.flush();
+    });
+  }
+
   /** Give an inbound value to its request, when it is a reply. A late reply is counted and goes on. */
   private takeReply(value: unknown): boolean {
-    if (this.waiting.size === 0 && this.expired.length === 0) return false;
+    if (this.waiting.size === 0 && this.expired.length === 0 && this.fifo.length === 0) return false;
+    // In order (GNA-T-0088): a value of a reply type answers the oldest request.
+    const front = this.fifo[0];
+    if (front) {
+      const tag = front.replies.tag;
+      const answers =
+        tag === null ||
+        (value !== null &&
+          typeof value === "object" &&
+          front.replies.values.some((v) => JSON.stringify(v) === JSON.stringify((value as Record<string, unknown>)[tag])));
+      if (answers) {
+        this.fifo.shift();
+        if (front.entry === null) {
+          this.lateReplies += 1;
+          return false;
+        }
+        front.entry.resolve(value);
+        return true;
+      }
+    }
     const pointers = new Set(Array.from(this.waiting.values(), (w) => w.reply));
     for (const pointer of pointers) {
       const id = pointerGet(value, pointer);
@@ -611,6 +733,12 @@ export class Client {
       this.waiting.delete(key);
       entry.reject(error());
     }
+    const keep: FifoWaiting[] = [];
+    for (const waiting of this.fifo) {
+      if (sentOnly && !waiting.sent) keep.push(waiting);
+      else waiting.entry?.reject(error());
+    }
+    this.fifo = keep;
   }
 
   /** The next JSON value. Rejects with `ClosedError` when the client stopped. */
@@ -962,6 +1090,8 @@ export class Client {
       if (out.request !== undefined) {
         const entry = this.waiting.get(out.request);
         if (entry) entry.sent = true;
+        const waiting = this.fifo.find((w) => `${FIFO_KEY}${w.id}` === out.request);
+        if (waiting) waiting.sent = true;
       }
     }
   }

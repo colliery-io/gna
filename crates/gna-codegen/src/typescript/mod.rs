@@ -434,6 +434,10 @@ struct RequestView {
     reply_pointer: String,
     pointer: String,
     string_id: &'static str,
+    /// In order (GNA-T-0088): the tag literal (or `null`) and the tag values.
+    fifo: bool,
+    fifo_tag: String,
+    fifo_values: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -649,6 +653,13 @@ pub fn client_with(
                     reply_pointer: ts_str(&r.reply_pointer),
                     pointer: r.request_pointer.replace("*/", "*\\/"),
                     string_id: if r.string_id { "true" } else { "false" },
+                    fifo: r.fifo,
+                    fifo_tag: r
+                        .reply_tag
+                        .as_deref()
+                        .map(ts_str)
+                        .unwrap_or_else(|| "null".into()),
+                    fifo_values: r.reply_tag_values.iter().map(ts_value).collect(),
                 })
             })
             .collect();

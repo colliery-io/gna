@@ -389,3 +389,223 @@ export function encodeReactorOutbound(message: ReactorOutbound): unknown {
   }
   return message;
 }
+
+/**
+ * The replies to `forceFire` on channel `reactor`.
+ */
+export type ForceFireReply =
+  | ReactorFired & { type: "fired" }
+  | ReactorState & { type: "state" }
+  | ReactorPaused & { type: "paused" }
+  | ReactorResumed & { type: "resumed" }
+  | ReactorError & { type: "error" }
+  | ForceFireReplyUnknown;
+
+/** A message of `ForceFireReply` that this SDK does not know. `raw` is the JSON value. */
+export interface ForceFireReplyUnknown {
+  type: typeof unknownMessage;
+  raw: unknown;
+}
+
+/**
+ * Decode a JSON value as `ForceFireReply`. Only the tag is checked: the
+ * other fields are not validated.
+ */
+export function decodeForceFireReply(value: unknown): ForceFireReply {
+  if (typeof value === "object" && value !== null) {
+    const tag = (value as Record<string, unknown>)["type"];
+    switch (tag) {
+      case "fired":
+      case "state":
+      case "paused":
+      case "resumed":
+      case "error":
+        return value as ForceFireReply;
+    }
+  }
+  return { type: unknownMessage, raw: value };
+}
+
+/** Encode `ForceFireReply` as a JSON value. */
+export function encodeForceFireReply(message: ForceFireReply): unknown {
+  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["type"] === unknownMessage) {
+    return (message as ForceFireReplyUnknown).raw;
+  }
+  return message;
+}
+
+/**
+ * The replies to `fireWith` on channel `reactor`.
+ */
+export type FireWithReply =
+  | ReactorFired & { type: "fired" }
+  | ReactorState & { type: "state" }
+  | ReactorPaused & { type: "paused" }
+  | ReactorResumed & { type: "resumed" }
+  | ReactorError & { type: "error" }
+  | FireWithReplyUnknown;
+
+/** A message of `FireWithReply` that this SDK does not know. `raw` is the JSON value. */
+export interface FireWithReplyUnknown {
+  type: typeof unknownMessage;
+  raw: unknown;
+}
+
+/**
+ * Decode a JSON value as `FireWithReply`. Only the tag is checked: the
+ * other fields are not validated.
+ */
+export function decodeFireWithReply(value: unknown): FireWithReply {
+  if (typeof value === "object" && value !== null) {
+    const tag = (value as Record<string, unknown>)["type"];
+    switch (tag) {
+      case "fired":
+      case "state":
+      case "paused":
+      case "resumed":
+      case "error":
+        return value as FireWithReply;
+    }
+  }
+  return { type: unknownMessage, raw: value };
+}
+
+/** Encode `FireWithReply` as a JSON value. */
+export function encodeFireWithReply(message: FireWithReply): unknown {
+  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["type"] === unknownMessage) {
+    return (message as FireWithReplyUnknown).raw;
+  }
+  return message;
+}
+
+/**
+ * The replies to `getState` on channel `reactor`.
+ */
+export type GetStateReply =
+  | ReactorFired & { type: "fired" }
+  | ReactorState & { type: "state" }
+  | ReactorPaused & { type: "paused" }
+  | ReactorResumed & { type: "resumed" }
+  | ReactorError & { type: "error" }
+  | GetStateReplyUnknown;
+
+/** A message of `GetStateReply` that this SDK does not know. `raw` is the JSON value. */
+export interface GetStateReplyUnknown {
+  type: typeof unknownMessage;
+  raw: unknown;
+}
+
+/**
+ * Decode a JSON value as `GetStateReply`. Only the tag is checked: the
+ * other fields are not validated.
+ */
+export function decodeGetStateReply(value: unknown): GetStateReply {
+  if (typeof value === "object" && value !== null) {
+    const tag = (value as Record<string, unknown>)["type"];
+    switch (tag) {
+      case "fired":
+      case "state":
+      case "paused":
+      case "resumed":
+      case "error":
+        return value as GetStateReply;
+    }
+  }
+  return { type: unknownMessage, raw: value };
+}
+
+/** Encode `GetStateReply` as a JSON value. */
+export function encodeGetStateReply(message: GetStateReply): unknown {
+  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["type"] === unknownMessage) {
+    return (message as GetStateReplyUnknown).raw;
+  }
+  return message;
+}
+
+/**
+ * The replies to `pause` on channel `reactor`.
+ */
+export type PauseReply =
+  | ReactorFired & { type: "fired" }
+  | ReactorState & { type: "state" }
+  | ReactorPaused & { type: "paused" }
+  | ReactorResumed & { type: "resumed" }
+  | ReactorError & { type: "error" }
+  | PauseReplyUnknown;
+
+/** A message of `PauseReply` that this SDK does not know. `raw` is the JSON value. */
+export interface PauseReplyUnknown {
+  type: typeof unknownMessage;
+  raw: unknown;
+}
+
+/**
+ * Decode a JSON value as `PauseReply`. Only the tag is checked: the
+ * other fields are not validated.
+ */
+export function decodePauseReply(value: unknown): PauseReply {
+  if (typeof value === "object" && value !== null) {
+    const tag = (value as Record<string, unknown>)["type"];
+    switch (tag) {
+      case "fired":
+      case "state":
+      case "paused":
+      case "resumed":
+      case "error":
+        return value as PauseReply;
+    }
+  }
+  return { type: unknownMessage, raw: value };
+}
+
+/** Encode `PauseReply` as a JSON value. */
+export function encodePauseReply(message: PauseReply): unknown {
+  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["type"] === unknownMessage) {
+    return (message as PauseReplyUnknown).raw;
+  }
+  return message;
+}
+
+/**
+ * The replies to `resume` on channel `reactor`.
+ */
+export type ResumeReply =
+  | ReactorFired & { type: "fired" }
+  | ReactorState & { type: "state" }
+  | ReactorPaused & { type: "paused" }
+  | ReactorResumed & { type: "resumed" }
+  | ReactorError & { type: "error" }
+  | ResumeReplyUnknown;
+
+/** A message of `ResumeReply` that this SDK does not know. `raw` is the JSON value. */
+export interface ResumeReplyUnknown {
+  type: typeof unknownMessage;
+  raw: unknown;
+}
+
+/**
+ * Decode a JSON value as `ResumeReply`. Only the tag is checked: the
+ * other fields are not validated.
+ */
+export function decodeResumeReply(value: unknown): ResumeReply {
+  if (typeof value === "object" && value !== null) {
+    const tag = (value as Record<string, unknown>)["type"];
+    switch (tag) {
+      case "fired":
+      case "state":
+      case "paused":
+      case "resumed":
+      case "error":
+        return value as ResumeReply;
+    }
+  }
+  return { type: unknownMessage, raw: value };
+}
+
+/** Encode `ResumeReply` as a JSON value. */
+export function encodeResumeReply(message: ResumeReply): unknown {
+  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["type"] === unknownMessage) {
+    return (message as ResumeReplyUnknown).raw;
+  }
+  return message;
+}

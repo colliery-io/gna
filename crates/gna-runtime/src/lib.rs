@@ -626,10 +626,34 @@ struct Shared {
     seed: u64,
 }
 
+/// The key of an in-order request in the send queue: `fifo#<id>`. A JSON
+/// correlation ID never starts this way.
+const FIFO_KEY: &str = "fifo#";
+
+/// An in-order request (GNA-T-0088). `tx` is `None` once it timed out or was
+/// dropped after it went out: it keeps its place for its late reply.
+struct FifoWaiting {
+    id: u64,
+    tag: Option<String>,
+    values: Vec<Value>,
+    sent: bool,
+    tx: Option<oneshot::Sender<Result<Value, Error>>>,
+}
+
+/// How an in-order reply is known: the value of its tag property is one of
+/// `values`. No tag: each inbound message is a reply (GNA-T-0088).
+#[derive(Debug, Clone, PartialEq)]
+pub struct InOrder {
+    pub tag: Option<String>,
+    pub values: Vec<Value>,
+}
+
 /// Requests that wait for their reply (GNA-T-0082). A reply is matched here,
 /// before the inbound queue, so a full receiver does not hold it.
 #[derive(Default)]
 struct Requests {
+    /// In-order requests, oldest first.
+    fifo: VecDeque<FifoWaiting>,
     /// By the correlation ID, as JSON text.
     waiting: HashMap<String, Waiting>,
     /// The IDs (and reply pointers) of requests that timed out or were
@@ -701,16 +725,16 @@ impl Shared {
     fn close(&self) {
         self.closed.store(true, Ordering::SeqCst);
         self.shutdown.notify_one();
-        self.fail_requests(|_| true, || Error::Closed);
+        self.fail_requests(false, || Error::Closed);
     }
 
-    /// Fail the waiting requests that `which` picks.
-    fn fail_requests(&self, which: impl Fn(&Waiting) -> bool, error: impl Fn() -> Error) {
+    /// Fail the waiting requests: all of them, or only those that went out.
+    fn fail_requests(&self, sent_only: bool, error: impl Fn() -> Error) {
         let mut requests = self.requests.lock().unwrap();
         let keys: Vec<String> = requests
             .waiting
             .iter()
-            .filter(|(_, w)| which(w))
+            .filter(|(_, w)| !sent_only || w.sent)
             .map(|(k, _)| k.clone())
             .collect();
         for key in keys {
@@ -718,11 +742,32 @@ impl Shared {
                 let _ = waiting.tx.send(Err(error()));
             }
         }
+        // In-order requests (GNA-T-0088): their replies are lost too.
+        let fifo = std::mem::take(&mut requests.fifo);
+        for waiting in fifo {
+            if !sent_only || waiting.sent {
+                if let Some(tx) = waiting.tx {
+                    let _ = tx.send(Err(error()));
+                }
+            } else {
+                requests.fifo.push_back(waiting);
+            }
+        }
     }
 
     /// Mark a request sent.
     fn sent(&self, key: &str) {
-        if let Some(waiting) = self.requests.lock().unwrap().waiting.get_mut(key) {
+        let mut requests = self.requests.lock().unwrap();
+        if let Some(id) = key
+            .strip_prefix(FIFO_KEY)
+            .and_then(|id| id.parse::<u64>().ok())
+        {
+            if let Some(waiting) = requests.fifo.iter_mut().find(|w| w.id == id) {
+                waiting.sent = true;
+            }
+            return;
+        }
+        if let Some(waiting) = requests.waiting.get_mut(key) {
             waiting.sent = true;
         }
     }
@@ -731,12 +776,32 @@ impl Shared {
     /// it was; a late reply is counted and goes on to the receiver.
     fn take_reply(&self, bytes: &[u8]) -> bool {
         let mut requests = self.requests.lock().unwrap();
-        if requests.waiting.is_empty() && requests.expired.is_empty() {
+        if requests.waiting.is_empty() && requests.expired.is_empty() && requests.fifo.is_empty() {
             return false;
         }
         let Ok(value) = serde_json::from_slice::<Value>(bytes) else {
             return false;
         };
+        // In order (GNA-T-0088): a message of a reply type answers the
+        // oldest request. A request that timed out keeps its place, so its
+        // late reply goes to the receiver and not to the next request.
+        let answers = requests.fifo.front().is_some_and(|front| match &front.tag {
+            None => true,
+            Some(tag) => value.get(tag).is_some_and(|v| front.values.contains(v)),
+        });
+        if answers {
+            let front = requests.fifo.pop_front().expect("a front");
+            match front.tx {
+                Some(tx) => {
+                    let _ = tx.send(Ok(value));
+                    return true;
+                }
+                None => {
+                    self.late_replies.fetch_add(1, Ordering::SeqCst);
+                    return false;
+                }
+            }
+        }
         let mut pointers: Vec<String> =
             requests.waiting.values().map(|w| w.reply.clone()).collect();
         pointers.sort();
@@ -813,6 +878,34 @@ impl Drop for RequestGuard<'_> {
             if requests.expired.len() > 256 {
                 requests.expired.pop_front();
             }
+        }
+    }
+}
+
+/// Ends the wait of an in-order request. One that did not go out leaves the
+/// queues; one that went out keeps its place, so its reply is not taken by
+/// the next request.
+struct FifoGuard<'a> {
+    shared: &'a Shared,
+    id: u64,
+}
+
+impl Drop for FifoGuard<'_> {
+    fn drop(&mut self) {
+        let mut requests = self.shared.requests.lock().unwrap();
+        let Some(index) = requests.fifo.iter().position(|w| w.id == self.id) else {
+            return;
+        };
+        if requests.fifo[index].sent {
+            requests.fifo[index].tx = None;
+        } else {
+            requests.fifo.remove(index);
+            let key = format!("{FIFO_KEY}{}", self.id);
+            self.shared
+                .queue
+                .lock()
+                .unwrap()
+                .retain(|out| out.request.as_deref() != Some(key.as_str()));
         }
     }
 }
@@ -934,6 +1027,19 @@ where
     /// Counts of dropped messages. See [`Sender::dropped`].
     pub fn dropped(&self) -> Dropped {
         self.sender.dropped()
+    }
+
+    /// Send a request whose reply comes in order. See
+    /// [`Sender::request_in_order`].
+    pub async fn request_in_order(
+        &self,
+        message: Value,
+        replies: &InOrder,
+        timeout: Option<Duration>,
+    ) -> Result<Value, Error> {
+        self.sender
+            .request_in_order(message, replies, timeout)
+            .await
     }
 
     /// Send a request and wait for its reply. See [`Sender::request`].
@@ -1115,6 +1221,51 @@ impl<Out: Serialize> Sender<Out> {
             key: key.clone(),
         };
         self.enqueue(message.to_string(), false, Some(key))?;
+        let timeout = timeout.unwrap_or(self.shared.request_timeout);
+        tokio::select! {
+            reply = rx => reply.unwrap_or(Err(Error::Closed)),
+            () = transport::sleep(timeout) => Err(Error::Timeout),
+        }
+    }
+
+    /// Send a request whose reply comes in order, with no correlation ID
+    /// (GNA-T-0088): the next inbound message that `replies` matches answers
+    /// the oldest waiting request. Timeouts, reconnects and close work as for
+    /// [`Sender::request`].
+    pub async fn request_in_order(
+        &self,
+        message: Value,
+        replies: &InOrder,
+        timeout: Option<Duration>,
+    ) -> Result<Value, Error> {
+        if self.shared.closed.load(Ordering::SeqCst) {
+            return Err(Error::Closed);
+        }
+        let (tx, rx) = oneshot::channel();
+        let id = {
+            // The queue of requests and the send queue keep the same order.
+            let mut requests = self.shared.requests.lock().unwrap();
+            requests.counter += 1;
+            let id = requests.counter;
+            requests.fifo.push_back(FifoWaiting {
+                id,
+                tag: replies.tag.clone(),
+                values: replies.values.clone(),
+                sent: false,
+                tx: Some(tx),
+            });
+            if let Err(e) =
+                self.enqueue(message.to_string(), false, Some(format!("{FIFO_KEY}{id}")))
+            {
+                requests.fifo.pop_back();
+                return Err(e);
+            }
+            id
+        };
+        let _guard = FifoGuard {
+            shared: &self.shared,
+            id,
+        };
         let timeout = timeout.unwrap_or(self.shared.request_timeout);
         tokio::select! {
             reply = rx => reply.unwrap_or(Err(Error::Closed)),
@@ -1365,7 +1516,7 @@ async fn run<In: DeserializeOwned + Send + 'static>(
             queue.clear();
             drop(queue);
             // The requests among them are lost too.
-            shared.fail_requests(|_| true, || Error::ConnectionLost);
+            shared.fail_requests(false, || Error::ConnectionLost);
         }
         shared.connected.store(true, Ordering::SeqCst);
         let _ = state.send(State::Open);
@@ -1378,7 +1529,7 @@ async fn run<In: DeserializeOwned + Send + 'static>(
         // The reply to a request that went out is lost with the connection
         // (GNA-T-0082). One that still waits in the queue goes out after
         // the reconnect.
-        shared.fail_requests(|w| w.sent, || Error::ConnectionLost);
+        shared.fail_requests(true, || Error::ConnectionLost);
         // Each end of a session logs its cause (GNA-T-0052).
         let close = match ended {
             Ended::Stop(error) => {
@@ -1501,7 +1652,7 @@ async fn finish<In>(
 ) {
     shared.closed.store(true, Ordering::SeqCst);
     let _ = state.send(State::Closed);
-    shared.fail_requests(|_| true, || Error::Closed);
+    shared.fail_requests(false, || Error::Closed);
     tracing::error!(target: "gna_runtime", error = %error, "the client stopped");
     match first.take() {
         Some(first) => {

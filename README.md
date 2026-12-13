@@ -70,6 +70,7 @@ These extensions of an AsyncAPI document change what gna generates:
 | `x-gna-stop-close-codes` | a channel | Close codes of the server that stop the client with an error, with no reconnect. |
 | `x-gna-end-close-codes` | a channel | Close codes of the server that end the stream with no error, such as 1000 at the end of a replay: `recv` gives `None` in Rust, and the iteration ends in Python and TypeScript. A code cannot be in both lists. |
 | `x-gna-max-message-bytes` | a channel or a server | The largest message that the client accepts, in bytes. The runtimes accept 64 MiB by default. A value in `Config` wins over this value. A larger message stops the client with a `MessageTooLarge` error. |
+| `x-gna-reply-order` | an operation with a `reply` | `fifo`: the server answers each request in order, with no correlation ID. The client matches the next reply message to the oldest waiting request. A server push of a reply type would be taken as a reply. |
 | `x-rust-type` | a schema | A Rust type to use for the schema, such as a type of your own crate. Add its crate with `--rust-dependency`. |
 
 ### Templates

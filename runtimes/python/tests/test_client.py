@@ -802,3 +802,78 @@ def test_a_reply_skips_a_full_receiver_that_drops() -> None:
                 assert client.dropped.inbound == 1
 
         asyncio.run(main())
+
+
+# In order, with no correlation ID (GNA-T-0088): an echoed chat message is the
+# reply.
+
+from gna_runtime import InOrder  # noqa: E402
+
+ECHOES = InOrder(tag="type", values=("chat.message",))
+
+
+def test_in_order_replies_match_requests_in_order() -> None:
+    script = {
+        "connections": [
+            {
+                "on_connect": [{"later": {"ms": 50, "steps": [{"send": join("push")}]}}],
+                # Immediate echoes: the mock answers in the order it reads.
+                "replies": [{"tag": "chat.message", "steps": ["echo"]}],
+            }
+        ]
+    }
+    with Mock(script) as mock:
+
+        async def main() -> None:
+            async with await Client.connect(Config(mock.channel_url(), backoff=FAST)) as client:
+                a, b = await asyncio.wait_for(
+                    asyncio.gather(
+                        client.request_in_order(chat_message("a"), ECHOES),
+                        client.request_in_order(chat_message("b"), ECHOES),
+                    ),
+                    WAIT,
+                )
+                assert (a["text"], b["text"]) == ("a", "b")
+                assert (await asyncio.wait_for(client.recv(), WAIT))["username"] == "push"
+
+        asyncio.run(main())
+
+
+def test_an_in_order_request_that_timed_out_keeps_its_place() -> None:
+    script = replies(("chat.message", [{"later": {"ms": 300, "steps": ["echo"]}}]))
+    with Mock(script) as mock:
+
+        async def main() -> None:
+            async with await Client.connect(Config(mock.channel_url(), backoff=FAST)) as client:
+                with pytest.raises(RequestTimeoutError):
+                    await client.request_in_order(chat_message("a"), ECHOES, timeout=0.1)
+                b = await asyncio.wait_for(client.request_in_order(chat_message("b"), ECHOES), WAIT)
+                assert b["text"] == "b"
+                assert (await asyncio.wait_for(client.recv(), WAIT))["text"] == "a"
+                assert client.dropped.late_replies == 1
+
+        asyncio.run(main())
+
+
+def test_a_drop_fails_the_in_order_requests_in_flight() -> None:
+    script = {
+        "connections": [
+            {"replies": [{"tag": "chat.message", "steps": [{"later": {"ms": 100, "steps": ["drop"]}}]}]},
+            {},
+        ]
+    }
+    with Mock(script) as mock:
+
+        async def main() -> None:
+            async with await Client.connect(Config(mock.channel_url(), backoff=FAST)) as client:
+                results = await asyncio.wait_for(
+                    asyncio.gather(
+                        client.request_in_order(chat_message("a"), ECHOES),
+                        client.request_in_order(chat_message("b"), ECHOES),
+                        return_exceptions=True,
+                    ),
+                    WAIT,
+                )
+                assert all(isinstance(r, ConnectionLostError) for r in results), results
+
+        asyncio.run(main())

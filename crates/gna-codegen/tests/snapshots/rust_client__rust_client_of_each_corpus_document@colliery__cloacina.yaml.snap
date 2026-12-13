@@ -345,6 +345,121 @@ impl ReactorClient {
         self.send(&ReactorOutbound::Resume(payload))
     }
 
+    /// Send `ForceFire` and wait for its reply. The server answers in
+    /// order, with no ID (`x-gna-reply-order: fifo`, GNA-T-0088). The timeout
+    /// is `Config::request_timeout`.
+    pub async fn request_force_fire(&self, payload: ReactorForceFire) -> Result<ForceFireReply, Error> {
+        self.request_force_fire_with(payload, None).await
+    }
+
+    /// [`Self::request_force_fire`] with its own timeout.
+    pub async fn request_force_fire_with(
+        &self,
+        payload: ReactorForceFire,
+        timeout: Option<std::time::Duration>,
+    ) -> Result<ForceFireReply, Error> {
+        let message = serde_json::to_value(ReactorOutbound::ForceFire(payload))
+            .map_err(|e| Error::Encode(e.to_string()))?;
+        let replies = super::runtime::InOrder {
+            tag: Some("type".to_owned()),
+            values: vec![serde_json::json!("fired"), serde_json::json!("state"), serde_json::json!("paused"), serde_json::json!("resumed"), serde_json::json!("error")],
+        };
+        let reply = self.inner.request_in_order(message, &replies, timeout).await?;
+        serde_json::from_value(reply).map_err(|e| Error::Decode(e.to_string()))
+    }
+
+    /// Send `FireWith` and wait for its reply. The server answers in
+    /// order, with no ID (`x-gna-reply-order: fifo`, GNA-T-0088). The timeout
+    /// is `Config::request_timeout`.
+    pub async fn request_fire_with(&self, payload: ReactorFireWith) -> Result<FireWithReply, Error> {
+        self.request_fire_with_with(payload, None).await
+    }
+
+    /// [`Self::request_fire_with`] with its own timeout.
+    pub async fn request_fire_with_with(
+        &self,
+        payload: ReactorFireWith,
+        timeout: Option<std::time::Duration>,
+    ) -> Result<FireWithReply, Error> {
+        let message = serde_json::to_value(ReactorOutbound::FireWith(payload))
+            .map_err(|e| Error::Encode(e.to_string()))?;
+        let replies = super::runtime::InOrder {
+            tag: Some("type".to_owned()),
+            values: vec![serde_json::json!("fired"), serde_json::json!("state"), serde_json::json!("paused"), serde_json::json!("resumed"), serde_json::json!("error")],
+        };
+        let reply = self.inner.request_in_order(message, &replies, timeout).await?;
+        serde_json::from_value(reply).map_err(|e| Error::Decode(e.to_string()))
+    }
+
+    /// Send `GetState` and wait for its reply. The server answers in
+    /// order, with no ID (`x-gna-reply-order: fifo`, GNA-T-0088). The timeout
+    /// is `Config::request_timeout`.
+    pub async fn request_get_state(&self, payload: ReactorGetState) -> Result<GetStateReply, Error> {
+        self.request_get_state_with(payload, None).await
+    }
+
+    /// [`Self::request_get_state`] with its own timeout.
+    pub async fn request_get_state_with(
+        &self,
+        payload: ReactorGetState,
+        timeout: Option<std::time::Duration>,
+    ) -> Result<GetStateReply, Error> {
+        let message = serde_json::to_value(ReactorOutbound::GetState(payload))
+            .map_err(|e| Error::Encode(e.to_string()))?;
+        let replies = super::runtime::InOrder {
+            tag: Some("type".to_owned()),
+            values: vec![serde_json::json!("fired"), serde_json::json!("state"), serde_json::json!("paused"), serde_json::json!("resumed"), serde_json::json!("error")],
+        };
+        let reply = self.inner.request_in_order(message, &replies, timeout).await?;
+        serde_json::from_value(reply).map_err(|e| Error::Decode(e.to_string()))
+    }
+
+    /// Send `Pause` and wait for its reply. The server answers in
+    /// order, with no ID (`x-gna-reply-order: fifo`, GNA-T-0088). The timeout
+    /// is `Config::request_timeout`.
+    pub async fn request_pause(&self, payload: ReactorPause) -> Result<PauseReply, Error> {
+        self.request_pause_with(payload, None).await
+    }
+
+    /// [`Self::request_pause`] with its own timeout.
+    pub async fn request_pause_with(
+        &self,
+        payload: ReactorPause,
+        timeout: Option<std::time::Duration>,
+    ) -> Result<PauseReply, Error> {
+        let message = serde_json::to_value(ReactorOutbound::Pause(payload))
+            .map_err(|e| Error::Encode(e.to_string()))?;
+        let replies = super::runtime::InOrder {
+            tag: Some("type".to_owned()),
+            values: vec![serde_json::json!("fired"), serde_json::json!("state"), serde_json::json!("paused"), serde_json::json!("resumed"), serde_json::json!("error")],
+        };
+        let reply = self.inner.request_in_order(message, &replies, timeout).await?;
+        serde_json::from_value(reply).map_err(|e| Error::Decode(e.to_string()))
+    }
+
+    /// Send `Resume` and wait for its reply. The server answers in
+    /// order, with no ID (`x-gna-reply-order: fifo`, GNA-T-0088). The timeout
+    /// is `Config::request_timeout`.
+    pub async fn request_resume(&self, payload: ReactorResume) -> Result<ResumeReply, Error> {
+        self.request_resume_with(payload, None).await
+    }
+
+    /// [`Self::request_resume`] with its own timeout.
+    pub async fn request_resume_with(
+        &self,
+        payload: ReactorResume,
+        timeout: Option<std::time::Duration>,
+    ) -> Result<ResumeReply, Error> {
+        let message = serde_json::to_value(ReactorOutbound::Resume(payload))
+            .map_err(|e| Error::Encode(e.to_string()))?;
+        let replies = super::runtime::InOrder {
+            tag: Some("type".to_owned()),
+            values: vec![serde_json::json!("fired"), serde_json::json!("state"), serde_json::json!("paused"), serde_json::json!("resumed"), serde_json::json!("error")],
+        };
+        let reply = self.inner.request_in_order(message, &replies, timeout).await?;
+        serde_json::from_value(reply).map_err(|e| Error::Decode(e.to_string()))
+    }
+
     /// The next message, or `None` when the client stopped.
     pub async fn recv(&mut self) -> Option<Result<ReactorInbound, Error>> {
         self.inner.recv().await

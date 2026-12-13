@@ -717,6 +717,11 @@ struct RequestView {
     pointer: String,
     /// `True` or `False`.
     string_id: &'static str,
+    /// In order (GNA-T-0088): the tag literal (or `None`) and the tag values
+    /// as Python literals.
+    fifo: bool,
+    fifo_tag: String,
+    fifo_values: Vec<String>,
 }
 
 /// The `client.py` module of the Python SDK.
@@ -833,6 +838,13 @@ pub fn client_with(
                     reply_pointer: py_str(&r.reply_pointer),
                     pointer: r.request_pointer.clone(),
                     string_id: if r.string_id { "True" } else { "False" },
+                    fifo: r.fifo,
+                    fifo_tag: r
+                        .reply_tag
+                        .as_deref()
+                        .map(py_str)
+                        .unwrap_or_else(|| "None".into()),
+                    fifo_values: r.reply_tag_values.iter().map(py_value).collect(),
                 })
             })
             .collect();

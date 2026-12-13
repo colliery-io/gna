@@ -37,7 +37,12 @@ input_file: corpus/colliery/cloacina.yaml
 import { Client, wsBase, type Config, type Dropped, type Handshake, type State } from "./runtime.js";
 import {
   decodeDeliveryInbound,
+  decodeFireWithReply,
+  decodeForceFireReply,
+  decodeGetStateReply,
+  decodePauseReply,
   decodeReactorInbound,
+  decodeResumeReply,
   encodeAccumulatorOutbound,
   encodeDeliveryOutbound,
   encodeReactorOutbound,
@@ -50,6 +55,10 @@ import {
   type DeliveryReactorCheckpoint,
   type DeliveryReactorMetrics,
   type DeliveryReactorStatus,
+  type FireWithReply,
+  type ForceFireReply,
+  type GetStateReply,
+  type PauseReply,
   type ReactorFireWith,
   type ReactorForceFire,
   type ReactorGetState,
@@ -57,6 +66,7 @@ import {
   type ReactorOutbound,
   type ReactorPause,
   type ReactorResume,
+  type ResumeReply,
 } from "./types.js";
 
 /** Options of `connect`: a `Config` with no `url`. */
@@ -353,6 +363,61 @@ export class ReactorClient {
   /** Send `Resume`. */
   sendResume(payload: ReactorResume): void {
     this.send({ ...payload, command: "resume" });
+  }
+
+  /**
+   * Send `ForceFire` and wait for its reply. The server answers in order,
+   * with no ID (`x-gna-reply-order: fifo`, GNA-T-0088). `timeoutMs` defaults to
+   * `Config.requestTimeout`; a `signal` stops the wait.
+   */
+  async requestForceFire(payload: ReactorForceFire, options: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<ForceFireReply> {
+    const value = encodeReactorOutbound({ ...payload, command: "force_fire" });
+    const reply = await this.client.requestInOrder(value, { tag: "type", values: ["fired", "state", "paused", "resumed", "error"] }, options);
+    return decodeForceFireReply(reply);
+  }
+
+  /**
+   * Send `FireWith` and wait for its reply. The server answers in order,
+   * with no ID (`x-gna-reply-order: fifo`, GNA-T-0088). `timeoutMs` defaults to
+   * `Config.requestTimeout`; a `signal` stops the wait.
+   */
+  async requestFireWith(payload: ReactorFireWith, options: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<FireWithReply> {
+    const value = encodeReactorOutbound({ ...payload, command: "fire_with" });
+    const reply = await this.client.requestInOrder(value, { tag: "type", values: ["fired", "state", "paused", "resumed", "error"] }, options);
+    return decodeFireWithReply(reply);
+  }
+
+  /**
+   * Send `GetState` and wait for its reply. The server answers in order,
+   * with no ID (`x-gna-reply-order: fifo`, GNA-T-0088). `timeoutMs` defaults to
+   * `Config.requestTimeout`; a `signal` stops the wait.
+   */
+  async requestGetState(payload: ReactorGetState, options: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<GetStateReply> {
+    const value = encodeReactorOutbound({ ...payload, command: "get_state" });
+    const reply = await this.client.requestInOrder(value, { tag: "type", values: ["fired", "state", "paused", "resumed", "error"] }, options);
+    return decodeGetStateReply(reply);
+  }
+
+  /**
+   * Send `Pause` and wait for its reply. The server answers in order,
+   * with no ID (`x-gna-reply-order: fifo`, GNA-T-0088). `timeoutMs` defaults to
+   * `Config.requestTimeout`; a `signal` stops the wait.
+   */
+  async requestPause(payload: ReactorPause, options: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<PauseReply> {
+    const value = encodeReactorOutbound({ ...payload, command: "pause" });
+    const reply = await this.client.requestInOrder(value, { tag: "type", values: ["fired", "state", "paused", "resumed", "error"] }, options);
+    return decodePauseReply(reply);
+  }
+
+  /**
+   * Send `Resume` and wait for its reply. The server answers in order,
+   * with no ID (`x-gna-reply-order: fifo`, GNA-T-0088). `timeoutMs` defaults to
+   * `Config.requestTimeout`; a `signal` stops the wait.
+   */
+  async requestResume(payload: ReactorResume, options: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<ResumeReply> {
+    const value = encodeReactorOutbound({ ...payload, command: "resume" });
+    const reply = await this.client.requestInOrder(value, { tag: "type", values: ["fired", "state", "paused", "resumed", "error"] }, options);
+    return decodeResumeReply(reply);
   }
 
   /** The next message. Rejects with `ClosedError` when the client stopped. */

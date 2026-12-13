@@ -445,6 +445,17 @@ input_file: corpus/colliery/cloacina.yaml
         "pause",
         "resume"
       ],
+      "reply": {
+        "channel": "reactor",
+        "messages": [
+          "fired",
+          "state",
+          "paused",
+          "resumed",
+          "error"
+        ],
+        "fifo": true
+      },
       "summary": "An operator sends a command to the reactor."
     },
     {
