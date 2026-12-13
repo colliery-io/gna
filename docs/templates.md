@@ -22,6 +22,184 @@ Every rendered entry gets `ir_version`, the contract version above. It is the sa
 
 A change that removes or renames a variable, or changes its kind, bumps `IR_VERSION` and this version. A new variable does not. The test `the_template_contract_is_documented` (crates/gna-codegen/tests/template_contract.rs) fails when the list below and the code differ. To make the list again, run the test with `GNA_UPDATE_CONTRACT=1`.
 
+## Runtime files
+
+A copied entry can be replaced too, for example to change how the runtime connects. A replacement must give what the other files use. This interface is versioned with the contract version above. The tests `the_rust_transport_contract_compiles` and `the_runtime_imports_are_documented` (crates/gna-codegen/tests/runtime_contract.rs) fail when the code and this section differ.
+
+### Rust
+
+`runtime/mod.rs` is the runtime: the `Client`, `Config` and `Error` that the generated `client.rs` uses. Replace it as a whole, or not at all.
+
+`runtime/native.rs` (native targets) and `runtime/browser.rs` (wasm32) are the transport: the socket, the timers and the task. To change only the transport, replace one of them with a module that has these items. `Frame` and `Incoming` come from `mod.rs` as `super::`:
+
+- `Frame`: `Text(String)`, `Binary(Vec<u8>)`, `Ping` and `Close`.
+- `Incoming`: `Text(String)`, `Binary(Vec<u8>)`, `Close(Option<Close>)`, `Other`, `TooLarge(String)` and `Failed(String)`.
+
+<!-- runtime-rust:begin -->
+```rust
+//! A transport of the gna runtime: the items that runtime/mod.rs calls.
+use std::future::Future;
+use std::time::Duration;
+
+use super::{Auth, Config, Error, Frame, Handshake, Incoming};
+
+/// True when the transport can send pings for the heartbeat.
+pub(crate) const PINGS: bool = true;
+
+/// A point in time, with `now()` and `elapsed()`.
+pub(crate) type Instant = std::time::Instant;
+
+/// Run the task of the connection. On wasm32 the future is not `Send`.
+pub(crate) fn spawn(future: impl Future<Output = ()> + Send + 'static) {
+    let _ = future;
+    todo!()
+}
+
+/// Wait for `delay`.
+pub(crate) async fn sleep(delay: Duration) {
+    let _ = delay;
+    todo!()
+}
+
+/// A tick each period; the first one after a full period.
+pub(crate) struct Ticker;
+
+impl Ticker {
+    pub(crate) fn new(period: Duration) -> Self {
+        let _ = period;
+        todo!()
+    }
+
+    pub(crate) async fn tick(&mut self) {
+        todo!()
+    }
+}
+
+/// A seed for the jitter of the backoff.
+pub(crate) fn seed() -> u64 {
+    todo!()
+}
+
+/// What the transport needs for TLS, made once per client.
+pub(crate) type Tls = ();
+
+pub(crate) fn tls(config: &Config) -> Result<Tls, Error> {
+    let _ = config;
+    todo!()
+}
+
+/// The result of a handshake: a connection, or a redirect to follow.
+pub(crate) enum Opened {
+    Done(Conn, Handshake),
+    Redirect(String),
+}
+
+/// Open a connection to `url` with the headers, query and subprotocols of
+/// `config` and `auth`. A refused handshake (HTTP 4xx) is
+/// `Error::Refused`; an auth hook error is not handled here.
+pub(crate) async fn handshake(
+    config: &Config,
+    tls: &Tls,
+    auth: &Auth,
+    url: &str,
+) -> Result<Opened, Error> {
+    let _ = (config, tls, auth, url);
+    todo!()
+}
+
+/// An open connection, split into its two halves.
+pub(crate) struct Conn;
+
+impl Conn {
+    pub(crate) fn split(self) -> (ConnSink, ConnStream) {
+        todo!()
+    }
+}
+
+pub(crate) struct ConnSink;
+
+impl ConnSink {
+    /// Send a frame. An error means that the connection is gone.
+    pub(crate) async fn send(&mut self, frame: Frame) -> Result<(), ()> {
+        let _ = frame;
+        todo!()
+    }
+}
+
+pub(crate) struct ConnStream;
+
+impl ConnStream {
+    /// The next frame. `None` when the connection is lost.
+    pub(crate) async fn next(&mut self) -> Option<Incoming> {
+        todo!()
+    }
+}
+```
+<!-- runtime-rust:end -->
+
+### Python
+
+`_runtime/__init__.py` and `_runtime/_client.py` are the runtime. A replacement must export these names, which the generated `client.py` and `__init__.py` import:
+
+<!-- runtime-python:begin -->
+- `Auth`
+- `AuthStopError`
+- `Backoff`
+- `BufferFullError`
+- `Client`
+- `Close`
+- `ClosedByServerError`
+- `ClosedError`
+- `Config`
+- `ConnectError`
+- `DecodeError`
+- `Dropped`
+- `EncodeError`
+- `GaveUpError`
+- `GnaError`
+- `Handshake`
+- `Heartbeat`
+- `MessageTooLargeError`
+- `ReadError`
+- `RefusedError`
+- `State`
+- `ws_base`
+<!-- runtime-python:end -->
+
+The generated client calls these members of `Client`: `connect` (a class method), `send`, `try_send`, `recv`, `close`, `state`, `dropped`, `handshake` and `skip_undecodable`. `Config` must be a dataclass with `stop_on_close`, `end_on_close` and `max_message_bytes`, because the client sets them with `dataclasses.replace`.
+
+### TypeScript
+
+`runtime.ts` is the runtime. A replacement must export these names, which the generated `client.ts` and `index.ts` import:
+
+<!-- runtime-typescript:begin -->
+- `Auth`
+- `AuthStopError`
+- `Backoff`
+- `BufferFullError`
+- `Client`
+- `Close`
+- `ClosedByServerError`
+- `ClosedError`
+- `Config`
+- `ConnectError`
+- `DecodeError`
+- `defaultMaxMessageBytes`
+- `Dropped`
+- `EncodeError`
+- `GaveUpError`
+- `GnaError`
+- `Handshake`
+- `MessageTooLargeError`
+- `ReadError`
+- `RefusedError`
+- `State`
+- `WebSocketConstructor`
+- `wsBase`
+<!-- runtime-typescript:end -->
+
+The generated client calls these members of `Client`: `connect` (static), `send`, `trySend`, `recv`, `close`, `state`, `dropped` and `handshake`, and iterates the client with `for await`. `Config` must have `stopOnClose`, `endOnClose` and `maxMessageBytes`.
+
 ## Variables
 
 A path names a variable: `a.b` is the field `b` of the map `a`, and `a[]` is an item of the list `a`. The kind is the kind of value seen there when the whole corpus is generated. `none` means that the value can be missing. Variants of a union share one path, so some fields are present only for some variants: check them with `is defined` or `is none`.
