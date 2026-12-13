@@ -1058,3 +1058,261 @@ async fn close_ends_within_the_timeout_with_a_peer_that_does_not_read() {
     .expect("closed in time")
     .unwrap();
 }
+
+// Request/reply (GNA-T-0082). The chat channel stands in: a `user.join`
+// reply carries the correlation ID in `username`.
+
+use gna_mock::Reply;
+use gna_runtime::Correlation;
+
+fn chat_message(text: Option<&str>) -> Value {
+    let mut m =
+        json!({ "type": "chat.message", "room": "lobby", "timestamp": 1, "username": "sam" });
+    if let Some(text) = text {
+        m["text"] = json!(text);
+    }
+    m
+}
+
+/// A reply step: a `user.join` with the request's ID at `/username`.
+fn reply_from(from: &str) -> Step {
+    Step::Correlate {
+        value: json!({ "type": "user.join", "room": "lobby" }),
+        from: from.into(),
+        to: Some("/username".into()),
+    }
+}
+
+fn by_text() -> Correlation {
+    Correlation {
+        request: "/text".into(),
+        reply: "/username".into(),
+        string_id: true,
+    }
+}
+
+fn by_username() -> Correlation {
+    Correlation {
+        request: "/username".into(),
+        reply: "/username".into(),
+        string_id: true,
+    }
+}
+
+fn replies(replies: Vec<Reply>) -> Script {
+    Script {
+        connections: vec![ConnectionScript {
+            replies,
+            ..Default::default()
+        }],
+    }
+}
+
+fn reply(tag: &str, steps: Vec<Step>) -> Reply {
+    Reply {
+        tag: Some(json!(tag)),
+        steps,
+    }
+}
+
+async fn client(mock: &Mock, config: impl FnOnce(Config) -> Config) -> Client<Value, Value> {
+    Client::connect(config(
+        Config::new(mock.channel_url("chat").unwrap()).backoff(fast()),
+    ))
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn requests_get_their_own_replies_out_of_order() {
+    let mock = Mock::start(
+        chat_ir(),
+        replies(vec![
+            reply(
+                "chat.message",
+                vec![Step::Later {
+                    ms: 300,
+                    steps: vec![reply_from("/text")],
+                }],
+            ),
+            reply("user.join", vec![reply_from("/username")]),
+        ]),
+    )
+    .await
+    .unwrap();
+    let mut client = client(&mock, |c| c).await;
+    let start = std::time::Instant::now();
+    let slow = async {
+        let reply = client.request(chat_message(None), &by_text(), None).await;
+        (reply, start.elapsed())
+    };
+    let fast = async {
+        let reply = client.request(join("b-1"), &by_username(), None).await;
+        (reply, start.elapsed())
+    };
+    let ((slow, slow_at), (fast, fast_at)) = tokio::join!(slow, fast);
+    let slow = slow.unwrap();
+    let fast = fast.unwrap();
+    assert_eq!(fast["username"], "b-1");
+    assert!(fast_at < slow_at, "{fast_at:?} {slow_at:?}");
+    // The client made a UUID for the chat message, and the reply has it.
+    let id = slow["username"].as_str().unwrap();
+    assert_eq!(id.len(), 36, "{id}");
+    assert_eq!(&id[14..15], "4", "{id}");
+    let sent = mock.events().into_iter().find_map(|e| match e {
+        Event::Received { message, .. } if message["type"] == "chat.message" => Some(message),
+        _ => None,
+    });
+    assert_eq!(sent.unwrap()["text"], id);
+    // A matched reply does not reach recv.
+    assert!(
+        tokio::time::timeout(Duration::from_millis(200), client.recv())
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn a_request_times_out_and_its_late_reply_reaches_recv() {
+    let mock = Mock::start(
+        chat_ir(),
+        replies(vec![reply(
+            "chat.message",
+            vec![Step::Later {
+                ms: 300,
+                steps: vec![reply_from("/text")],
+            }],
+        )]),
+    )
+    .await
+    .unwrap();
+    let mut client = client(&mock, |c| c).await;
+    let result = client
+        .request(
+            chat_message(Some("late-1")),
+            &by_text(),
+            Some(Duration::from_millis(100)),
+        )
+        .await;
+    assert_eq!(result, Err(Error::Timeout));
+    assert_eq!(next(&mut client).await["username"], "late-1");
+    assert_eq!(client.dropped().late_replies, 1);
+}
+
+#[tokio::test]
+async fn the_config_timeout_applies() {
+    let mock = Mock::start(chat_ir(), Script::default()).await.unwrap();
+    let client = client(&mock, |c| c.request_timeout(Duration::from_millis(100))).await;
+    let start = std::time::Instant::now();
+    let result = client.request(join("x"), &by_username(), None).await;
+    assert_eq!(result, Err(Error::Timeout));
+    assert!(start.elapsed() < Duration::from_secs(2));
+}
+
+#[tokio::test]
+async fn a_drop_after_the_request_went_out_fails_it() {
+    let script = Script {
+        connections: vec![
+            ConnectionScript {
+                replies: vec![reply("user.join", vec![Step::Drop])],
+                ..Default::default()
+            },
+            ConnectionScript::default(),
+        ],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let client = client(&mock, |c| c).await;
+    let result = client.request(join("lost"), &by_username(), None).await;
+    assert_eq!(result, Err(Error::ConnectionLost));
+    // The client reconnects, and does not send the request again.
+    assert!(mock.wait_for(WAIT, |_| connections(&mock) == 2).await);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let sent = mock
+        .events()
+        .iter()
+        .filter(|e| matches!(e, Event::Received { .. }))
+        .count();
+    assert_eq!(sent, 1);
+}
+
+#[tokio::test]
+async fn close_fails_a_waiting_request_and_a_split_sender_can_request() {
+    let mock = Mock::start(chat_ir(), Script::default()).await.unwrap();
+    let client = client(&mock, |c| c).await;
+    let (sender, _receiver) = client.split();
+    let closer = sender.clone();
+    let correlation = by_username();
+    let (result, ()) = tokio::join!(sender.request(join("w"), &correlation, None), async {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        closer.close();
+    });
+    assert_eq!(result, Err(Error::Closed));
+}
+
+#[tokio::test]
+async fn a_duplicate_id_in_flight_is_refused() {
+    let mock = Mock::start(chat_ir(), Script::default()).await.unwrap();
+    let client = client(&mock, |c| c).await;
+    let short = Some(Duration::from_millis(200));
+    let correlation = by_username();
+    let (first, second) = tokio::join!(client.request(join("dup"), &correlation, short), async {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        client.request(join("dup"), &correlation, short).await
+    });
+    assert_eq!(first, Err(Error::Timeout));
+    assert_eq!(second, Err(Error::DuplicateId("\"dup\"".into())));
+}
+
+#[tokio::test]
+async fn integer_ids_count_up() {
+    let integer = Correlation {
+        request: "/reqid".into(),
+        reply: "/reqid".into(),
+        string_id: false,
+    };
+    let mock = Mock::start(
+        chat_ir(),
+        replies(vec![reply(
+            "user.join",
+            vec![Step::Correlate {
+                value: join("r"),
+                from: "/reqid".into(),
+                to: None,
+            }],
+        )]),
+    )
+    .await
+    .unwrap();
+    let client = client(&mock, |c| c).await;
+    let one = client.request(join("a"), &integer, None).await.unwrap();
+    let two = client.request(join("b"), &integer, None).await.unwrap();
+    assert_eq!(
+        (one["reqid"].clone(), two["reqid"].clone()),
+        (json!(1), json!(2))
+    );
+}
+
+#[tokio::test]
+async fn a_reply_skips_a_full_receiver_that_drops() {
+    // The receiver holds one message and drops the rest; the reply must
+    // not be one of the dropped.
+    let script = Script {
+        connections: vec![ConnectionScript {
+            on_connect: vec![Step::Send(join("1")), Step::Send(join("2"))],
+            replies: vec![reply("user.join", vec![reply_from("/username")])],
+            ..Default::default()
+        }],
+    };
+    let mock = Mock::start(chat_ir(), script).await.unwrap();
+    let client = client(&mock, |c| {
+        c.inbound_capacity(1).drop_inbound_when_full(true)
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let reply = client
+        .request(join("me"), &by_username(), None)
+        .await
+        .unwrap();
+    assert_eq!(reply["username"], "me");
+    assert_eq!(client.dropped().inbound, 1);
+}

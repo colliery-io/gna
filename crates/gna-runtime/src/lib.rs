@@ -28,7 +28,7 @@
 //! handshake status and response headers (a refused handshake is a failed
 //! attempt). The browser does TLS and redirects itself; `ca_pem` is ignored.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::fmt;
 use std::marker::PhantomData;
 use std::pin::Pin;
@@ -40,6 +40,7 @@ use std::time::Duration;
 use futures_util::Stream;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde_json::Value;
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 
 // The transport: tokio-tungstenite natively, the browser's WebSocket on
@@ -145,6 +146,9 @@ pub struct Config {
     /// reconnect mends (GNA-T-0051). Ignored on wasm32, where the browser
     /// sets the limit.
     pub max_message_bytes: Option<usize>,
+    /// How long a request waits for its reply (30 s by default). A call can
+    /// give its own (GNA-T-0082).
+    pub request_timeout: Duration,
 }
 
 /// The default of [`Config::max_message_bytes`]: 64 MiB.
@@ -304,7 +308,14 @@ impl Config {
             inbound_capacity: 256,
             skip_undecodable: false,
             max_message_bytes: None,
+            request_timeout: Duration::from_secs(30),
         }
+    }
+
+    /// How long a request waits for its reply (30 s by default).
+    pub fn request_timeout(mut self, timeout: Duration) -> Self {
+        self.request_timeout = timeout;
+        self
     }
 
     /// The largest message to accept, in bytes (64 MiB by default). It wins
@@ -549,6 +560,13 @@ pub enum Error {
     /// A read failed, for a reason other than a lost connection. The client
     /// reconnects after it (GNA-T-0052).
     Read(String),
+    /// No reply came within the request's timeout (GNA-T-0082).
+    Timeout,
+    /// The connection dropped after the request went out, so its reply is
+    /// lost. The client reconnects; it does not send the request again.
+    ConnectionLost,
+    /// A request with this correlation ID is already waiting.
+    DuplicateId(String),
 }
 
 impl fmt::Display for Error {
@@ -572,6 +590,13 @@ impl fmt::Display for Error {
                 f,
                 "a message is larger than max_message_bytes ({e}); raise the limit"
             ),
+            Self::Timeout => f.write_str("no reply came within the request timeout"),
+            Self::ConnectionLost => {
+                f.write_str("the connection dropped after the request went out; its reply is lost")
+            }
+            Self::DuplicateId(id) => {
+                write!(f, "a request with correlation ID {id} is already waiting")
+            }
             Self::ClosedByServer { code, reason } => {
                 write!(
                     f,
@@ -595,6 +620,40 @@ struct Shared {
     closed: AtomicBool,
     wake: Notify,
     shutdown: Notify,
+    late_replies: std::sync::atomic::AtomicU64,
+    requests: Mutex<Requests>,
+    request_timeout: Duration,
+    seed: u64,
+}
+
+/// Requests that wait for their reply (GNA-T-0082). A reply is matched here,
+/// before the inbound queue, so a full receiver does not hold it.
+#[derive(Default)]
+struct Requests {
+    /// By the correlation ID, as JSON text.
+    waiting: HashMap<String, Waiting>,
+    /// The IDs (and reply pointers) of requests that timed out or were
+    /// dropped, to count a late reply. The newest 256.
+    expired: VecDeque<(String, String)>,
+    counter: u64,
+}
+
+struct Waiting {
+    /// The JSON pointer of the ID in the reply.
+    reply: String,
+    /// The request went out on the current connection.
+    sent: bool,
+    tx: oneshot::Sender<Result<Value, Error>>,
+}
+
+/// Where a request and its reply hold the correlation ID: JSON pointers,
+/// such as `/reqid` (GNA-T-0082).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Correlation {
+    pub request: String,
+    pub reply: String,
+    /// A string ID (a UUID) when the client makes one; else an integer.
+    pub string_id: bool,
 }
 
 /// A message that waits to go out, as JSON text, in a text or a binary
@@ -603,6 +662,8 @@ struct Shared {
 struct Outgoing {
     text: String,
     binary: bool,
+    /// The correlation ID of a request, to mark it sent.
+    request: Option<String>,
 }
 
 impl Outgoing {
@@ -622,6 +683,9 @@ pub struct Dropped {
     pub inbound: u64,
     /// Messages that did not decode, with `skip_undecodable`.
     pub undecodable: u64,
+    /// Replies that came after their request timed out or was dropped. They
+    /// go to the receiver.
+    pub late_replies: u64,
 }
 
 impl Shared {
@@ -630,12 +694,147 @@ impl Shared {
             outbound: self.dropped_outbound.load(Ordering::SeqCst),
             inbound: self.dropped_inbound.load(Ordering::SeqCst),
             undecodable: self.undecodable.load(Ordering::SeqCst),
+            late_replies: self.late_replies.load(Ordering::SeqCst),
         }
     }
 
     fn close(&self) {
         self.closed.store(true, Ordering::SeqCst);
         self.shutdown.notify_one();
+        self.fail_requests(|_| true, || Error::Closed);
+    }
+
+    /// Fail the waiting requests that `which` picks.
+    fn fail_requests(&self, which: impl Fn(&Waiting) -> bool, error: impl Fn() -> Error) {
+        let mut requests = self.requests.lock().unwrap();
+        let keys: Vec<String> = requests
+            .waiting
+            .iter()
+            .filter(|(_, w)| which(w))
+            .map(|(k, _)| k.clone())
+            .collect();
+        for key in keys {
+            if let Some(waiting) = requests.waiting.remove(&key) {
+                let _ = waiting.tx.send(Err(error()));
+            }
+        }
+    }
+
+    /// Mark a request sent.
+    fn sent(&self, key: &str) {
+        if let Some(waiting) = self.requests.lock().unwrap().waiting.get_mut(key) {
+            waiting.sent = true;
+        }
+    }
+
+    /// Give an inbound message to its request, when it is a reply. True when
+    /// it was; a late reply is counted and goes on to the receiver.
+    fn take_reply(&self, bytes: &[u8]) -> bool {
+        let mut requests = self.requests.lock().unwrap();
+        if requests.waiting.is_empty() && requests.expired.is_empty() {
+            return false;
+        }
+        let Ok(value) = serde_json::from_slice::<Value>(bytes) else {
+            return false;
+        };
+        let mut pointers: Vec<String> =
+            requests.waiting.values().map(|w| w.reply.clone()).collect();
+        pointers.sort();
+        pointers.dedup();
+        for pointer in &pointers {
+            let Some(id) = value.pointer(pointer) else {
+                continue;
+            };
+            let key = id.to_string();
+            let matches = requests
+                .waiting
+                .get(&key)
+                .is_some_and(|w| &w.reply == pointer);
+            if matches {
+                let waiting = requests.waiting.remove(&key).expect("a waiting request");
+                let _ = waiting.tx.send(Ok(value));
+                return true;
+            }
+        }
+        let late = requests.expired.iter().position(|(key, pointer)| {
+            value.pointer(pointer).map(|id| id.to_string()).as_deref() == Some(key.as_str())
+        });
+        if let Some(index) = late {
+            requests.expired.remove(index);
+            self.late_replies.fetch_add(1, Ordering::SeqCst);
+        }
+        false
+    }
+
+    /// A new correlation ID: a counter, or a UUID (version 4 form) from the
+    /// client's seed and the counter.
+    fn next_id(&self, string_id: bool) -> Value {
+        let mut requests = self.requests.lock().unwrap();
+        requests.counter += 1;
+        let n = requests.counter;
+        if !string_id {
+            return Value::from(n);
+        }
+        let mix = |mut x: u64| {
+            x = x.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            x ^ (x >> 31)
+        };
+        let a = mix(self.seed ^ n);
+        let b = mix(self.seed.rotate_left(32) ^ n.wrapping_mul(31));
+        let hex = format!("{a:016x}{b:016x}");
+        Value::from(format!(
+            "{}-{}-4{}-{:x}{}-{}",
+            &hex[0..8],
+            &hex[8..12],
+            &hex[13..16],
+            8 | (u8::from_str_radix(&hex[16..17], 16).unwrap_or(0) & 3),
+            &hex[17..20],
+            &hex[20..32]
+        ))
+    }
+}
+
+/// Removes a request that no longer waits: after a timeout, or when its
+/// future is dropped. A reply that comes later is counted as late.
+struct RequestGuard<'a> {
+    shared: &'a Shared,
+    key: String,
+}
+
+impl Drop for RequestGuard<'_> {
+    fn drop(&mut self) {
+        let mut requests = self.shared.requests.lock().unwrap();
+        if let Some(waiting) = requests.waiting.remove(&self.key) {
+            requests
+                .expired
+                .push_back((self.key.clone(), waiting.reply));
+            if requests.expired.len() > 256 {
+                requests.expired.pop_front();
+            }
+        }
+    }
+}
+
+/// Set the value at a JSON pointer, making objects on the way.
+fn set_pointer(target: &mut Value, pointer: &str, value: Value) {
+    let mut current = target;
+    let tokens: Vec<String> = pointer
+        .split('/')
+        .skip(1)
+        .map(|t| t.replace("~1", "/").replace("~0", "~"))
+        .collect();
+    for (i, token) in tokens.iter().enumerate() {
+        if !current.is_object() {
+            *current = Value::Object(Default::default());
+        }
+        let map = current.as_object_mut().expect("an object");
+        if i + 1 == tokens.len() {
+            map.insert(token.clone(), value);
+            return;
+        }
+        current = map.entry(token.clone()).or_insert(Value::Null);
     }
 }
 
@@ -663,6 +862,10 @@ where
             closed: AtomicBool::new(false),
             wake: Notify::new(),
             shutdown: Notify::new(),
+            late_replies: Default::default(),
+            requests: Mutex::new(Requests::default()),
+            request_timeout: config.request_timeout,
+            seed: transport::seed(),
         });
         let (inbound_tx, inbound_rx) = mpsc::channel(config.inbound_capacity.max(1));
         let (state_tx, state_rx) = watch::channel(State::Connecting);
@@ -731,6 +934,16 @@ where
     /// Counts of dropped messages. See [`Sender::dropped`].
     pub fn dropped(&self) -> Dropped {
         self.sender.dropped()
+    }
+
+    /// Send a request and wait for its reply. See [`Sender::request`].
+    pub async fn request(
+        &self,
+        message: Value,
+        correlation: &Correlation,
+        timeout: Option<Duration>,
+    ) -> Result<Value, Error> {
+        self.sender.request(message, correlation, timeout).await
     }
 
     /// The next message, or `None` when the client stopped.
@@ -818,6 +1031,10 @@ impl<Out: Serialize> Sender<Out> {
     }
 
     fn send_text(&self, text: String, binary: bool) -> Result<(), Error> {
+        self.enqueue(text, binary, None)
+    }
+
+    fn enqueue(&self, text: String, binary: bool, request: Option<String>) -> Result<(), Error> {
         if self.shared.closed.load(Ordering::SeqCst) {
             return Err(Error::Closed);
         }
@@ -831,7 +1048,11 @@ impl<Out: Serialize> Sender<Out> {
         if limit.is_some_and(|l| queue.len() >= l) {
             return Err(Error::BufferFull);
         }
-        queue.push_back(Outgoing { text, binary });
+        queue.push_back(Outgoing {
+            text,
+            binary,
+            request,
+        });
         drop(queue);
         self.shared.wake.notify_one();
         Ok(())
@@ -843,6 +1064,62 @@ impl<Out: Serialize> Sender<Out> {
 
     pub fn close(&self) {
         self.shared.close();
+    }
+}
+
+impl<Out: Serialize> Sender<Out> {
+    /// Send a request and wait for its reply (GNA-T-0082). The correlation
+    /// ID goes at `correlation.request` in `message`: the caller's value when
+    /// it is there and not null, else one the client makes. The reply is the
+    /// inbound message with the same ID at `correlation.reply`; it goes only
+    /// here, not to the receiver. `timeout` defaults to
+    /// [`Config::request_timeout`]. A request that went out before the
+    /// connection dropped fails with [`Error::ConnectionLost`]; one that
+    /// still waits in the queue goes out after the reconnect. Dropping the
+    /// future cancels the wait.
+    pub async fn request(
+        &self,
+        mut message: Value,
+        correlation: &Correlation,
+        timeout: Option<Duration>,
+    ) -> Result<Value, Error> {
+        if self.shared.closed.load(Ordering::SeqCst) {
+            return Err(Error::Closed);
+        }
+        let id = match message.pointer(&correlation.request) {
+            Some(id) if !id.is_null() => id.clone(),
+            _ => {
+                let id = self.shared.next_id(correlation.string_id);
+                set_pointer(&mut message, &correlation.request, id.clone());
+                id
+            }
+        };
+        let key = id.to_string();
+        let (tx, rx) = oneshot::channel();
+        {
+            let mut requests = self.shared.requests.lock().unwrap();
+            if requests.waiting.contains_key(&key) {
+                return Err(Error::DuplicateId(key));
+            }
+            requests.waiting.insert(
+                key.clone(),
+                Waiting {
+                    reply: correlation.reply.clone(),
+                    sent: false,
+                    tx,
+                },
+            );
+        }
+        let _guard = RequestGuard {
+            shared: &self.shared,
+            key: key.clone(),
+        };
+        self.enqueue(message.to_string(), false, Some(key))?;
+        let timeout = timeout.unwrap_or(self.shared.request_timeout);
+        tokio::select! {
+            reply = rx => reply.unwrap_or(Err(Error::Closed)),
+            () = transport::sleep(timeout) => Err(Error::Timeout),
+        }
     }
 }
 
@@ -1086,6 +1363,9 @@ async fn run<In: DeserializeOwned + Send + 'static>(
                 .dropped_outbound
                 .fetch_add(queue.len() as u64, Ordering::SeqCst);
             queue.clear();
+            drop(queue);
+            // The requests among them are lost too.
+            shared.fail_requests(|_| true, || Error::ConnectionLost);
         }
         shared.connected.store(true, Ordering::SeqCst);
         let _ = state.send(State::Open);
@@ -1095,6 +1375,10 @@ async fn run<In: DeserializeOwned + Send + 'static>(
         }
         let ended = session(ws, opening, &config, &shared, &inbound, &mut overflow).await;
         shared.connected.store(false, Ordering::SeqCst);
+        // The reply to a request that went out is lost with the connection
+        // (GNA-T-0082). One that still waits in the queue goes out after
+        // the reconnect.
+        shared.fail_requests(|w| w.sent, || Error::ConnectionLost);
         // Each end of a session logs its cause (GNA-T-0052).
         let close = match ended {
             Ended::Stop(error) => {
@@ -1217,6 +1501,7 @@ async fn finish<In>(
 ) {
     shared.closed.store(true, Ordering::SeqCst);
     let _ = state.send(State::Closed);
+    shared.fail_requests(|_| true, || Error::Closed);
     tracing::error!(target: "gna_runtime", error = %error, "the client stopped");
     match first.take() {
         Some(first) => {
@@ -1278,6 +1563,9 @@ async fn session<In: DeserializeOwned>(
                 shared.queue.lock().unwrap().push_front(out);
                 return Ended::Lost("a send failed");
             }
+            if let Some(key) = &out.request {
+                shared.sent(key);
+            }
         }
         let tick = async {
             match &mut ticker {
@@ -1324,6 +1612,9 @@ async fn session<In: DeserializeOwned>(
                 last_seen = transport::Instant::now();
                 match next {
                     Some(Incoming::Text(text)) => {
+                        if shared.take_reply(text.as_bytes()) {
+                            continue;
+                        }
                         let item = serde_json::from_str::<In>(&text).map_err(|e| Error::Decode(e.to_string()));
                         if let Some(item) = deliver(inbound, item, config, shared, &mut sink).await {
                             *overflow = Some(item);
@@ -1331,6 +1622,9 @@ async fn session<In: DeserializeOwned>(
                         }
                     }
                     Some(Incoming::Binary(bytes)) => {
+                        if shared.take_reply(&bytes) {
+                            continue;
+                        }
                         let item = serde_json::from_slice::<In>(&bytes).map_err(|e| Error::Decode(e.to_string()));
                         if let Some(item) = deliver(inbound, item, config, shared, &mut sink).await {
                             *overflow = Some(item);
