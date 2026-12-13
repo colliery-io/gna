@@ -81,6 +81,7 @@ You can put a generated client in a package that you have already, for example a
 
 Generate the crate, then copy `src/client.rs`, `src/types.rs` and the folder `src/runtime/` into a module of your crate, for example `src/stream/`. Declare them in `src/stream/mod.rs`:
 
+<!-- no-check -->
 ```rust
 pub mod client;
 pub mod runtime;
