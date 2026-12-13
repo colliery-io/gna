@@ -295,6 +295,7 @@ Copied as they are: `runtime.ts`.
 | `items[].kind` | string |
 | `items[].members` | list |
 | `items[].members[]` | map |
+| `items[].members[].nested` | none, string |
 | `items[].members[].tag` | none, string |
 | `items[].members[].ty` | string |
 | `items[].name` | string |

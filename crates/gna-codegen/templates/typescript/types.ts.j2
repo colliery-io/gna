@@ -71,7 +71,11 @@ export function decode{{ item.name }}(value: unknown): {{ item.name }} {
   if (typeof value === "object" && value !== null) {
     const tag = (value as Record<string, unknown>)[{{ item.tag_lit }}];
     switch (tag) {
-{% for m in item.members %}
+{% for m in item.members if m.nested %}
+      case {{ m.tag }}:
+        return { ...(decode{{ m.nested }}(value) as object), {{ item.tag_key }}: {{ m.tag }} } as {{ item.name }};
+{% endfor %}
+{% for m in item.members if not m.nested %}
       case {{ m.tag }}:
 {% endfor %}
         return value as {{ item.name }};
@@ -91,6 +95,11 @@ export function encode{{ item.name }}(message: {{ item.name }}): unknown {
   if (typeof message === "object" && message !== null && {% if item.tag_key %}(message as unknown as Record<string, unknown>)[{{ item.tag_lit }}]{% else %}(message as unknown as Record<string, unknown>)["unknown"]{% endif %} === unknownMessage) {
     return (message as {{ item.unknown }}).raw;
   }
+{% for m in item.members if m.nested %}
+  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)[{{ item.tag_lit }}] === {{ m.tag }}) {
+    return encode{{ m.nested }}(message as unknown as {{ m.nested }});
+  }
+{% endfor %}
   return message;
 }
 {% endif %}

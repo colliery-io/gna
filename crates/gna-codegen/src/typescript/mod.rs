@@ -27,7 +27,7 @@ pub fn types_with(
     version: &str,
     templates: &Templates,
 ) -> Result<String, TemplateError> {
-    let items: Vec<Item> = model.types.iter().map(item).collect();
+    let items: Vec<Item> = model.types.iter().map(|def| item(def, model)).collect();
     let base64 = model.types.iter().any(|d| match &d.body {
         TypeBody::Struct { fields, extra } => {
             fields.iter().any(|f| has_base64(&f.ty)) || extra.as_ref().is_some_and(has_base64)
@@ -86,9 +86,26 @@ struct Member {
     ty: String,
     /// The tag value as a TS literal.
     tag: Option<String>,
+    /// A member that is itself a tagged union: its name. Its decoder runs,
+    /// and the outer tag is set on what it gives, its unknown included
+    /// (GNA-T-0055).
+    nested: Option<String>,
 }
 
-fn item(def: &TypeDef) -> Item {
+/// The name of `t` when it names a tagged union with a tag.
+fn nested_union(t: &TypeRef, model: &Model) -> Option<String> {
+    let TypeRef::Named(name) = t else {
+        return None;
+    };
+    model
+        .types
+        .iter()
+        .find(|d| &d.name == name)
+        .filter(|d| matches!(&d.body, TypeBody::Tagged { tag: Some(_), .. }))
+        .map(|d| d.name.clone())
+}
+
+fn item(def: &TypeDef, model: &Model) -> Item {
     let name = def.name.clone();
     let doc = doc_lines(def.doc.as_deref());
     match &def.body {
@@ -134,24 +151,37 @@ fn item(def: &TypeDef) -> Item {
             tag_lit: tag.as_deref().map(ts_str),
             members: variants
                 .iter()
-                .map(|v| Member {
-                    ty: match (&v.ty, tag, &v.tag_value) {
-                        // Adjacent tagging: the envelope with the body.
-                        (Some(t), Some(tag), Some(value)) if content.is_some() => format!(
-                            "{{ {}: {}; {}: {} }}",
-                            key(tag),
-                            ts_value(value),
-                            key(content.as_deref().unwrap_or_default()),
-                            ty(t)
-                        ),
-                        (Some(t), _, _) => ty(t),
-                        // A message with no payload: an object with the tag.
-                        (None, Some(tag), Some(value)) => {
-                            format!("{{ {}: {} }}", key(tag), ts_value(value))
-                        }
-                        (None, _, _) => "null".into(),
-                    },
-                    tag: v.tag_value.as_ref().map(ts_value),
+                .map(|v| {
+                    let nested = match (&v.ty, tag, &v.tag_value) {
+                        (Some(t), Some(_), Some(_)) if content.is_none() => nested_union(t, model),
+                        _ => None,
+                    };
+                    Member {
+                        ty: match (&v.ty, tag, &v.tag_value) {
+                            // A nested union: each of its members, its unknown
+                            // included, has the outer tag too, so a switch on
+                            // the outer tag narrows (GNA-T-0055).
+                            (Some(t), Some(tag), Some(value)) if nested.is_some() => {
+                                format!("({}) & {{ {}: {} }}", ty(t), key(tag), ts_value(value))
+                            }
+                            // Adjacent tagging: the envelope with the body.
+                            (Some(t), Some(tag), Some(value)) if content.is_some() => format!(
+                                "{{ {}: {}; {}: {} }}",
+                                key(tag),
+                                ts_value(value),
+                                key(content.as_deref().unwrap_or_default()),
+                                ty(t)
+                            ),
+                            (Some(t), _, _) => ty(t),
+                            // A message with no payload: an object with the tag.
+                            (None, Some(tag), Some(value)) => {
+                                format!("{{ {}: {} }}", key(tag), ts_value(value))
+                            }
+                            (None, _, _) => "null".into(),
+                        },
+                        tag: v.tag_value.as_ref().map(ts_value),
+                        nested,
+                    }
                 })
                 .collect(),
         },

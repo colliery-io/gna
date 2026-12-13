@@ -91,7 +91,7 @@ export type LiveInbound =
   | RecordType
   | Tombstone
   | ServerHeartbeat
-  | Control
+  | (Control) & { kind: "control" }
   | LiveInboundUnknown;
 
 /** A message of `LiveInbound` that this SDK does not know. `raw` is the JSON value. */
@@ -108,10 +108,11 @@ export function decodeLiveInbound(value: unknown): LiveInbound {
   if (typeof value === "object" && value !== null) {
     const tag = (value as Record<string, unknown>)["kind"];
     switch (tag) {
+      case "control":
+        return { ...(decodeControl(value) as object), kind: "control" } as LiveInbound;
       case "record":
       case "tombstone":
       case "heartbeat":
-      case "control":
         return value as LiveInbound;
     }
   }
@@ -122,6 +123,9 @@ export function decodeLiveInbound(value: unknown): LiveInbound {
 export function encodeLiveInbound(message: LiveInbound): unknown {
   if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["kind"] === unknownMessage) {
     return (message as LiveInboundUnknown).raw;
+  }
+  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["kind"] === "control") {
+    return encodeControl(message as unknown as Control);
   }
   return message;
 }
@@ -208,7 +212,7 @@ export type ReplayInbound =
   | RecordType2
   | Tombstone2
   | ServerHeartbeat2
-  | Control
+  | (Control) & { kind: "control" }
   | ReplayInboundUnknown;
 
 /** A message of `ReplayInbound` that this SDK does not know. `raw` is the JSON value. */
@@ -225,10 +229,11 @@ export function decodeReplayInbound(value: unknown): ReplayInbound {
   if (typeof value === "object" && value !== null) {
     const tag = (value as Record<string, unknown>)["kind"];
     switch (tag) {
+      case "control":
+        return { ...(decodeControl(value) as object), kind: "control" } as ReplayInbound;
       case "record":
       case "tombstone":
       case "heartbeat":
-      case "control":
         return value as ReplayInbound;
     }
   }
@@ -239,6 +244,9 @@ export function decodeReplayInbound(value: unknown): ReplayInbound {
 export function encodeReplayInbound(message: ReplayInbound): unknown {
   if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["kind"] === unknownMessage) {
     return (message as ReplayInboundUnknown).raw;
+  }
+  if (typeof message === "object" && message !== null && (message as unknown as Record<string, unknown>)["kind"] === "control") {
+    return encodeControl(message as unknown as Control);
   }
   return message;
 }

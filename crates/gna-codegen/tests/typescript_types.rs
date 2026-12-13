@@ -46,6 +46,9 @@ import {
   decodeChatInbound, encodeChatOutbound, unknownMessage, type ChatInbound, type UserJoin,
 } from "./d_asyncapi_rust_chat_api_json.js";
 import { decodeBase64, encodeBase64, type DeliveryPush } from "./d_colliery_cloacina_yaml.js";
+import {
+  decodeLiveInbound, encodeLiveInbound, unknownMessage as eventUnknown, type LiveInbound,
+} from "./d_gna_event_log_yaml.js";
 
 function check(ok: boolean, what: string): void {
   if (!ok) throw new Error(what);
@@ -75,6 +78,25 @@ const push: DeliveryPush = {
 const bytes = decodeBase64(push.payload_b64);
 check(bytes.length === 4 && bytes[0] === 0 && bytes[2] === 2 && bytes[3] === 255, "decodeBase64");
 check(encodeBase64(bytes) === push.payload_b64, "encodeBase64");
+// GNA-T-0055: a switch on the outer tag narrows a nested union, its unknown
+// included, and the inner unknown keeps the outer tag.
+function describe(m: LiveInbound): string {
+  switch (m.kind) {
+    case "control":
+      return m.control === eventUnknown ? "control:unknown" : `control:${m.control}`;
+    case "record":
+      return `record:${m.seq}`;
+    default:
+      return "other";
+  }
+}
+check(describe(decodeLiveInbound({ kind: "control", control: "welcome", session: "s" })) === "control:welcome", "nested known");
+const odd = { kind: "control", control: "brand_new" };
+const oddMessage = decodeLiveInbound(odd);
+check(describe(oddMessage) === "control:unknown", "nested unknown narrows");
+check(oddMessage.kind === "control", "the nested unknown keeps the outer tag");
+check(encodeLiveInbound(oddMessage) === odd, "the nested unknown encodes its raw value");
+check(describe(decodeLiveInbound({ kind: "record", seq: 3, data: {} })) === "record:3", "record");
 console.log("round trip ok");
 "#;
 
