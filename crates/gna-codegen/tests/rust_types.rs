@@ -63,7 +63,7 @@ fn rust_types_pass_cargo_check() {
     std::fs::write(
         root.join("Cargo.toml"),
         "[package]\nname = \"rust-types-check\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n\
-         [dependencies]\nserde = { version = \"1\", features = [\"derive\"] }\nserde_json = \"1\"\n\n[workspace]\n",
+         [dependencies]\nserde = { version = \"1\", features = [\"derive\"] }\nserde_json = \"1\"\nindexmap = { version = \"2\", features = [\"serde\"] }\n\n[workspace]\n",
     )
     .unwrap();
     let mut lib = String::from("#![allow(dead_code)]\n");

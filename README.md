@@ -6,6 +6,8 @@ Each SDK is a package that you can publish: a crate, a pyproject package or an n
 
 Two generated Python packages in one environment each have their own `_runtime`, so their error classes are different types: catch the errors of the package that raised them.
 
+A generated Rust crate keeps the key order of JSON objects as they were sent: maps are `IndexMap`, and its `preserve_order` feature, on by default, turns on serde_json's `preserve_order`. A Cargo feature applies to the whole build, so serde_json keeps insertion order elsewhere in your program too. To turn it off, depend on the crate with `default-features = false` (and keep the `tls` feature when you need it).
+
 Status: early work, before alpha.
 
 ## Use

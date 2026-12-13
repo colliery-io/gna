@@ -202,7 +202,7 @@ impl<'de> serde::Deserialize<'de> for LiveInbound {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct RecordType {
     /// The record as the provider sent it, in its key order.
-    pub data: std::collections::BTreeMap<String, serde_json::Value>,
+    pub data: indexmap::IndexMap<String, serde_json::Value>,
     /// The position in the log.
     pub seq: u64,
 }
@@ -366,7 +366,7 @@ impl<'de> serde::Deserialize<'de> for ReplayInbound {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct RecordType2 {
     /// The record as the provider sent it, in its key order.
-    pub data: std::collections::BTreeMap<String, serde_json::Value>,
+    pub data: indexmap::IndexMap<String, serde_json::Value>,
     /// The position in the log.
     pub seq: u64,
 }

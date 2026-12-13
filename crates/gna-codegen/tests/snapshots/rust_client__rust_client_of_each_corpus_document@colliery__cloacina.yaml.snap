@@ -17,6 +17,7 @@ futures-util = { version = "0.3", default-features = false, features = ["sink", 
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+indexmap = { version = "2", features = ["serde"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 tokio = { version = "1", features = ["rt", "net", "macros", "time", "sync"] }
@@ -34,8 +35,11 @@ gloo-timers = { version = "0.3", features = ["futures"] }
 futures-channel = "0.3"
 
 [features]
-default = ["tls"]
+default = ["tls", "preserve_order"]
 tls = ["dep:rustls", "dep:webpki-roots", "tokio-tungstenite/__rustls-tls"]
+# Keep the key order of JSON objects, as sent (GNA-T-0060). Without it the
+# union code sorts the keys. Turn it off with default-features = false.
+preserve_order = ["serde_json/preserve_order"]
 
 ==> src/client.rs <==
 //! Clients of Cloacina WebSocket API 0.12.0: one per channel.

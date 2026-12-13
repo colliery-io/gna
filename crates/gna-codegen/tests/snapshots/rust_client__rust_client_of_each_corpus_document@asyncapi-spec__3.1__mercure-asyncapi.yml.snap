@@ -34,8 +34,11 @@ gloo-timers = { version = "0.3", features = ["futures"] }
 futures-channel = "0.3"
 
 [features]
-default = ["tls"]
+default = ["tls", "preserve_order"]
 tls = ["dep:rustls", "dep:webpki-roots", "tokio-tungstenite/__rustls-tls"]
+# Keep the key order of JSON objects, as sent (GNA-T-0060). Without it the
+# union code sorts the keys. Turn it off with default-features = false.
+preserve_order = ["serde_json/preserve_order"]
 
 ==> src/client.rs <==
 //! Clients of Mercure Hub Example 1.0.0: one per channel.

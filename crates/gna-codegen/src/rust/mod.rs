@@ -118,7 +118,7 @@ fn item(def: &TypeDef, boxed: &BTreeSet<(String, String)>) -> Item {
             if let Some(extra) = extra {
                 out.push(RField {
                     name: unique_field("additional_properties", &mut used),
-                    ty: format!("std::collections::BTreeMap<String, {}>", ty(extra)),
+                    ty: format!("indexmap::IndexMap<String, {}>", ty(extra)),
                     attrs: vec!["#[serde(flatten)]".into()],
                     doc: vec!["Other properties.".into()],
                 });
@@ -250,7 +250,8 @@ fn ty(t: &TypeRef) -> String {
         TypeRef::Null => "()".into(),
         TypeRef::Named(n) => n.clone(),
         TypeRef::List(inner) => format!("Vec<{}>", ty(inner)),
-        TypeRef::Map(inner) => format!("std::collections::BTreeMap<String, {}>", ty(inner)),
+        // IndexMap keeps the key order of the received object (GNA-T-0060).
+        TypeRef::Map(inner) => format!("indexmap::IndexMap<String, {}>", ty(inner)),
         TypeRef::Nullable(inner) => format!("Option<{}>", ty(inner)),
     }
 }
@@ -405,6 +406,10 @@ pub fn package_with(
     if model.uses(|t| matches!(t, TypeRef::Uuid)) {
         extra_deps.push_str("uuid = { version = \"1\", features = [\"serde\"] }\n");
     }
+    if uses_map(model) {
+        extra_deps.push_str(INDEXMAP_DEPENDENCY);
+        extra_deps.push('\n');
+    }
     if model.uses(|t| matches!(t, TypeRef::DateTime)) {
         extra_deps.push_str(
             "chrono = { version = \"0.4\", default-features = false, features = [\"serde\", \"std\"] }\n",
@@ -417,7 +422,10 @@ pub fn package_with(
     // No runtime dependency: the crate carries its runtime, and gets the
     // runtime's own dependencies (GNA-A-0004).
     let (runtime_deps, runtime_sections) = if options.types_only {
-        (String::new(), String::new())
+        (
+            String::new(),
+            format!("\n[features]\ndefault = [\"preserve_order\"]\n{PRESERVE_ORDER_FEATURE}"),
+        )
     } else {
         runtime_dependencies()
     };
@@ -486,6 +494,18 @@ pub fn package_with(
     Ok(files)
 }
 
+/// The dependency line of the maps of a crate (GNA-T-0060).
+pub const INDEXMAP_DEPENDENCY: &str = "indexmap = { version = \"2\", features = [\"serde\"] }";
+
+/// The model has a map: a map type, or a struct with other properties.
+pub fn uses_map(model: &Model) -> bool {
+    model.uses(|t| matches!(t, TypeRef::Map(_)))
+        || model
+            .types
+            .iter()
+            .any(|d| matches!(&d.body, TypeBody::Struct { extra: Some(_), .. }))
+}
+
 const RUNTIME_MANIFEST: &str = include_str!("../../../gna-runtime/Cargo.toml");
 
 /// The files of the built-in runtime module: `src/runtime/`.
@@ -500,22 +520,27 @@ pub fn runtime_files() -> Vec<crate::package::File> {
         .collect()
 }
 
+/// The feature of a generated crate that keeps the key order of JSON
+/// objects: serde_json's `preserve_order`, on by default (GNA-T-0060).
+pub const PRESERVE_ORDER_FEATURE: &str = "# Keep the key order of JSON objects, as sent (GNA-T-0060). Without it the\n# union code sorts the keys. Turn it off with default-features = false.\npreserve_order = [\"serde_json/preserve_order\"]\n";
+
 /// The runtime's dependencies, from its own Cargo.toml: the lines of its
 /// `[dependencies]` (less serde and serde_json, which every crate has), and
-/// its target tables and `[features]`, as text to append.
+/// its target tables and `[features]` as text to append. The features get
+/// `preserve_order`, on by default.
 pub fn runtime_dependencies() -> (String, String) {
-    let kept = |section: &str| {
-        section.starts_with("[target.") && section.ends_with(".dependencies]")
-            || section == "[features]"
-    };
+    let targets =
+        |section: &str| section.starts_with("[target.") && section.ends_with(".dependencies]");
     let mut deps = String::new();
     let mut sections = String::new();
+    let mut defaults: Vec<String> = Vec::new();
+    let mut features = String::new();
     let mut section = "";
     for line in RUNTIME_MANIFEST.lines() {
         let trimmed = line.trim();
         if trimmed.starts_with('[') {
             section = trimmed;
-            if kept(section) {
+            if targets(section) {
                 sections.push('\n');
                 sections.push_str(line);
                 sections.push('\n');
@@ -535,11 +560,28 @@ pub fn runtime_dependencies() -> (String, String) {
             );
             deps.push_str(line);
             deps.push('\n');
-        } else if kept(section) {
+        } else if targets(section) {
             sections.push_str(line);
             sections.push('\n');
+        } else if section == "[features]" {
+            if let Some(list) = trimmed.strip_prefix("default = ") {
+                defaults = list
+                    .trim_matches(|c| c == '[' || c == ']')
+                    .split(',')
+                    .map(|s| s.trim().to_owned())
+                    .filter(|s| !s.is_empty())
+                    .collect();
+            } else {
+                features.push_str(line);
+                features.push('\n');
+            }
         }
     }
+    defaults.push("\"preserve_order\"".into());
+    sections.push_str(&format!(
+        "\n[features]\ndefault = [{}]\n{features}{PRESERVE_ORDER_FEATURE}",
+        defaults.join(", ")
+    ));
     (deps, sections)
 }
 

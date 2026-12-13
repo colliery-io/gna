@@ -178,3 +178,58 @@ fn rust_packages_with_typed_formats_pass_cargo_check() {
         String::from_utf8_lossy(&out.stderr)
     );
 }
+
+/// GNA-T-0060: a free-form object keeps the key order it came in.
+#[test]
+fn a_rust_map_keeps_its_key_order() {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("rust-key-order");
+    let _ = std::fs::remove_dir_all(root.join("crates"));
+    let doc = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/gna/event-log.yaml");
+    let options = PackageOptions {
+        name: Some("event-log".into()),
+        ..Default::default()
+    };
+    for file in package(&doc, &options) {
+        let target = root.join("crates/event-log").join(&file.path);
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::fs::write(target, file.contents).unwrap();
+    }
+    let check = root.join("crates/check");
+    std::fs::create_dir_all(check.join("src")).unwrap();
+    std::fs::write(
+        check.join("Cargo.toml"),
+        "[package]\nname = \"check\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[dependencies]\n\
+         event-log = { path = \"../event-log\" }\nserde_json = \"1\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        check.join("src/main.rs"),
+        r##"fn main() {
+    let text = r#"{"kind":"record","seq":1,"data":{"z":1,"a":2,"m":3}}"#;
+    let message: event_log::types::LiveInbound = serde_json::from_str(text).unwrap();
+    let back = serde_json::to_string(&message).unwrap();
+    let order: Vec<usize> = ["\"z\"", "\"a\"", "\"m\""].iter().map(|k| back.find(k).unwrap()).collect();
+    assert!(order[0] < order[1] && order[1] < order[2], "{back}");
+    println!("key order kept");
+}
+"##,
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("Cargo.toml"),
+        "[workspace]\nresolver = \"2\"\nmembers = [\"crates/event-log\", \"crates/check\"]\n",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO"))
+        .args(["run", "--quiet", "-p", "check"])
+        .current_dir(&root)
+        .env("CARGO_TARGET_DIR", root.join("target"))
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success() && stdout.contains("key order kept"),
+        "{stdout}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
