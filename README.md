@@ -55,6 +55,10 @@ A file in the folder replaces the built-in entry with the same name, for example
 
 The variables that each template gets, and how they are versioned, are in [docs/templates.md](docs/templates.md).
 
+### More
+
+[docs/clients.md](docs/clients.md) tells you how to set close codes per channel, send a message on each connect, write a `discriminator`, put a client inside an existing SDK, and set the largest message size. Generated Rust crates use edition 2024 and need Rust 1.88 or later.
+
 ## Build
 
 ```sh
