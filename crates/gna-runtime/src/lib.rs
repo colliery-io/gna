@@ -69,6 +69,10 @@ pub(crate) enum Incoming {
     Close(Option<Close>),
     /// A ping, a pong or another control frame.
     Other,
+    /// A message over `max_message_bytes`, with the details. The browser
+    /// transport has no limit of its own.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    TooLarge(String),
 }
 
 /// How to connect.
@@ -123,7 +127,15 @@ pub struct Config {
     /// [`Dropped::undecodable`]. Off by default: `recv` gives
     /// [`Error::Decode`].
     pub skip_undecodable: bool,
+    /// The largest message to accept, in bytes. 64 MiB by default. A larger
+    /// message stops the client with [`Error::MessageTooLarge`]: it is not a
+    /// fault that a reconnect mends (GNA-T-0051). Ignored on wasm32, where
+    /// the browser sets the limit.
+    pub max_message_bytes: usize,
 }
+
+/// The default of [`Config::max_message_bytes`]: 64 MiB.
+pub const DEFAULT_MAX_MESSAGE_BYTES: usize = 64 << 20;
 
 /// A close frame from the server.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -276,7 +288,14 @@ impl Config {
             reconnect_when_inbound_full: false,
             inbound_capacity: 256,
             skip_undecodable: false,
+            max_message_bytes: DEFAULT_MAX_MESSAGE_BYTES,
         }
+    }
+
+    /// The largest message to accept, in bytes (64 MiB by default).
+    pub fn max_message_bytes(mut self, bytes: usize) -> Self {
+        self.max_message_bytes = bytes.max(1);
+        self
     }
 
     /// Skip and count messages that do not decode.
@@ -496,6 +515,8 @@ pub enum Error {
     NotConnected,
     /// The auth hook stopped the client.
     AuthStopped(String),
+    /// A message was larger than `max_message_bytes`.
+    MessageTooLarge(String),
 }
 
 impl fmt::Display for Error {
@@ -514,6 +535,10 @@ impl fmt::Display for Error {
             }
             Self::NotConnected => f.write_str("the client is not connected"),
             Self::AuthStopped(e) => write!(f, "the auth hook stopped the client: {e}"),
+            Self::MessageTooLarge(e) => write!(
+                f,
+                "a message is larger than max_message_bytes ({e}); raise the limit"
+            ),
             Self::ClosedByServer { code, reason } => {
                 write!(
                     f,
@@ -1021,7 +1046,14 @@ async fn run<In: DeserializeOwned + Send + 'static>(
         if let Some(first) = first.take() {
             let _ = first.send(Ok(()));
         }
-        let close = session(ws, opening, &config, &shared, &inbound, &mut overflow).await;
+        let close = match session(ws, opening, &config, &shared, &inbound, &mut overflow).await {
+            Ended::Closed(close) => close,
+            Ended::Stop(error) => {
+                shared.connected.store(false, Ordering::SeqCst);
+                finish(&shared, state, &inbound, &mut first, error).await;
+                return;
+            }
+        };
         shared.connected.store(false, Ordering::SeqCst);
         if let Some(close) = &close {
             let _ = watches.close.send(Some(close.clone()));
@@ -1131,6 +1163,15 @@ async fn finish<In>(
     }
 }
 
+/// How a session ended.
+enum Ended {
+    /// The server closed (with its close frame when it sent one), or the
+    /// connection was lost: reconnect, unless a rule says stop.
+    Closed(Option<Close>),
+    /// An error that stops the client.
+    Stop(Error),
+}
+
 /// One open connection, until it ends.
 async fn session<In: DeserializeOwned>(
     ws: Conn,
@@ -1139,7 +1180,7 @@ async fn session<In: DeserializeOwned>(
     shared: &Shared,
     inbound: &mpsc::Sender<Result<In, Error>>,
     overflow: &mut Option<Result<In, Error>>,
-) -> Option<Close> {
+) -> Ended {
     let (mut sink, mut stream) = ws.split();
     // The message that did not fit last time: wait for room before reading.
     if let Some(item) = overflow.take() {
@@ -1148,7 +1189,7 @@ async fn session<In: DeserializeOwned>(
     // The on-open messages go first, before those that wait.
     for text in opening {
         if sink.send(Frame::Text(text)).await.is_err() {
-            return None;
+            return Ended::Closed(None);
         }
     }
     // A browser cannot send pings: no heartbeat there.
@@ -1166,7 +1207,7 @@ async fn session<In: DeserializeOwned>(
             let Some(out) = next else { break };
             if sink.send(out.frame()).await.is_err() {
                 shared.queue.lock().unwrap().push_front(out);
-                return None;
+                return Ended::Closed(None);
             }
         }
         let tick = async {
@@ -1185,19 +1226,19 @@ async fn session<In: DeserializeOwned>(
                     let next = shared.queue.lock().unwrap().pop_front();
                     let Some(out) = next else { break };
                     if sink.send(out.frame()).await.is_err() {
-                        return None;
+                        return Ended::Closed(None);
                     }
                 }
                 let _ = sink.send(Frame::Close).await;
-                return None;
+                return Ended::Closed(None);
             }
             () = tick => {
                 let heartbeat = heartbeat.expect("a ticker means a heartbeat");
                 if last_seen.elapsed() > heartbeat.interval + heartbeat.timeout {
-                    return None;
+                    return Ended::Closed(None);
                 }
                 if sink.send(Frame::Ping).await.is_err() {
-                    return None;
+                    return Ended::Closed(None);
                 }
             }
             next = stream.next() => {
@@ -1207,19 +1248,22 @@ async fn session<In: DeserializeOwned>(
                         let item = serde_json::from_str::<In>(&text).map_err(|e| Error::Decode(e.to_string()));
                         if let Some(item) = deliver(inbound, item, config, shared, &mut sink).await {
                             *overflow = Some(item);
-                            return None;
+                            return Ended::Closed(None);
                         }
                     }
                     Some(Incoming::Binary(bytes)) => {
                         let item = serde_json::from_slice::<In>(&bytes).map_err(|e| Error::Decode(e.to_string()));
                         if let Some(item) = deliver(inbound, item, config, shared, &mut sink).await {
                             *overflow = Some(item);
-                            return None;
+                            return Ended::Closed(None);
                         }
                     }
-                    Some(Incoming::Close(close)) => return close,
-                    None => return None,
+                    Some(Incoming::Close(close)) => return Ended::Closed(close),
+                    None => return Ended::Closed(None),
                     Some(Incoming::Other) => {}
+                    Some(Incoming::TooLarge(details)) => {
+                        return Ended::Stop(Error::MessageTooLarge(details));
+                    }
                 }
             }
         }

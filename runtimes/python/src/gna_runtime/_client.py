@@ -37,6 +37,10 @@ from websockets.exceptions import ConnectionClosed, InvalidStatus
 from websockets.typing import Subprotocol
 
 
+DEFAULT_MAX_MESSAGE_BYTES = 64 << 20
+"""The default of `Config.max_message_bytes`: 64 MiB."""
+
+
 class GnaError(Exception):
     """An error of the Gná runtime."""
 
@@ -82,6 +86,11 @@ class AuthStopError(GnaError):
     """Raise it in an auth hook to stop the client, for example when the key
     is revoked. `connect` or `recv` raises it. Any other exception from the
     hook fails only the attempt."""
+
+
+class MessageTooLargeError(GnaError):
+    """A message was larger than `Config.max_message_bytes`. It stops the
+    client: a reconnect would get the same message again (GNA-T-0051)."""
 
 
 class GaveUpError(GnaError):
@@ -201,6 +210,9 @@ class Config:
     server sends again what was not acked and nothing unread is dropped. The
     reconnect waits until there is room again."""
     skip_undecodable: bool = False
+    max_message_bytes: int = DEFAULT_MAX_MESSAGE_BYTES
+    """The largest message to accept, in bytes (64 MiB by default). A larger
+    message stops the client with `MessageTooLargeError`."""
     """Skip a message that does not decode, and count it in
     `Dropped.undecodable`. Off by default: `recv` raises `DecodeError`."""
 
@@ -394,6 +406,7 @@ class Client:
                 ping_timeout=hb.timeout if hb else None,
                 # A dead server sends no close frame: do not wait long for it.
                 close_timeout=hb.timeout if hb else 10,
+                max_size=self._config.max_message_bytes,
                 open_timeout=10,
             )
         except InvalidStatus as e:
@@ -453,6 +466,14 @@ class Client:
             if self._closed:
                 self._set(State.CLOSED)
                 self._inbound.put_nowait(_END)
+                return
+            sent = ws.protocol.close_sent
+            if sent is not None and sent.code == 1009:
+                # websockets closed with 1009: a message was over max_size.
+                self._finish(MessageTooLargeError(
+                    f"a message is larger than max_message_bytes "
+                    f"({self._config.max_message_bytes}); raise the limit"
+                ))
                 return
             if rcvd is not None and rcvd.code in self._config.stop_on_close:
                 self._finish(ClosedByServerError(rcvd.code, rcvd.reason))

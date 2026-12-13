@@ -81,6 +81,11 @@ impl {{ c.name }} {
 {% if c.stop_codes %}
         let config = config.stop_on_close([{{ c.stop_codes | join(", ") }}]);
 {% endif %}
+{% if c.max_message_bytes %}
+        // The document's messages can be this large (`x-gna-max-message-bytes`).
+        let limit = config.max_message_bytes.max({{ c.max_message_bytes }});
+        let config = config.max_message_bytes(limit);
+{% endif %}
         Ok(Self {
             inner: crate::runtime::Client::connect(config).await?,
         })

@@ -20,6 +20,18 @@ gna ir api.yaml
 
 `gna generate --help` lists the options: the package name and version, the side that the document describes, typed formats, a types-only package, and extra Rust dependencies.
 
+### Document extensions
+
+These extensions of an AsyncAPI document change what gna generates:
+
+| Extension | On | What it does |
+|---|---|---|
+| `x-gna-tag` | a channel | The property that tells the messages of the channel apart, when gna cannot find it. |
+| `x-gna-frame` | a channel or a message | `binary` sends the messages in binary frames. The default is `text`. |
+| `x-gna-stop-close-codes` | a channel | Close codes of the server that stop the client with an error, with no reconnect. |
+| `x-gna-max-message-bytes` | a channel or a server | The largest message that the client accepts, in bytes. The runtimes accept 64 MiB by default. A larger message stops the client with a `MessageTooLarge` error. |
+| `x-rust-type` | a schema | A Rust type to use for the schema, such as a type of your own crate. Add its crate with `--rust-dependency`. |
+
 ### Templates
 
 Each file of a generated package comes from a template set per language. Most entries are MiniJinja templates (`*.j2`). The runtime files are copied as they are. To change the generated code, the runtime included, give your own files:

@@ -86,6 +86,13 @@ export interface Config {
    */
   heartbeat?: { interval: number; timeout: number } | null;
   /**
+   * The largest message to accept, in bytes (64 MiB by default). With `ws`
+   * it is its `maxPayload`; Node's global WebSocket has no setting. A larger
+   * message (close code 1009) stops the client with `MessageTooLargeError`
+   * (GNA-T-0051).
+   */
+  maxMessageBytes?: number;
+  /**
    * Retry the first connect too, like a reconnect. Off by default
    * (GNA-A-0003). The standard API gives no handshake status, so a refused
    * handshake counts as a failed attempt toward `maxAttempts`.
@@ -140,7 +147,7 @@ export interface WebSocketLike {
 export type WebSocketConstructor = new (
   url: string,
   protocols?: string[],
-  options?: { headers?: Record<string, string> },
+  options?: { headers?: Record<string, string>; maxPayload?: number },
 ) => WebSocketLike;
 
 /** The Node events and methods of a `ws` socket, when it has them. */
@@ -231,6 +238,12 @@ export class RefusedError extends GnaError {
     super(`the server refused the handshake: HTTP ${status}`);
   }
 }
+/** A message was larger than `Config.maxMessageBytes` (close code 1009). */
+export class MessageTooLargeError extends GnaError {}
+
+/** The default of `Config.maxMessageBytes`: 64 MiB. */
+export const defaultMaxMessageBytes = 64 * 1024 * 1024;
+
 export class GaveUpError extends GnaError {
   constructor(readonly attempts: number) {
     super(`the client stopped after ${attempts} failed attempts`);
@@ -455,7 +468,10 @@ export class Client {
         const custom = this.config.webSocket;
         // The init object is Node's (undici's) form; browsers take protocols.
         socket = custom
-          ? new custom(url, protocols.length > 0 ? protocols : undefined, { headers })
+          ? new custom(url, protocols.length > 0 ? protocols : undefined, {
+              headers,
+              maxPayload: this.config.maxMessageBytes ?? defaultMaxMessageBytes,
+            })
           : Object.keys(init).length === 0
             ? new WebSocket(url)
             : (globalThis as { process?: unknown }).process !== undefined
@@ -476,7 +492,11 @@ export class Client {
       // fails, with no `close` (GNA-T-0043). `ws` also needs an error
       // listener, or an error event ends the process.
       let ended = false;
-      socket.addEventListener("error", () => {
+      // `ws` reports a message over maxPayload as an error, then a close
+      // with 1006, not 1009.
+      let tooLarge = false;
+      socket.addEventListener("error", (event: { error?: { code?: string } }) => {
+        if (opened && event?.error?.code === "WS_ERR_UNSUPPORTED_MESSAGE_LENGTH") tooLarge = true;
         if (opened || ended) return;
         ended = true;
         onEnd({ code: 1006, reason: "" });
@@ -588,6 +608,11 @@ export class Client {
           this._lastClose = { code: event.code, reason: event.reason };
         }
         if (this.closed) return;
+        if (opened && (event.code === 1009 || tooLarge)) {
+          // 1009: a message was too big. A reconnect would get it again.
+          this.fail(new MessageTooLargeError(`a message is larger than the limit (close code 1009${event.reason ? `: ${event.reason}` : ""})`));
+          return;
+        }
         if (opened && (this.config.stopOnClose ?? []).includes(event.code)) {
           this.fail(new ClosedByServerError(event.code, event.reason));
           return;

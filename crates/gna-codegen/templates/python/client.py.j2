@@ -86,6 +86,10 @@ class {{ c.name }}:
 {% if c.stop_codes %}
         config = replace(config, stop_on_close=config.stop_on_close | {{ "{" }}{{ c.stop_codes | join(", ") }}{{ "}" }})
 {% endif %}
+{% if c.max_message_bytes %}
+        # The document's messages can be this large (`x-gna-max-message-bytes`).
+        config = replace(config, max_message_bytes=max(config.max_message_bytes, {{ c.max_message_bytes }}))
+{% endif %}
         return cls(await Client.connect(config))
 
     async def __aenter__(self) -> {{ c.name }}:

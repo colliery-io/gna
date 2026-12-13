@@ -78,6 +78,12 @@ pub enum Step {
     SendBinary(Value),
     /// Send this text as it is, for a message that is not JSON.
     SendText(String),
+    /// Send `value` (an object) with a `pad` string field that makes the
+    /// message `bytes` long, for a large message (GNA-T-0051).
+    SendPadded {
+        value: Value,
+        bytes: usize,
+    },
     /// Send one sample of each message that the client receives here.
     SendSamples,
     /// Send back the message that the reply matched.
@@ -472,6 +478,18 @@ impl Out<'_> {
                 Step::Send(value) => self.send(sink, value).await,
                 Step::SendText(text) => {
                     let _ = sink.send(Message::text(text.clone())).await;
+                }
+                Step::SendPadded { value, bytes } => {
+                    let mut value = value.clone();
+                    // The added text: ,"pad":"..."
+                    let base = value.to_string().len() + 9;
+                    if let Some(map) = value.as_object_mut() {
+                        map.insert(
+                            "pad".into(),
+                            Value::from("x".repeat(bytes.saturating_sub(base))),
+                        );
+                    }
+                    let _ = sink.send(Message::text(value.to_string())).await;
                 }
                 Step::SendBinary(value) => {
                     let _ = sink

@@ -963,3 +963,48 @@ async fn skip_undecodable_skips_and_counts() {
     assert_eq!(first.unwrap().unwrap().username, "ok");
     assert_eq!(client.dropped().undecodable, 1);
 }
+
+fn padded(bytes: usize) -> Script {
+    Script {
+        connections: vec![ConnectionScript {
+            on_connect: vec![Step::SendPadded {
+                value: join("big"),
+                bytes,
+            }],
+            ..Default::default()
+        }],
+    }
+}
+
+/// GNA-T-0051: the default limit is 64 MiB, so a 20 MiB message arrives.
+#[tokio::test]
+async fn a_20_mib_message_arrives_with_the_default_limit() {
+    let mock = Mock::start(chat_ir(), padded(20 << 20)).await.unwrap();
+    let mut client: Client<Value, Value> =
+        Client::connect(Config::new(mock.channel_url("chat").unwrap()))
+            .await
+            .unwrap();
+    let message = next(&mut client).await;
+    assert_eq!(message["username"], "big");
+    assert!(message["pad"].as_str().unwrap().len() > 20_000_000);
+}
+
+#[tokio::test]
+async fn a_message_over_the_limit_stops_the_client() {
+    let mock = Mock::start(chat_ir(), padded(2 << 20)).await.unwrap();
+    let config = Config::new(mock.channel_url("chat").unwrap())
+        .backoff(fast())
+        .max_message_bytes(1 << 20);
+    let mut client: Client<Value, Value> = Client::connect(config).await.unwrap();
+    let end = tokio::time::timeout(WAIT, client.recv()).await.unwrap();
+    assert!(
+        matches!(end, Some(Err(Error::MessageTooLarge(_)))),
+        "{end:?}"
+    );
+    assert_eq!(
+        tokio::time::timeout(WAIT, client.recv()).await.unwrap(),
+        None
+    );
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(connections(&mock), 1, "no reconnect");
+}

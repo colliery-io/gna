@@ -202,6 +202,13 @@ impl<'a> Doc<'a> {
                     stop_close_codes.push(code as u16);
                 }
             }
+            let servers_max = entries(self.root, "servers")
+                .map(|(key, server)| max_message_bytes(server, &child("/servers", key)))
+                .collect::<Result<Vec<_>, _>>()?
+                .into_iter()
+                .flatten()
+                .max();
+            let max_message_bytes = max_message_bytes(channel, &at)?.or(servers_max);
             channels.push(Channel {
                 name: name.clone(),
                 address: string(channel, "address"),
@@ -210,6 +217,7 @@ impl<'a> Doc<'a> {
                 inbound: None,
                 outbound: None,
                 stop_close_codes,
+                max_message_bytes,
                 description: string(channel, "description"),
             });
         }
@@ -358,6 +366,19 @@ fn entries<'v>(value: &'v Value, key: &str) -> impl Iterator<Item = (&'v String,
         .and_then(Value::as_object)
         .into_iter()
         .flat_map(Map::iter)
+}
+
+/// The extension `x-gna-max-message-bytes`: a positive number of bytes.
+fn max_message_bytes(object: &Value, at: &str) -> Result<Option<u64>, Error> {
+    match object.get("x-gna-max-message-bytes") {
+        None => Ok(None),
+        Some(value) => value.as_u64().filter(|n| *n > 0).map(Some).ok_or_else(|| {
+            Error::new(
+                at,
+                format!("`x-gna-max-message-bytes` is {value}; use a positive number of bytes"),
+            )
+        }),
+    }
 }
 
 /// The frame type from `x-gna-frame` (`text` or `binary`), text when absent.

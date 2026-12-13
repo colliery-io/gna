@@ -21,6 +21,7 @@ from gna_runtime import (
     Config,
     DecodeError,
     GaveUpError,
+    MessageTooLargeError,
     Heartbeat,
     RefusedError,
     State,
@@ -529,5 +530,36 @@ def test_skip_undecodable_skips_and_counts() -> None:
                 got = await asyncio.wait_for(client.recv(), WAIT)
                 assert got["username"] == "ok"
                 assert client.dropped.undecodable == 1
+
+        asyncio.run(main())
+
+
+def padded(nbytes: int) -> dict[str, Any]:
+    return {"connections": [{"on_connect": [{"send_padded": {"value": join("big"), "bytes": nbytes}}]}]}
+
+
+def test_a_3_mib_message_arrives_with_the_default_limit() -> None:
+    # GNA-T-0051: websockets' own default is 1 MiB; the runtime's is 64 MiB.
+    with Mock(padded(3 << 20)) as mock:
+
+        async def main() -> None:
+            async with await Client.connect(Config(mock.channel_url())) as client:
+                got = await asyncio.wait_for(client.recv(), WAIT)
+                assert got["username"] == "big"
+                assert len(got["pad"]) > 3_000_000
+
+        asyncio.run(main())
+
+
+def test_a_message_over_the_limit_stops_the_client() -> None:
+    with Mock(padded(2 << 20)) as mock:
+
+        async def main() -> None:
+            config = Config(mock.channel_url(), backoff=FAST, max_message_bytes=1 << 20)
+            client = await Client.connect(config)
+            with pytest.raises(MessageTooLargeError):
+                await asyncio.wait_for(client.recv(), WAIT)
+            await asyncio.sleep(0.2)
+            assert connections(mock.events) == 1
 
         asyncio.run(main())

@@ -148,3 +148,37 @@ fn the_ir_round_trips_through_json() {
     let back: Ir = serde_json::from_str(&json).unwrap();
     assert_eq!(back, ir);
 }
+
+/// GNA-T-0051: `x-gna-max-message-bytes` on the channel, else the largest
+/// of the servers'.
+#[test]
+fn the_max_message_size_comes_from_the_channel_or_the_servers() {
+    let base = doc("{ type: string }", "{}");
+    assert_eq!(ir(&base).unwrap().channels[0].max_message_bytes, None);
+
+    let on_channel = base.replace(
+        "    address: /chat/{room}\n",
+        "    address: /chat/{room}\n    x-gna-max-message-bytes: 1000\n",
+    );
+    assert_eq!(
+        ir(&on_channel).unwrap().channels[0].max_message_bytes,
+        Some(1000)
+    );
+
+    let servers = "servers:\n  a: { host: a, protocol: ws, x-gna-max-message-bytes: 500 }\n  b: { host: b, protocol: ws, x-gna-max-message-bytes: 700 }\nchannels:\n";
+    let on_servers = base.replacen("channels:\n", servers, 1);
+    assert_eq!(
+        ir(&on_servers).unwrap().channels[0].max_message_bytes,
+        Some(700)
+    );
+
+    let both = on_channel.replacen("channels:\n", servers, 1);
+    assert_eq!(ir(&both).unwrap().channels[0].max_message_bytes, Some(1000));
+
+    let bad = base.replace(
+        "    address: /chat/{room}\n",
+        "    address: /chat/{room}\n    x-gna-max-message-bytes: big\n",
+    );
+    let err = ir(&bad).unwrap_err();
+    assert!(err.contains("`x-gna-max-message-bytes`"), "{err}");
+}

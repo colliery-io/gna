@@ -6,7 +6,7 @@ import { afterEach, test } from "node:test";
 
 import { WebSocket as Ws } from "ws";
 
-import { Client, RefusedError, type Backoff, type Config } from "../src/index.js";
+import { Client, MessageTooLargeError, RefusedError, type Backoff, type Config } from "../src/index.js";
 import { Mock, connections, received } from "./mock.js";
 
 const FAST: Backoff = { initial: 20, max: 100, factor: 2 };
@@ -177,6 +177,34 @@ test("ws: a missing pong reconnects", async () => {
     const client = await open({ url: mock.channelUrl(), backoff: FAST, heartbeat: { interval: 30, timeout: 60 } });
     assert.equal(((await within(client.recv())) as any).username, "back");
     assert.ok(await mock.waitFor((e) => connections(e) === 2));
+  } finally {
+    mock.stop();
+  }
+});
+
+const padded = (bytes: number) => ({
+  connections: [{ on_connect: [{ send_padded: { value: join("big"), bytes } }] }],
+});
+
+test("ws: a 20 MiB message arrives with the default limit", async () => {
+  const mock = await Mock.start(padded(20 * 1024 * 1024));
+  try {
+    const client = await open({ url: mock.channelUrl() });
+    const got = (await within(client.recv())) as any;
+    assert.equal(got.username, "big");
+    assert.ok(got.pad.length > 20_000_000);
+  } finally {
+    mock.stop();
+  }
+});
+
+test("ws: a message over the limit stops the client", async () => {
+  const mock = await Mock.start(padded(2 * 1024 * 1024));
+  try {
+    const client = await open({ url: mock.channelUrl(), backoff: FAST, maxMessageBytes: 1024 * 1024 });
+    await assert.rejects(within(client.recv()), (e: unknown) => e instanceof MessageTooLargeError);
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(connections(mock.events), 1);
   } finally {
     mock.stop();
   }

@@ -643,6 +643,8 @@ struct ClientView {
     outbound: Option<String>,
     sends: Vec<SendView>,
     stop_codes: Vec<u16>,
+    /// The largest message from the document (`x-gna-max-message-bytes`).
+    max_message_bytes: Option<u64>,
     /// `none`, `all` or `some` of the outbound messages go in binary frames.
     binary: &'static str,
     /// For `some`: the tag property and the tag values of binary messages,
@@ -767,6 +769,7 @@ pub fn client_with(
             outbound: channel.outbound.clone(),
             sends,
             stop_codes: channel.stop_close_codes.clone(),
+            max_message_bytes: channel.max_message_bytes,
             binary: crate::rust::binary_mode(model, channel.outbound.as_ref()).0,
             binary_tag: outbound_tag(model, channel.outbound.as_ref()).map(|t| py_str(&t)),
             binary_tags: crate::rust::binary_mode(model, channel.outbound.as_ref())

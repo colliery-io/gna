@@ -85,6 +85,7 @@ impl ConnStream {
                 reason: f.reason.to_string(),
             }))),
             Some(Ok(_)) => Some(Incoming::Other),
+            Some(Err(tungstenite::Error::Capacity(e))) => Some(Incoming::TooLarge(e.to_string())),
             None | Some(Err(_)) => None,
         }
     }
@@ -169,13 +170,22 @@ pub(crate) async fn handshake(
             .headers_mut()
             .insert("sec-websocket-protocol", value);
     }
+    let limit = Some(config.max_message_bytes);
+    let ws_config = tungstenite::protocol::WebSocketConfig::default()
+        .max_message_size(limit)
+        .max_frame_size(limit);
     #[cfg(feature = "tls")]
-    let connected =
-        tokio_tungstenite::connect_async_tls_with_config(request, None, false, tls.clone()).await;
+    let connected = tokio_tungstenite::connect_async_tls_with_config(
+        request,
+        Some(ws_config),
+        false,
+        tls.clone(),
+    )
+    .await;
     #[cfg(not(feature = "tls"))]
     let connected = {
         let () = tls;
-        tokio_tungstenite::connect_async(request).await
+        tokio_tungstenite::connect_async_with_config(request, Some(ws_config), false).await
     };
     match connected {
         Ok((ws, response)) => {

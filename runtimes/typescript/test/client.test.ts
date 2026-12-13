@@ -488,3 +488,15 @@ test("an error with no close event fails the attempt (Node 22)", async () => {
     mock.stop();
   }
 });
+
+test("a 20 MiB message arrives with the global WebSocket", async () => {
+  // GNA-T-0051: Node's WebSocket has no size setting; check that it takes one.
+  const mock = await Mock.start({ connections: [{ on_connect: [{ send_padded: { value: join("big"), bytes: 20 * 1024 * 1024 } }] }] });
+  try {
+    const client = await open({ url: mock.channelUrl() });
+    const got = (await within(client.recv())) as any;
+    assert.equal(got.username, "big");
+  } finally {
+    mock.stop();
+  }
+});

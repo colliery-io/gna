@@ -113,6 +113,7 @@ Copied as they are: `runtime/mod.rs`, `runtime/native.rs`, `runtime/browser.rs`.
 | `clients[].has_inbound` | bool |
 | `clients[].has_outbound` | bool |
 | `clients[].inbound` | string |
+| `clients[].max_message_bytes` | none, number |
 | `clients[].name` | string |
 | `clients[].outbound` | string |
 | `clients[].params` | list |
@@ -218,6 +219,7 @@ Copied as they are: `_runtime/__init__.py`, `_runtime/_client.py`.
 | `clients[].channel` | string |
 | `clients[].doc` | none, string |
 | `clients[].inbound` | none, string |
+| `clients[].max_message_bytes` | none, number |
 | `clients[].name` | string |
 | `clients[].outbound` | none, string |
 | `clients[].params` | list |
@@ -326,6 +328,7 @@ Copied as they are: `runtime.ts`.
 | `clients[].doc` | list |
 | `clients[].doc[]` | string |
 | `clients[].inbound` | none, string |
+| `clients[].max_message_bytes` | none, number |
 | `clients[].name` | string |
 | `clients[].outbound` | none, string |
 | `clients[].params` | list |

@@ -14,6 +14,8 @@ servers:
   local:
     host: localhost:9000
     protocol: ws
+    # Gná: records can be up to 128 MiB.
+    x-gna-max-message-bytes: 134217728
     security:
       - $ref: '#/components/securitySchemes/bearer'
 channels:

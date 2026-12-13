@@ -218,6 +218,7 @@ input_file: corpus/gna/event-log.yaml
         ],
         "unknown_name": "Unknown"
       },
+      "max_message_bytes": 134217728,
       "description": "The live feed of the log."
     },
     {
@@ -419,6 +420,7 @@ input_file: corpus/gna/event-log.yaml
       "stop_close_codes": [
         1000
       ],
+      "max_message_bytes": 134217728,
       "description": "A replay of a recorded session. It ends with close code 1000."
     }
   ],
