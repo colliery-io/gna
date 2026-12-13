@@ -80,7 +80,7 @@ async fn every_corpus_channel_round_trips_in_rust() {
     std::fs::write(
         root.join("Cargo.toml"),
         format!(
-            "[package]\nname = \"rust-round-trip\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n\
+            "[package]\nname = \"rust-round-trip\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n\
              [dependencies]\n{runtime_deps}serde = {{ version = \"1\", features = [\"derive\"] }}\n\
              serde_json = \"1\"\ntokio = {{ version = \"1\", features = [\"rt-multi-thread\", \"macros\", \"time\"] }}\n\
              {runtime_sections}\n[workspace]\n"

@@ -1036,9 +1036,9 @@ async fn run<In: DeserializeOwned + Send + 'static>(
             let _ = state.send(State::Closed);
             return;
         }
-        // No let-chains: generated crates copy this file and use edition 2021
-        // (GNA-T-0044).
-        if let Some(close) = close.filter(|c| config.stop_on_close.contains(&c.code)) {
+        if let Some(close) = close
+            && config.stop_on_close.contains(&close.code)
+        {
             let error = Error::ClosedByServer {
                 code: close.code,
                 reason: close.reason,
@@ -1073,7 +1073,9 @@ async fn wait<In>(
     attempt: u32,
     random: &mut Random,
 ) -> bool {
-    if let Some(max) = config.max_attempts.filter(|max| attempt > *max) {
+    if let Some(max) = config.max_attempts
+        && attempt > max
+    {
         finish(
             shared,
             state,
