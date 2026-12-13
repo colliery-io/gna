@@ -75,32 +75,27 @@ gna makes one type per member and a union that reads `control` to choose the mem
 
 ## A client inside an existing SDK
 
-You can put a generated client in a package that you have already, for example a REST SDK that also has a stream.
+You can put a generated client in a package that you have already, for example a REST SDK that also has a stream. `gna generate --module` writes only the module files, with no manifest, and prints the lines that your manifest needs:
+
+```sh
+gna generate api.yaml --lang rust --module --out src/stream
+```
+
+Generate again with the same command to update the module. Do not edit the files: your changes go away.
 
 ### Rust
 
-Generate the crate, then copy `src/client.rs`, `src/types.rs` and the folder `src/runtime/` into a module of your crate, for example `src/stream/`. Declare them in `src/stream/mod.rs`:
+`--module` writes `mod.rs`, `client.rs`, `types.rs` and the folder `runtime/`. Declare the module in your crate (`pub mod stream;`), and add the printed lines to your `Cargo.toml`:
 
-<!-- no-check -->
-```rust
-pub mod client;
-pub mod runtime;
-pub mod types;
-```
+- the dependencies, with the same versions. Keep the version of `tokio-tungstenite` that gna gives (0.30 now). Two versions in one build compile, but they do not share types.
+- the `[target.…]` dependency sections, for native and wasm32 builds.
+- the features `tls` and `preserve_order`. Merge the `default` list with yours. Without the `tls` feature, the client cannot open `wss://` URLs.
 
-The generated code reaches its runtime and its types with `super::`, so it works at the root of a crate or in a module, with no template change.
-
-Copy these from the generated `Cargo.toml` into your `Cargo.toml`:
-
-- the dependencies, with the same versions. Use the version of `tokio-tungstenite` that the generated crate uses (0.30 now). Two versions in one build compile, but they do not share types.
-- the `[target.…]` dependency sections, when you build for wasm32.
-- the features `tls` and `preserve_order`, and the `default` list. Without the `tls` feature, the client cannot open `wss://` URLs.
-
-Generated crates use edition 2024 and need Rust 1.88 or later (`rust-version = "1.88"`). A host crate can use edition 2021 or 2024: the generated code builds in both.
+The generated code reaches its runtime and its types with `super::`, so it works at the root of a crate or in a module, with no template change. Generated crates use edition 2024 and need Rust 1.88 or later (`rust-version = "1.88"`). A host crate can use edition 2021 or 2024: the generated code builds in both.
 
 ### Python
 
-Copy the generated module folder, with its `_runtime/` folder, into your package. All imports in it are relative. Add these to the dependencies of your package:
+`--module --out src/mypackage` writes the module folder, with its `_runtime/` folder, in `src/mypackage/`. All imports in it are relative. Add the printed lines to the `[project]` table of your `pyproject.toml`:
 
 - `pydantic>=2.12`
 - `websockets>=14` (not needed for a types-only package)
@@ -109,7 +104,7 @@ The package needs Python 3.10 or later.
 
 ### TypeScript
 
-Copy `src/index.ts`, `src/types.ts`, `src/client.ts` and `src/runtime.ts` into a folder of your package. Your `tsconfig.json` must have:
+`--module` writes `index.ts`, `types.ts`, `client.ts` and `runtime.ts`. The module needs no npm dependency. Your `tsconfig.json` must have:
 
 - `target` ES2018 or later: the client uses async iterators.
 - `lib` with `dom`, or Node types, for `WebSocket`.

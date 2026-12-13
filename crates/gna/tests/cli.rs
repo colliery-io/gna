@@ -432,3 +432,84 @@ fn a_document_with_no_servers_generates() {
     assert!(output.status.success(), "{stderr}");
     assert!(!stderr.contains("protocol"), "{stderr}");
 }
+
+fn generate_module(lang: &str, out: &std::path::Path) -> std::process::Output {
+    gna(&[
+        "generate",
+        &corpus("gna/event-log.yaml"),
+        "--lang",
+        lang,
+        "--module",
+        "--out",
+        out.to_str().unwrap(),
+    ])
+}
+
+/// GNA-T-0079: a Rust host crate of edition 2021 builds with the module
+/// files of `--module` and the printed manifest lines, and no other change.
+#[test]
+fn a_rust_module_builds_in_a_host_crate() {
+    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("rust-module-host");
+    let _ = std::fs::remove_dir_all(root.join("src"));
+    let output = generate_module("rust", &root.join("src/stream"));
+    assert!(output.status.success(), "{output:?}");
+    let lines = String::from_utf8_lossy(&output.stdout).into_owned();
+    for manifest in ["Cargo.toml", "lib.rs"] {
+        assert!(
+            !root.join("src/stream").join(manifest).exists(),
+            "{manifest}"
+        );
+    }
+    std::fs::write(
+        root.join("Cargo.toml"),
+        format!(
+            "[package]\nname = \"host\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n{lines}\n[workspace]\n"
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("src/lib.rs"),
+        "//! A REST SDK with a stream module.\n\npub mod stream;\n\n\
+         pub fn config() -> stream::Config {\n    stream::Config::new(stream::LiveClient::url(\"wss://example.com\"))\n}\n",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO"))
+        .args(["check", "--quiet"])
+        .current_dir(&root)
+        .env("CARGO_TARGET_DIR", root.join("target"))
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{lines}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// GNA-T-0079: the Python and TypeScript modules have no manifest, and the
+/// printed lines name what the host needs.
+#[test]
+fn python_and_typescript_modules_print_what_the_host_needs() {
+    let out = scratch("python-module");
+    let output = generate_module("python", &out);
+    assert!(output.status.success(), "{output:?}");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains(r#""pydantic>=2.12", "websockets>=14""#),
+        "{stdout}"
+    );
+    assert!(out.join("event_log/_runtime/_client.py").exists());
+    assert!(!out.join("pyproject.toml").exists());
+
+    let out = scratch("typescript-module");
+    let output = generate_module("typescript", &out);
+    assert!(output.status.success(), "{output:?}");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("ES2018 or later"), "{stdout}");
+    for file in ["index.ts", "client.ts", "types.ts", "runtime.ts"] {
+        assert!(out.join(file).exists(), "{file}");
+    }
+    for file in ["package.json", "tsconfig.json"] {
+        assert!(!out.join(file).exists(), "{file}");
+    }
+}

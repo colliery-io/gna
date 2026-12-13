@@ -51,6 +51,11 @@ enum Command {
         /// gna generates WebSocket clients only.
         #[arg(long)]
         allow_any_protocol: bool,
+        /// Write only the module files, for a client inside an existing
+        /// package: no manifest. Print the lines that the host manifest
+        /// needs.
+        #[arg(long)]
+        module: bool,
     },
     /// Write the built-in templates of a language, as a start for
     /// `generate --templates`.
@@ -128,6 +133,7 @@ fn main() -> ExitCode {
             rust_dependencies,
             templates,
             allow_any_protocol,
+            module,
         } => generate(
             &document,
             lang,
@@ -143,6 +149,7 @@ fn main() -> ExitCode {
             &Inputs {
                 templates: templates.as_deref(),
                 allow_any_protocol,
+                module,
             },
         ),
         Command::Templates { lang, out } => write_templates(lang, &out),
@@ -185,6 +192,7 @@ fn load(document: &Path, document_describes: gna_ir::Side) -> Result<gna_ir::Ir,
 struct Inputs<'a> {
     templates: Option<&'a Path>,
     allow_any_protocol: bool,
+    module: bool,
 }
 
 /// gna generates WebSocket clients only (GNA-T-0078). With no `ws` or `wss`
@@ -275,6 +283,9 @@ fn generate(
             return ExitCode::FAILURE;
         }
     };
+    if inputs.module {
+        return write_module(lang, out, files);
+    }
     for file in files {
         let path = out.join(&file.path);
         let written = path
@@ -288,6 +299,96 @@ fn generate(
     }
     eprintln!("wrote the {} package to {}", lang.name(), out.display());
     ExitCode::SUCCESS
+}
+
+/// `gna generate --module` (GNA-T-0079): write the module files of a
+/// package to `out`, and print what the host manifest needs. Rust: the
+/// files of `src/`, with `lib.rs` as `mod.rs`; Python: the package folder;
+/// TypeScript: the files of `src/`.
+fn write_module(lang: Lang, out: &Path, files: Vec<gna_codegen::package::File>) -> ExitCode {
+    let mut manifest = String::new();
+    for file in files {
+        let target = match (lang, file.path.as_str()) {
+            (Lang::Rust, "Cargo.toml") => {
+                manifest = rust_manifest_lines(&file.contents);
+                continue;
+            }
+            (Lang::Rust, "src/lib.rs") => out.join("mod.rs"),
+            (Lang::Python, "pyproject.toml") => {
+                manifest = python_manifest_lines(&file.contents);
+                continue;
+            }
+            (Lang::Typescript, "package.json") => continue,
+            (Lang::Typescript, "tsconfig.json") => {
+                manifest = typescript_manifest_lines(&file.contents);
+                continue;
+            }
+            (_, path) => match path.strip_prefix("src/") {
+                Some(rest) => out.join(rest),
+                None => continue,
+            },
+        };
+        let written = target
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(&target, file.contents));
+        if let Err(e) = written {
+            eprintln!("error: cannot write {}: {e}", target.display());
+            return ExitCode::FAILURE;
+        }
+    }
+    eprintln!("wrote the {} module to {}", lang.name(), out.display());
+    print!("{manifest}");
+    ExitCode::SUCCESS
+}
+
+/// The tables of a generated Cargo.toml without `[package]`: the
+/// dependencies, the target dependencies and the features.
+fn rust_manifest_lines(cargo_toml: &str) -> String {
+    let mut out = String::from(
+        "# Add to the Cargo.toml of your crate. Merge the `default` features\n\
+         # with yours. Your crate can use edition 2021 or 2024 and needs Rust 1.88.\n",
+    );
+    let mut keep = false;
+    for line in cargo_toml.lines() {
+        if line.starts_with('[') {
+            keep = line.trim() != "[package]";
+        }
+        if keep {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    out
+}
+
+/// The Python version and the dependencies of a generated pyproject.toml.
+fn python_manifest_lines(pyproject: &str) -> String {
+    let mut out = String::from("# Add to the [project] table of your pyproject.toml:\n");
+    for line in pyproject.lines() {
+        if line.starts_with("requires-python") || line.starts_with("dependencies") {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    out
+}
+
+/// The compiler options that the generated TypeScript needs.
+fn typescript_manifest_lines(tsconfig: &str) -> String {
+    let mut out = String::from(
+        "// The module needs no npm dependency. Your tsconfig.json needs a\n\
+         // `target` of ES2018 or later and the `dom` lib (or Node types). The\n\
+         // imports end in .js: use `moduleResolution` node16, nodenext or\n\
+         // bundler. The generated package uses:\n",
+    );
+    let options: serde_json::Value = serde_json::from_str(tsconfig).unwrap_or_default();
+    for key in ["target", "module", "moduleResolution", "lib"] {
+        if let Some(value) = options["compilerOptions"].get(key) {
+            out.push_str(&format!("//   \"{key}\": {value}\n"));
+        }
+    }
+    out
 }
 
 /// The template set of `lang`, with the files of `dir` as overrides. A
