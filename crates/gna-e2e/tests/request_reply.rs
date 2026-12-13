@@ -8,6 +8,9 @@
 //!   pushed pong with an unknown ID and then the late reply reach `recv`.
 //! - `lost`: a drop after the request went out fails it with the
 //!   connection-lost error.
+//!
+//! Each test also compiles or type-checks the blocks of docs/clients.md after
+//! a `<!-- check: kraken -->` line (GNA-T-0089).
 
 mod common;
 
@@ -27,6 +30,38 @@ fn document() -> common::Document {
         .into_iter()
         .find(|d| d.rel == DOC)
         .expect("the Kraken document")
+}
+
+/// The code blocks of a language in docs/clients.md after a
+/// `<!-- check: kraken -->` line: the line of the fence, and the code.
+fn doc_blocks(lang: &str) -> Vec<(usize, String)> {
+    let doc = std::fs::read_to_string(common::root().join("docs/clients.md")).unwrap();
+    let lines: Vec<&str> = doc.lines().collect();
+    let fence = format!("```{lang}");
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < lines.len() {
+        if lines[i].trim_end() == fence {
+            let marked = i > 0 && lines[i - 1].trim() == "<!-- check: kraken -->";
+            let start = i;
+            let mut code = String::new();
+            i += 1;
+            while lines[i].trim_end() != "```" {
+                code.push_str(lines[i]);
+                code.push('\n');
+                i += 1;
+            }
+            if marked {
+                out.push((start + 1, code));
+            }
+        }
+        i += 1;
+    }
+    assert!(
+        !out.is_empty(),
+        "no kraken {lang} blocks in docs/clients.md"
+    );
+    out
 }
 
 fn correlate(value: Value) -> Step {
@@ -232,7 +267,24 @@ async fn request_reply_works_in_rust() {
          [workspace]\n",
     )
     .unwrap();
-    std::fs::write(driver.join("src/main.rs"), RUST_DRIVER).unwrap();
+    std::fs::write(
+        driver.join("src/main.rs"),
+        format!("{RUST_DRIVER}\nmod docs;\n"),
+    )
+    .unwrap();
+    let mut docs = String::from(
+        "//! The kraken Rust blocks of docs/clients.md (GNA-T-0089).\n\
+         #![allow(unused)]\n\
+         use kraken::types::*;\n\
+         use kraken::*;\n",
+    );
+    for (line, code) in doc_blocks("rust") {
+        docs.push_str(&format!(
+            "\n// docs/clients.md line {line}\n\
+             async fn block_{line}() -> Result<(), Error> {{\n{code}Ok(())\n}}\n"
+        ));
+    }
+    std::fs::write(driver.join("src/docs.rs"), docs).unwrap();
     let target = root.join("target");
     common::run(
         Command::new(env!("CARGO"))
@@ -355,6 +407,35 @@ async fn request_reply_works_in_python() {
             .arg("pydantic>=2.12")
             .arg("websockets>=14"),
     );
+    // The kraken Python blocks of docs/clients.md pass ty (GNA-T-0089).
+    let mut docs = String::from(
+        "\"\"\"The kraken Python blocks of docs/clients.md (GNA-T-0089).\"\"\"\n\
+         from kraken import ConnectionLostError, CurrencyExchangeClient, RequestTimeoutError\n\
+         from kraken.types import Ping, Pong\n",
+    );
+    for (line, code) in doc_blocks("python") {
+        let body: String = code.lines().map(|l| format!("    {l}\n")).collect();
+        docs.push_str(&format!(
+            "\n\n# docs/clients.md line {line}\nasync def block_{line}() -> None:\n{body}"
+        ));
+    }
+    std::fs::write(pkg.join("src/docs_check.py"), docs).unwrap();
+    common::run(
+        Command::new(&uv)
+            .args([
+                "tool",
+                "run",
+                "--from",
+                "ty==1.4.0",
+                "ty",
+                "check",
+                "--python",
+            ])
+            .arg(&venv)
+            .arg("docs_check.py")
+            .current_dir(pkg.join("src")),
+    );
+
     let mocks = mocks(&doc).await;
     let out = tokio::process::Command::new(venv.join("bin/python"))
         .arg(root.join("driver.py"))
@@ -452,6 +533,18 @@ async fn request_reply_works_in_typescript() {
         gna_codegen::typescript::package(&doc.ir, &doc.model, &PackageOptions::default()),
     );
     std::fs::write(src.join("driver.ts"), TS_DRIVER).unwrap();
+    // The kraken TypeScript blocks of docs/clients.md compile (GNA-T-0089).
+    std::fs::create_dir_all(src.join("docs")).unwrap();
+    for (line, code) in doc_blocks("ts") {
+        std::fs::write(
+            src.join(format!("docs/block_{line}.ts")),
+            format!(
+                "// docs/clients.md line {line} (GNA-T-0089)\n\
+                 import {{ CurrencyExchangeClient, RequestTimeoutError }} from \"../kraken/src/index.js\";\n{code}"
+            ),
+        )
+        .unwrap();
+    }
     // tsc and the node types come from the runtime's dev dependencies.
     let npm = common::tool("npm", ".local/node/bin");
     let node_bin = npm.parent().map(Path::to_path_buf).unwrap_or_default();

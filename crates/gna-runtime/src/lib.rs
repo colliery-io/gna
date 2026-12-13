@@ -1174,7 +1174,7 @@ impl<Out: Serialize> Sender<Out> {
 }
 
 impl<Out: Serialize> Sender<Out> {
-    /// Send a request and wait for its reply (GNA-T-0082). The correlation
+    /// Send a request and wait for its reply (GNA-T-0082, GNA-A-0005). The correlation
     /// ID goes at `correlation.request` in `message`: the caller's value when
     /// it is there and not null, else one the client makes. The reply is the
     /// inbound message with the same ID at `correlation.reply`; it goes only

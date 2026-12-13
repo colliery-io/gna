@@ -459,7 +459,7 @@ class Client:
     async def request(
         self, message: Any, correlation: Correlation, *, timeout: float | None = None
     ) -> Any:
-        """Send a request and wait for its reply (GNA-T-0083). The correlation ID
+        """Send a request and wait for its reply (GNA-T-0083, GNA-A-0005). The correlation ID
         goes at `correlation.request` in the message: the caller's value when it
         is there and not None, else one the client makes. The reply is the
         inbound value with the same ID at `correlation.reply`; it goes only here,

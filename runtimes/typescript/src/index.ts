@@ -519,7 +519,7 @@ export class Client {
   }
 
   /**
-   * Send a request and wait for its reply (GNA-T-0084). The correlation ID goes
+   * Send a request and wait for its reply (GNA-T-0084, GNA-A-0005). The correlation ID goes
    * at `correlation.request` in the message: the caller's value when it is
    * there and not null, else one the client makes. The reply is the inbound
    * value with the same ID at `correlation.reply`; it goes only here, not to

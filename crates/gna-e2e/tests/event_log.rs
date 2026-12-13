@@ -10,7 +10,8 @@
 //!
 //! Each test also compiles or type-checks the code blocks of its language in
 //! docs/clients.md against the same package (GNA-T-0069). A block after a
-//! `<!-- no-check -->` line is not checked.
+//! `<!-- no-check -->` line is not checked; a block after
+//! `<!-- check: kraken -->` is checked by request_reply.rs (GNA-T-0089).
 
 mod common;
 
@@ -84,7 +85,9 @@ fn doc_blocks(lang: &str) -> Vec<(usize, String)> {
     let mut i = 0;
     while i < lines.len() {
         if lines[i].trim_end() == fence {
-            let skip = i > 0 && lines[i - 1].trim() == "<!-- no-check -->";
+            let skip = i > 0
+                && (lines[i - 1].trim() == "<!-- no-check -->"
+                    || lines[i - 1].trim().starts_with("<!-- check:"));
             let start = i;
             let mut code = String::new();
             i += 1;

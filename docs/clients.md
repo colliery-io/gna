@@ -51,6 +51,78 @@ const client = await LiveClient.connect("wss://example.com", options);
 
 The Python hook can also be `async`.
 
+## Request and reply
+
+A client gets a `request_x` method for a message that it sends in an operation with a `reply`, when the reply comes on the same channel. The method sends the message and waits for its reply. The return type is a union of the reply messages, with an unknown member.
+
+The client matches a reply to its request by a correlation ID. Give the ID with a `correlationId` on the request message and on the reply messages, in the payload:
+
+```yaml
+correlationId:
+  location: '$message.payload#/reqid'
+```
+
+The client sets the ID when the message has none: an integer counter, or a UUID when the field is a string. A message can have its own ID, but two requests that wait at the same time must have different IDs.
+
+The examples use the Kraken document of the corpus (`ping` replies with `pong`):
+
+<!-- check: kraken -->
+```rust
+let client = CurrencyExchangeClient::connect("wss://example.com").await?;
+match client.request_ping(Ping { reqid: None }).await? {
+    PingReply::Pong(pong) => println!("pong {:?}", pong.reqid),
+    PingReply::Unknown(other) => println!("{other}"),
+}
+let late = client
+    .request_ping_with(Ping { reqid: None }, Some(std::time::Duration::from_secs(5)))
+    .await;
+if let Err(Error::Timeout) = late {
+    // No reply within 5 s.
+}
+```
+
+<!-- check: kraken -->
+```python
+client = await CurrencyExchangeClient.connect("wss://example.com")
+reply = await client.request_ping(Ping())
+if isinstance(reply, Pong):
+    print(reply.reqid)
+try:
+    await client.request_ping(Ping(), timeout=5.0)
+except RequestTimeoutError:
+    pass
+```
+
+<!-- check: kraken -->
+```ts
+const client = await CurrencyExchangeClient.connect("wss://example.com");
+const reply = await client.requestPing({});
+if (reply.event === "pong") console.log(reply.reqid);
+try {
+  await client.requestPing({}, { timeoutMs: 5000 });
+} catch (e) {
+  if (!(e instanceof RequestTimeoutError)) throw e;
+}
+```
+
+How a request behaves:
+
+- **Timeout.** The default is 30 s: `request_timeout` in `Config` (TypeScript: `requestTimeout`, in milliseconds). A call can give its own. After the timeout the call fails with `Timeout` (Python and TypeScript: `RequestTimeoutError`).
+- **What reaches `recv`.** A reply that matches a waiting request goes only to that request. A reply that comes after its request timed out goes to `recv`, and the client counts it in `dropped` (`late_replies`). A message of a reply type with an ID that no request waits for, such as a push from the server, goes to `recv` too.
+- **Reconnect.** When the connection drops after a request went out, its reply is lost: the request fails with `ConnectionLost` (`ConnectionLostError`). The client does not send it again. A request that still waits in the send queue goes out after the reconnect. `close` fails each waiting request with `Closed`.
+- **Cancel.** Drop the future (Rust), cancel the task (Python), or give an `AbortSignal` (TypeScript).
+- **A full receiver.** A matched reply never takes room in the receiver. But with the default receiver (wait for room), a full receiver stops the client from reading, so a reply behind unread messages waits until you read them.
+
+A server that answers each request in order, with no ID, can use `x-gna-reply-order: fifo` on the operation. Then the next message of a reply type answers the oldest waiting request. A request that timed out keeps its place, so its late reply goes to `recv` and not to the next request. A push of a reply type would be taken as a reply: use this mode only when the server sends reply messages only as replies.
+
+gna makes no `request_x` method, and `gna generate` writes a warning, for:
+
+- a reply on a different channel;
+- a `reply.address`: WebSocket has no reply address;
+- a reply with no `correlationId` in the payload (a header has no meaning over WebSocket), unless the operation has `x-gna-reply-order: fifo`.
+
+The reply messages still join the union of the channel, so `recv` decodes them.
+
 ## A discriminator
 
 When the messages of a schema differ by the value of one property, declare that property in the parent schema, in `properties` and in `required`, and name it in `discriminator`. Give each `oneOf` member a `const` value for it:
