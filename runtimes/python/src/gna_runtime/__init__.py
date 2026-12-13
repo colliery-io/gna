@@ -22,6 +22,7 @@ from ._client import (
     Heartbeat,
     MessageTooLargeError,
     OnOpen,
+    ReadError,
     RefusedError,
     State,
 )
@@ -48,6 +49,7 @@ __all__ = [
     "Heartbeat",
     "MessageTooLargeError",
     "OnOpen",
+    "ReadError",
     "RefusedError",
     "State",
 ]

@@ -84,6 +84,9 @@ pub enum Step {
         value: Value,
         bytes: usize,
     },
+    /// Send a text frame that is not UTF-8: a protocol error for the
+    /// client (GNA-T-0052).
+    SendInvalidUtf8,
     /// Send one sample of each message that the client receives here.
     SendSamples,
     /// Send back the message that the reply matched.
@@ -478,6 +481,13 @@ impl Out<'_> {
                 Step::Send(value) => self.send(sink, value).await,
                 Step::SendText(text) => {
                     let _ = sink.send(Message::text(text.clone())).await;
+                }
+                Step::SendInvalidUtf8 => {
+                    use tokio_tungstenite::tungstenite::protocol::frame::Frame;
+                    use tokio_tungstenite::tungstenite::protocol::frame::coding::{Data, OpCode};
+                    let frame =
+                        Frame::message(vec![0xff, 0xfe, 0xfd], OpCode::Data(Data::Text), true);
+                    let _ = sink.send(Message::Frame(frame)).await;
                 }
                 Step::SendPadded { value, bytes } => {
                     let mut value = value.clone();

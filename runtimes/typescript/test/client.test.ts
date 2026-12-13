@@ -500,3 +500,20 @@ test("a 20 MiB message arrives with the global WebSocket", async () => {
     mock.stop();
   }
 });
+
+test("onReconnect gets the cause of each end", async () => {
+  // GNA-T-0052. The global WebSocket gives no detail of a read error, so an
+  // invalid frame is a drop here; ws.test.ts covers ReadError.
+  const mock = await Mock.start({
+    connections: [{ on_connect: [{ close: 4001 }] }, { on_connect: ["drop"] }, { on_connect: [{ send: join("back") }] }],
+  });
+  try {
+    const causes: string[] = [];
+    const client = await open({ url: mock.channelUrl(), backoff: FAST, onReconnect: (c) => causes.push(c) });
+    assert.equal(((await within(client.recv())) as any).username, "back");
+    assert.ok(causes[0].startsWith("the server closed the connection: code 4001"), causes.join(" | "));
+    assert.equal(causes[1], "the connection dropped", causes.join(" | "));
+  } finally {
+    mock.stop();
+  }
+});

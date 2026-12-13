@@ -24,6 +24,7 @@ import asyncio
 import base64
 import enum
 import json
+import logging
 import random
 import urllib.parse
 from collections import deque
@@ -36,6 +37,8 @@ from websockets.asyncio.client import connect as ws_connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 from websockets.typing import Subprotocol
 
+
+_log = logging.getLogger("gna_runtime")
 
 DEFAULT_MAX_MESSAGE_BYTES = 64 << 20
 """The default of `Config.max_message_bytes`: 64 MiB."""
@@ -86,6 +89,12 @@ class AuthStopError(GnaError):
     """Raise it in an auth hook to stop the client, for example when the key
     is revoked. `connect` or `recv` raises it. Any other exception from the
     hook fails only the attempt."""
+
+
+class ReadError(GnaError):
+    """A read failed for a reason other than a lost connection, such as a
+    protocol error of the server. The client reconnects after it
+    (GNA-T-0052)."""
 
 
 class MessageTooLargeError(GnaError):
@@ -264,6 +273,7 @@ class Client:
         self._inbound: asyncio.Queue[object] = asyncio.Queue()
         self._dropped_outbound = 0
         self._dropped_inbound = 0
+        self._full_reconnect = False
         self._undecodable = 0
         self._wake = asyncio.Event()
         self._shutdown = asyncio.Event()
@@ -475,6 +485,21 @@ class Client:
                     f"({self._config.max_message_bytes}); raise the limit"
                 ))
                 return
+            # Each end of a session logs its cause (GNA-T-0052).
+            if rcvd is not None:
+                _log.info("the server closed the connection: code %s %s", rcvd.code, rcvd.reason)
+            elif self._full_reconnect:
+                _log.info("the connection ended: the receiver is full")
+            elif sent is not None and sent.code == 1011:
+                _log.info("the connection ended: no answer to the heartbeat")
+            elif sent is not None:
+                detail = f"close code {sent.code}: {sent.reason}"
+                _log.warning("the connection ended: a read failed: %s", detail)
+                # The caller gets the error; the client reconnects.
+                self._inbound.put_nowait(ReadError(f"a read failed ({detail}); the client reconnects"))
+            else:
+                _log.info("the connection ended: the connection dropped")
+            self._full_reconnect = False
             if rcvd is not None and rcvd.code in self._config.stop_on_close:
                 self._finish(ClosedByServerError(rcvd.code, rcvd.reason))
                 return
@@ -579,6 +604,7 @@ class Client:
                     # Keep this message, then close; the server sends again
                     # what was not acked.
                     self._inbound.put_nowait(item)
+                    self._full_reconnect = True
                     # Abort, not close: frames still in flight would hold up
                     # a close handshake.
                     ws.transport.abort()

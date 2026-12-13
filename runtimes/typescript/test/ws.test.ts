@@ -6,7 +6,7 @@ import { afterEach, test } from "node:test";
 
 import { WebSocket as Ws } from "ws";
 
-import { Client, MessageTooLargeError, RefusedError, type Backoff, type Config } from "../src/index.js";
+import { Client, MessageTooLargeError, ReadError, RefusedError, type Backoff, type Config } from "../src/index.js";
 import { Mock, connections, received } from "./mock.js";
 
 const FAST: Backoff = { initial: 20, max: 100, factor: 2 };
@@ -205,6 +205,19 @@ test("ws: a message over the limit stops the client", async () => {
     await assert.rejects(within(client.recv()), (e: unknown) => e instanceof MessageTooLargeError);
     await new Promise((r) => setTimeout(r, 200));
     assert.equal(connections(mock.events), 1);
+  } finally {
+    mock.stop();
+  }
+});
+
+test("ws: a read error carries the reason of ws", async () => {
+  const mock = await Mock.start({ connections: [{ on_connect: ["send_invalid_utf8"] }, { on_connect: [{ send: join("back") }] }] });
+  try {
+    const causes: string[] = [];
+    const client = await open({ url: mock.channelUrl(), backoff: FAST, onReconnect: (c) => causes.push(c) });
+    await assert.rejects(within(client.recv()), (e: unknown) => e instanceof ReadError && /UTF-8/.test(String(e)));
+    assert.ok(causes[0]?.startsWith("a read failed"), causes.join(" | "));
+    assert.equal(((await within(client.recv())) as any).username, "back");
   } finally {
     mock.stop();
   }

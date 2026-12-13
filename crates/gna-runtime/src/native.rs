@@ -86,7 +86,18 @@ impl ConnStream {
             }))),
             Some(Ok(_)) => Some(Incoming::Other),
             Some(Err(tungstenite::Error::Capacity(e))) => Some(Incoming::TooLarge(e.to_string())),
-            None | Some(Err(_)) => None,
+            // A lost connection: the caller does not need the error.
+            None
+            | Some(Err(
+                tungstenite::Error::ConnectionClosed
+                | tungstenite::Error::AlreadyClosed
+                | tungstenite::Error::Io(_)
+                | tungstenite::Error::Protocol(
+                    tungstenite::error::ProtocolError::ResetWithoutClosingHandshake,
+                ),
+            )) => None,
+            // Any other error, such as a protocol error of the server.
+            Some(Err(e)) => Some(Incoming::Failed(e.to_string())),
         }
     }
 }

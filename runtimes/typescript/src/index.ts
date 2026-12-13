@@ -93,6 +93,11 @@ export interface Config {
    */
   maxMessageBytes?: number;
   /**
+   * Called with the cause each time a connection ends and the client
+   * reconnects, such as "the connection dropped" (GNA-T-0052).
+   */
+  onReconnect?: (cause: string) => void;
+  /**
    * Retry the first connect too, like a reconnect. Off by default
    * (GNA-A-0003). The standard API gives no handshake status, so a refused
    * handshake counts as a failed attempt toward `maxAttempts`.
@@ -238,6 +243,12 @@ export class RefusedError extends GnaError {
     super(`the server refused the handshake: HTTP ${status}`);
   }
 }
+/**
+ * A read failed for a reason other than a lost connection, such as a
+ * protocol error of the server. The client reconnects after it (GNA-T-0052).
+ */
+export class ReadError extends GnaError {}
+
 /** A message was larger than `Config.maxMessageBytes` (close code 1009). */
 export class MessageTooLargeError extends GnaError {}
 
@@ -495,8 +506,15 @@ export class Client {
       // `ws` reports a message over maxPayload as an error, then a close
       // with 1006, not 1009.
       let tooLarge = false;
-      socket.addEventListener("error", (event: { error?: { code?: string } }) => {
+      // An error after open with a message is a read error (`ws` gives
+      // one). Node's global WebSocket also fires a bare error on a plain
+      // drop, so an error with no message is a drop.
+      let readError: string | null = null;
+      socket.addEventListener("error", (event: { error?: { code?: string; message?: string }; message?: string }) => {
         if (opened && event?.error?.code === "WS_ERR_UNSUPPORTED_MESSAGE_LENGTH") tooLarge = true;
+        else if (opened && (event?.error?.message || event?.message)) {
+          readError = event?.error?.message || event?.message || null;
+        }
         if (opened || ended) return;
         ended = true;
         onEnd({ code: 1006, reason: "" });
@@ -572,6 +590,7 @@ export class Client {
           this.connected = false;
           this.clearIdle();
           socket.close(1000);
+          this.reconnecting("the receiver is full");
           if (!this.closed) this.retry();
         }
       });
@@ -616,6 +635,17 @@ export class Client {
         if (opened && (this.config.stopOnClose ?? []).includes(event.code)) {
           this.fail(new ClosedByServerError(event.code, event.reason));
           return;
+        }
+        // Each end gives its cause (GNA-T-0052).
+        if (readError !== null) {
+          this.push({ error: new ReadError(`a read failed: ${readError}; the client reconnects`) });
+          this.reconnecting(`a read failed: ${readError}`);
+        } else if (!opened) {
+          this.reconnecting("the connection did not open");
+        } else if (event.code !== 1006) {
+          this.reconnecting(`the server closed the connection: code ${event.code}${event.reason ? ` ${event.reason}` : ""}`);
+        } else {
+          this.reconnecting("the connection dropped");
         }
         resolve();
         this.retry();
@@ -663,7 +693,7 @@ export class Client {
       // Nothing came for too long: the connection is dead. A dead server
       // answers no close frame, so leave the socket and reconnect now.
       this.idle = null;
-      this.dead("idle timeout");
+      this.dead("no message within idleTimeout");
     }, timeout);
   }
 
@@ -673,7 +703,17 @@ export class Client {
   }
 
   /** The connection is dead: leave the socket and reconnect now. */
+  /** Tell `onReconnect` the cause of an end. */
+  private reconnecting(cause: string): void {
+    try {
+      this.config.onReconnect?.(cause);
+    } catch {
+      // A hook that throws must not stop the client.
+    }
+  }
+
   private dead(reason: string): void {
+    this.reconnecting(reason);
     const socket = this.socket;
     this.generation += 1;
     this.connected = false;
@@ -697,7 +737,7 @@ export class Client {
       }
       this.pongWait = setTimeout(() => {
         this.pongWait = null;
-        this.dead("no pong");
+        this.dead("no answer to the heartbeat");
       }, heartbeat.timeout);
     }, heartbeat.interval);
   }

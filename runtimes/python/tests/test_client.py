@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Any
 
 import pytest
@@ -22,6 +23,7 @@ from gna_runtime import (
     DecodeError,
     GaveUpError,
     MessageTooLargeError,
+    ReadError,
     Heartbeat,
     RefusedError,
     State,
@@ -563,3 +565,28 @@ def test_a_message_over_the_limit_stops_the_client() -> None:
             assert connections(mock.events) == 1
 
         asyncio.run(main())
+
+
+def test_a_read_error_reaches_the_caller_and_each_end_logs_its_cause(caplog: pytest.LogCaptureFixture) -> None:
+    # GNA-T-0052
+    script = {
+        "connections": [
+            {"on_connect": ["send_invalid_utf8"]},
+            {"on_connect": ["drop"]},
+            {"on_connect": [{"send": join("back")}]},
+        ]
+    }
+    with Mock(script) as mock:
+
+        async def main() -> None:
+            caplog.set_level(logging.INFO, logger="gna_runtime")
+            async with await Client.connect(Config(mock.channel_url(), backoff=FAST)) as client:
+                with pytest.raises(ReadError):
+                    await asyncio.wait_for(client.recv(), WAIT)
+                got = await asyncio.wait_for(client.recv(), WAIT)
+                assert got["username"] == "back"
+
+        asyncio.run(main())
+        text = caplog.text
+        assert "a read failed" in text, text
+        assert "the connection dropped" in text, text

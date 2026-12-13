@@ -73,6 +73,10 @@ pub(crate) enum Incoming {
     /// transport has no limit of its own.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     TooLarge(String),
+    /// A read failed for a reason other than a lost connection, such as a
+    /// protocol error of the server.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    Failed(String),
 }
 
 /// How to connect.
@@ -517,6 +521,9 @@ pub enum Error {
     AuthStopped(String),
     /// A message was larger than `max_message_bytes`.
     MessageTooLarge(String),
+    /// A read failed, for a reason other than a lost connection. The client
+    /// reconnects after it (GNA-T-0052).
+    Read(String),
 }
 
 impl fmt::Display for Error {
@@ -535,6 +542,7 @@ impl fmt::Display for Error {
             }
             Self::NotConnected => f.write_str("the client is not connected"),
             Self::AuthStopped(e) => write!(f, "the auth hook stopped the client: {e}"),
+            Self::Read(e) => write!(f, "a read failed: {e}; the client reconnects"),
             Self::MessageTooLarge(e) => write!(
                 f,
                 "a message is larger than max_message_bytes ({e}); raise the limit"
@@ -1046,24 +1054,34 @@ async fn run<In: DeserializeOwned + Send + 'static>(
         if let Some(first) = first.take() {
             let _ = first.send(Ok(()));
         }
-        let close = match session(ws, opening, &config, &shared, &inbound, &mut overflow).await {
-            Ended::Closed(close) => close,
+        let ended = session(ws, opening, &config, &shared, &inbound, &mut overflow).await;
+        shared.connected.store(false, Ordering::SeqCst);
+        // Each end of a session logs its cause (GNA-T-0052).
+        let close = match ended {
             Ended::Stop(error) => {
-                shared.connected.store(false, Ordering::SeqCst);
                 finish(&shared, state, &inbound, &mut first, error).await;
                 return;
             }
-        };
-        shared.connected.store(false, Ordering::SeqCst);
-        if let Some(close) = &close {
-            let _ = watches.close.send(Some(close.clone()));
-        }
-        match &close {
-            Some(c) => {
-                tracing::info!(target: "gna_runtime", code = c.code, reason = %c.reason, "the server closed the connection")
+            Ended::Closed(Some(close)) => {
+                tracing::info!(target: "gna_runtime", code = close.code, reason = %close.reason, "the server closed the connection");
+                let _ = watches.close.send(Some(close.clone()));
+                Some(close)
             }
-            None => tracing::info!(target: "gna_runtime", "the connection was lost"),
-        }
+            Ended::Closed(None) => {
+                tracing::info!(target: "gna_runtime", cause = "a close frame with no code", "the connection ended");
+                None
+            }
+            Ended::Lost(cause) => {
+                tracing::info!(target: "gna_runtime", cause, "the connection ended");
+                None
+            }
+            Ended::Failed(error) => {
+                tracing::warn!(target: "gna_runtime", cause = "a read failed", error = %error, "the connection ended");
+                // The caller gets the error; the client reconnects.
+                let _ = inbound.send(Err(Error::Read(error))).await;
+                None
+            }
+        };
         if shared.closed.load(Ordering::SeqCst) {
             let _ = state.send(State::Closed);
             return;
@@ -1165,9 +1183,13 @@ async fn finish<In>(
 
 /// How a session ended.
 enum Ended {
-    /// The server closed (with its close frame when it sent one), or the
-    /// connection was lost: reconnect, unless a rule says stop.
+    /// The server closed, with its close frame (`None`: a frame with no
+    /// code). Reconnect, unless a rule says stop.
     Closed(Option<Close>),
+    /// The connection ended for this cause; reconnect.
+    Lost(&'static str),
+    /// A read failed; give the error to the caller, then reconnect.
+    Failed(String),
     /// An error that stops the client.
     Stop(Error),
 }
@@ -1189,7 +1211,7 @@ async fn session<In: DeserializeOwned>(
     // The on-open messages go first, before those that wait.
     for text in opening {
         if sink.send(Frame::Text(text)).await.is_err() {
-            return Ended::Closed(None);
+            return Ended::Lost("a send failed");
         }
     }
     // A browser cannot send pings: no heartbeat there.
@@ -1207,7 +1229,7 @@ async fn session<In: DeserializeOwned>(
             let Some(out) = next else { break };
             if sink.send(out.frame()).await.is_err() {
                 shared.queue.lock().unwrap().push_front(out);
-                return Ended::Closed(None);
+                return Ended::Lost("a send failed");
             }
         }
         let tick = async {
@@ -1226,19 +1248,19 @@ async fn session<In: DeserializeOwned>(
                     let next = shared.queue.lock().unwrap().pop_front();
                     let Some(out) = next else { break };
                     if sink.send(out.frame()).await.is_err() {
-                        return Ended::Closed(None);
+                        return Ended::Lost("the client closed");
                     }
                 }
                 let _ = sink.send(Frame::Close).await;
-                return Ended::Closed(None);
+                return Ended::Lost("the client closed");
             }
             () = tick => {
                 let heartbeat = heartbeat.expect("a ticker means a heartbeat");
                 if last_seen.elapsed() > heartbeat.interval + heartbeat.timeout {
-                    return Ended::Closed(None);
+                    return Ended::Lost("no answer to the heartbeat");
                 }
                 if sink.send(Frame::Ping).await.is_err() {
-                    return Ended::Closed(None);
+                    return Ended::Lost("a send failed");
                 }
             }
             next = stream.next() => {
@@ -1248,18 +1270,19 @@ async fn session<In: DeserializeOwned>(
                         let item = serde_json::from_str::<In>(&text).map_err(|e| Error::Decode(e.to_string()));
                         if let Some(item) = deliver(inbound, item, config, shared, &mut sink).await {
                             *overflow = Some(item);
-                            return Ended::Closed(None);
+                            return Ended::Lost("the receiver is full");
                         }
                     }
                     Some(Incoming::Binary(bytes)) => {
                         let item = serde_json::from_slice::<In>(&bytes).map_err(|e| Error::Decode(e.to_string()));
                         if let Some(item) = deliver(inbound, item, config, shared, &mut sink).await {
                             *overflow = Some(item);
-                            return Ended::Closed(None);
+                            return Ended::Lost("the receiver is full");
                         }
                     }
                     Some(Incoming::Close(close)) => return Ended::Closed(close),
-                    None => return Ended::Closed(None),
+                    None => return Ended::Lost("the connection dropped"),
+                    Some(Incoming::Failed(error)) => return Ended::Failed(error),
                     Some(Incoming::Other) => {}
                     Some(Incoming::TooLarge(details)) => {
                         return Ended::Stop(Error::MessageTooLarge(details));

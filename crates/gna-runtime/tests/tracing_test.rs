@@ -90,3 +90,67 @@ async fn logs_show_events_and_hide_the_token() {
         "a secret reached the logs:\n{logs}"
     );
 }
+
+/// GNA-T-0052: a read error reaches the caller, the client reconnects, and
+/// the log gives the cause of each end.
+#[tokio::test]
+async fn a_read_error_reaches_the_caller_and_each_end_logs_its_cause() {
+    let buffer = Buffer::default();
+    let writer = buffer.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::DEBUG)
+        .with_ansi(false)
+        .with_writer(move || writer.clone())
+        .finish();
+    let _guard = tracing::subscriber::set_default(subscriber);
+
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../corpus/asyncapi-rust/chat_api.json");
+    let ir = gna_ir::normalize(
+        &gna_asyncapi::load::load_path(&path).unwrap(),
+        Default::default(),
+    )
+    .unwrap();
+    let back = serde_json::json!({ "type": "user.join", "username": "back", "room": "lobby" });
+    let script = Script {
+        connections: vec![
+            ConnectionScript {
+                on_connect: vec![Step::SendInvalidUtf8],
+                ..Default::default()
+            },
+            ConnectionScript {
+                on_connect: vec![Step::Drop],
+                ..Default::default()
+            },
+            ConnectionScript {
+                on_connect: vec![Step::Send(back)],
+                ..Default::default()
+            },
+        ],
+    };
+    let mock = Mock::start(ir, script).await.unwrap();
+    let config = Config::new(mock.channel_url("chat").unwrap()).backoff(Backoff {
+        initial: Duration::from_millis(20),
+        max: Duration::from_millis(20),
+        factor: 1.0,
+    });
+    let mut client: Client<Value, Value> = Client::connect(config).await.unwrap();
+    let first = tokio::time::timeout(Duration::from_secs(5), client.recv())
+        .await
+        .unwrap();
+    assert!(
+        matches!(first, Some(Err(gna_runtime::Error::Read(_)))),
+        "{first:?}"
+    );
+    let second = tokio::time::timeout(Duration::from_secs(5), client.recv())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert_eq!(second["username"], "back");
+    client.close();
+
+    let logs = String::from_utf8(buffer.0.lock().unwrap().clone()).unwrap();
+    assert!(logs.contains("cause=\"a read failed\""), "{logs}");
+    assert!(logs.contains("cause=\"the connection dropped\""), "{logs}");
+}
