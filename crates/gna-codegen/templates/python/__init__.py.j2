@@ -37,8 +37,10 @@ from .client import *  # noqa: F403
 from .types import *  # noqa: F403
 
 # GNA-T-0061: the runtime names that a caller needs, every error class
-# included, and the names of the client and the types.
-__all__ = [
+# included, and the names of the client and the types. The types come last:
+# a type with the name of a runtime class wins here, and the runtime class
+# stays in `_runtime` (GNA-T-0059).
+__all__ = list(dict.fromkeys([
     "Auth",
     "AuthStopError",
     "Backoff",
@@ -61,5 +63,5 @@ __all__ = [
     "State",
     *_client.__all__,
     *_types.__all__,
-]
+]))
 {% endif %}

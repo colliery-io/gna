@@ -12,7 +12,7 @@ input_file: corpus/colliery/cloacina.yaml
 pub type AccumulatorEvent = serde_json::Value;
 
 /// A Rust `Vec<u8>`, which serde_json writes as an array of numbers.
-pub type BytesType = Vec<u8>;
+pub type Bytes = Vec<u8>;
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct DeliveryAck {
@@ -107,7 +107,7 @@ pub struct ReactorError {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ReactorFireWith {
     /// The new input cache, by source name (`HashMap<String, Vec<u8>>`).
-    pub cache: indexmap::IndexMap<String, BytesType>,
+    pub cache: indexmap::IndexMap<String, Bytes>,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]

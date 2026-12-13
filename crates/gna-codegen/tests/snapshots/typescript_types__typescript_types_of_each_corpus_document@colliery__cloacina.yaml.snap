@@ -34,7 +34,7 @@ export type AccumulatorEvent = unknown;
 /**
  * A Rust `Vec<u8>`, which serde_json writes as an array of numbers.
  */
-export type BytesType = Array<number>;
+export type Bytes = Array<number>;
 
 export interface DeliveryAck {
   id: number;
@@ -154,7 +154,7 @@ export interface ReactorFireWith {
   /**
    * The new input cache, by source name (`HashMap<String, Vec<u8>>`).
    */
-  cache: Record<string, BytesType>;
+  cache: Record<string, Bytes>;
   command: "fire_with";
 }
 

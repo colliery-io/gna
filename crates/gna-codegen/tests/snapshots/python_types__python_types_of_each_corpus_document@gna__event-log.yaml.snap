@@ -79,7 +79,7 @@ class LiveInboundUnknown(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
 
 
-class RecordType(BaseModel):
+class Record(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
     data: dict[str, Any]
@@ -139,7 +139,7 @@ class ReplayInboundUnknown(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
 
 
-class RecordType2(BaseModel):
+class Record2(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
     data: dict[str, Any]
@@ -225,7 +225,7 @@ def _live_inbound_tag(value: Any) -> str:
     return key if key in ("\"record\"", "\"tombstone\"", "\"heartbeat\"", "\"control\"", ) else "__unknown__"
 
 LiveInbound = Annotated[
-    Annotated[RecordType, Tag("\"record\"")]
+    Annotated[Record, Tag("\"record\"")]
     | Annotated[Tombstone, Tag("\"tombstone\"")]
     | Annotated[ServerHeartbeat, Tag("\"heartbeat\"")]
     | Annotated[Control, Tag("\"control\"")]
@@ -262,7 +262,7 @@ def _replay_inbound_tag(value: Any) -> str:
     return key if key in ("\"record\"", "\"tombstone\"", "\"heartbeat\"", "\"control\"", ) else "__unknown__"
 
 ReplayInbound = Annotated[
-    Annotated[RecordType2, Tag("\"record\"")]
+    Annotated[Record2, Tag("\"record\"")]
     | Annotated[Tombstone2, Tag("\"tombstone\"")]
     | Annotated[ServerHeartbeat2, Tag("\"heartbeat\"")]
     | Annotated[Control, Tag("\"control\"")]
@@ -301,7 +301,7 @@ ControlEpoch.model_rebuild()
 ControlError.model_rebuild()
 After.model_rebuild()
 LiveInboundUnknown.model_rebuild()
-RecordType.model_rebuild()
+Record.model_rebuild()
 Tombstone.model_rebuild()
 ServerHeartbeat.model_rebuild()
 LiveOutboundUnknown.model_rebuild()
@@ -309,7 +309,7 @@ Hello.model_rebuild()
 Ack.model_rebuild()
 ClientHeartbeat.model_rebuild()
 ReplayInboundUnknown.model_rebuild()
-RecordType2.model_rebuild()
+Record2.model_rebuild()
 Tombstone2.model_rebuild()
 ServerHeartbeat2.model_rebuild()
 ReplayOutboundUnknown.model_rebuild()
@@ -328,7 +328,7 @@ __all__ = [
     "ControlError",
     "After",
     "LiveInboundUnknown",
-    "RecordType",
+    "Record",
     "Tombstone",
     "ServerHeartbeat",
     "LiveOutboundUnknown",
@@ -336,7 +336,7 @@ __all__ = [
     "Ack",
     "ClientHeartbeat",
     "ReplayInboundUnknown",
-    "RecordType2",
+    "Record2",
     "Tombstone2",
     "ServerHeartbeat2",
     "ReplayOutboundUnknown",

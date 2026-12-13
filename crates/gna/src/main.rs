@@ -198,6 +198,9 @@ fn generate(
         Ok(m) => m,
         Err(e) => return fail(document, &e),
     };
+    for warning in model.for_lang(lang.templates()).1 {
+        eprintln!("warning: {warning}");
+    }
     let files = match lang {
         Lang::Rust => gna_codegen::rust::package_with(&ir, &model, &options, &templates),
         Lang::Python => gna_codegen::python::package_with(&ir, &model, &options, &templates),

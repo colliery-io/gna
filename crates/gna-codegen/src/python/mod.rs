@@ -34,6 +34,9 @@ pub fn types_with(
     version: &str,
     templates: &Templates,
 ) -> Result<String, TemplateError> {
+    // The names of this language (GNA-T-0059).
+    let renamed = model.for_lang(Lang::Python).0;
+    let model = &renamed;
     let mut classes = Vec::new();
     let mut aliases = Vec::new();
     let field_names = python_field_names(model);
@@ -543,6 +546,9 @@ pub fn package_with(
     options: &crate::package::PackageOptions,
     templates: &Templates,
 ) -> Result<Vec<crate::package::File>, TemplateError> {
+    // The names of this language (GNA-T-0059).
+    let renamed = model.for_lang(Lang::Python).0;
+    let model = &renamed;
     use crate::package::File;
     let name = options
         .name
@@ -681,6 +687,9 @@ pub fn client_with(
     model: &Model,
     templates: &Templates,
 ) -> Result<String, TemplateError> {
+    // The names of this language (GNA-T-0059).
+    let renamed = model.for_lang(Lang::Python).0;
+    let model = &renamed;
     let mut clients = Vec::new();
     for channel in &model.channels {
         if channel.inbound.is_none() && channel.outbound.is_none() {

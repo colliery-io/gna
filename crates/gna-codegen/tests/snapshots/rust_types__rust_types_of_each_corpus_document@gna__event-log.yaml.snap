@@ -142,7 +142,7 @@ pub struct After {
 /// The messages that the client receives on channel `live`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum LiveInbound {
-    Record(RecordType),
+    Record(Record),
     Tombstone(Tombstone),
     ServerHeartbeat(ServerHeartbeat),
     Control(Control),
@@ -212,7 +212,7 @@ impl<'de> serde::Deserialize<'de> for LiveInbound {
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct RecordType {
+pub struct Record {
     /// The record as the provider sent it, in its key order.
     pub data: indexmap::IndexMap<String, serde_json::Value>,
     /// The position in the log.
@@ -306,7 +306,7 @@ pub struct ClientHeartbeat {
 /// The messages that the client receives on channel `replay`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ReplayInbound {
-    Record(RecordType2),
+    Record(Record2),
     Tombstone(Tombstone2),
     ServerHeartbeat(ServerHeartbeat2),
     Control(Control),
@@ -376,7 +376,7 @@ impl<'de> serde::Deserialize<'de> for ReplayInbound {
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct RecordType2 {
+pub struct Record2 {
     /// The record as the provider sent it, in its key order.
     pub data: indexmap::IndexMap<String, serde_json::Value>,
     /// The position in the log.

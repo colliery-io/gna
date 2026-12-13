@@ -213,7 +213,7 @@ export interface ClientHeartbeat {
  * The messages that the client receives on channel `replay`.
  */
 export type ReplayInbound =
-  | RecordType2
+  | Record2
   | Tombstone2
   | ServerHeartbeat2
   | (Control) & { kind: "control" }
@@ -255,7 +255,7 @@ export function encodeReplayInbound(message: ReplayInbound): unknown {
   return message;
 }
 
-export interface RecordType2 {
+export interface Record2 {
   /**
    * The record as the provider sent it, in its key order.
    */

@@ -51,10 +51,65 @@ fn def<'m>(model: &'m Model, name: &str) -> &'m TypeBody {
         .body
 }
 
+/// GNA-T-0059: the model keeps the name; each language renames only the
+/// names it has already, with a warning.
 #[test]
-fn a_builtin_name_gets_a_suffix() {
+fn a_builtin_name_gets_a_suffix_only_where_it_clashes() {
+    use gna_codegen::templates::Lang;
     let m = model(DOC);
-    assert!(matches!(def(&m, "ErrorType"), TypeBody::Struct { .. }));
+    assert!(matches!(def(&m, "Error"), TypeBody::Struct { .. }));
+    let (rust, warnings) = m.for_lang(Lang::Rust);
+    assert!(matches!(def(&rust, "ErrorType"), TypeBody::Struct { .. }));
+    assert!(
+        warnings[0].contains("type `Error` is `ErrorType` in Rust"),
+        "{warnings:?}"
+    );
+    let (ts, _) = m.for_lang(Lang::TypeScript);
+    assert!(matches!(def(&ts, "ErrorType"), TypeBody::Struct { .. }));
+    let (python, warnings) = m.for_lang(Lang::Python);
+    assert!(matches!(def(&python, "Error"), TypeBody::Struct { .. }));
+    assert!(warnings.is_empty(), "{warnings:?}");
+}
+
+#[test]
+fn record_clashes_in_typescript_only_and_config_everywhere() {
+    use gna_codegen::templates::Lang;
+    let text = DOC
+        .replace("    Error:\n", "    Record:\n")
+        .replace("#/components/schemas/Error", "#/components/schemas/Record");
+    let m = model(&text);
+    assert!(
+        def(&m.for_lang(Lang::Rust).0, "Record")
+            != &TypeBody::Alias {
+                target: TypeRef::Any
+            }
+    );
+    assert!(
+        m.for_lang(Lang::Python)
+            .0
+            .types
+            .iter()
+            .any(|d| d.name == "Record")
+    );
+    assert!(
+        m.for_lang(Lang::TypeScript)
+            .0
+            .types
+            .iter()
+            .any(|d| d.name == "RecordType")
+    );
+    let text = DOC
+        .replace("    Error:\n", "    Config:\n")
+        .replace("#/components/schemas/Error", "#/components/schemas/Config");
+    let m = model(&text);
+    for lang in [Lang::Rust, Lang::Python, Lang::TypeScript] {
+        let (renamed, warnings) = m.for_lang(lang);
+        assert!(
+            renamed.types.iter().any(|d| d.name == "ConfigType"),
+            "{lang:?}"
+        );
+        assert_eq!(warnings.len(), 1, "{lang:?}");
+    }
 }
 
 #[test]
@@ -83,8 +138,8 @@ fn the_channel_union_marks_the_tag_field_of_each_member() {
     assert_eq!(tag.as_deref(), Some("type"));
     assert_eq!(unknown, "Unknown");
     let error = variants.iter().find(|v| v.name == "Error").unwrap();
-    assert_eq!(error.ty, Some(TypeRef::Named("ErrorType".into())));
-    let TypeBody::Struct { fields, .. } = def(&m, "ErrorType") else {
+    assert_eq!(error.ty, Some(TypeRef::Named("Error".into())));
+    let TypeBody::Struct { fields, .. } = def(&m, "Error") else {
         panic!()
     };
     let tag_field = fields.iter().find(|f| f.name == "type").unwrap();
