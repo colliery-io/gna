@@ -1,0 +1,176 @@
+# An event log on one WebSocket, with cursors (GNA-T-0065). Its shape follows
+# the protocol of an early adopter of Gná (COLLIERY-I-0714); the names are
+# neutral. The document describes the server: `send` is a frame the server
+# sends, `receive` is a frame the server receives.
+asyncapi: 3.0.0
+info:
+  title: Event Log
+  version: 1.0.0
+  description: >-
+    A JSON event log. The server sends records in order; the client acks each
+    `seq`. On a reconnect, a hello with `from: stored` resumes after the last
+    acked `seq`. A replay session ends with close code 1000.
+servers:
+  local:
+    host: localhost:9000
+    protocol: ws
+    security:
+      - $ref: '#/components/securitySchemes/bearer'
+channels:
+  live:
+    address: /stream/live
+    title: Live feed
+    description: The live feed of the log.
+    messages:
+      record: { $ref: '#/components/messages/Record' }
+      tombstone: { $ref: '#/components/messages/Tombstone' }
+      serverHeartbeat: { $ref: '#/components/messages/ServerHeartbeat' }
+      control: { $ref: '#/components/messages/Control' }
+      hello: { $ref: '#/components/messages/Hello' }
+      ack: { $ref: '#/components/messages/Ack' }
+      clientHeartbeat: { $ref: '#/components/messages/ClientHeartbeat' }
+  replay:
+    address: /stream/replay/{session}
+    title: Replay session
+    description: A replay of a recorded session. It ends with close code 1000.
+    # Gná: the end of a replay ends the client.
+    x-gna-stop-close-codes: [1000]
+    parameters:
+      session:
+        description: The recorded session to replay.
+    messages:
+      record: { $ref: '#/components/messages/Record' }
+      tombstone: { $ref: '#/components/messages/Tombstone' }
+      serverHeartbeat: { $ref: '#/components/messages/ServerHeartbeat' }
+      control: { $ref: '#/components/messages/Control' }
+      hello: { $ref: '#/components/messages/Hello' }
+      ack: { $ref: '#/components/messages/Ack' }
+      clientHeartbeat: { $ref: '#/components/messages/ClientHeartbeat' }
+operations:
+  sendLive:
+    action: send
+    channel: { $ref: '#/channels/live' }
+    messages:
+      - $ref: '#/channels/live/messages/record'
+      - $ref: '#/channels/live/messages/tombstone'
+      - $ref: '#/channels/live/messages/serverHeartbeat'
+      - $ref: '#/channels/live/messages/control'
+  receiveLive:
+    action: receive
+    channel: { $ref: '#/channels/live' }
+    messages:
+      - $ref: '#/channels/live/messages/hello'
+      - $ref: '#/channels/live/messages/ack'
+      - $ref: '#/channels/live/messages/clientHeartbeat'
+  sendReplay:
+    action: send
+    channel: { $ref: '#/channels/replay' }
+    messages:
+      - $ref: '#/channels/replay/messages/record'
+      - $ref: '#/channels/replay/messages/tombstone'
+      - $ref: '#/channels/replay/messages/serverHeartbeat'
+      - $ref: '#/channels/replay/messages/control'
+  receiveReplay:
+    action: receive
+    channel: { $ref: '#/channels/replay' }
+    messages:
+      - $ref: '#/channels/replay/messages/hello'
+      - $ref: '#/channels/replay/messages/ack'
+      - $ref: '#/channels/replay/messages/clientHeartbeat'
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: "A token in the `Authorization: Bearer` header of the upgrade request."
+  messages:
+    Record:
+      payload:
+        type: object
+        required: [kind, seq, data]
+        properties:
+          kind: { const: record }
+          seq: { type: integer, minimum: 0, description: The position in the log. }
+          data:
+            type: object
+            additionalProperties: true
+            description: The record as the provider sent it, in its key order.
+    Tombstone:
+      payload:
+        type: object
+        required: [kind, seq]
+        properties:
+          kind: { const: tombstone }
+          seq: { type: integer, minimum: 0 }
+    ServerHeartbeat:
+      payload:
+        type: object
+        required: [kind]
+        properties:
+          kind: { const: heartbeat }
+    Control:
+      payload: { $ref: '#/components/schemas/Control' }
+    Hello:
+      payload:
+        type: object
+        required: [type, from]
+        properties:
+          type: { const: hello }
+          from: { $ref: '#/components/schemas/Start' }
+    Ack:
+      payload:
+        type: object
+        required: [type, seq]
+        properties:
+          type: { const: ack }
+          seq: { type: integer, minimum: 0 }
+    ClientHeartbeat:
+      payload:
+        type: object
+        required: [type]
+        properties:
+          type: { const: heartbeat }
+  schemas:
+    Control:
+      type: object
+      required: [kind, control]
+      properties:
+        kind: { const: control }
+        control: { type: string }
+      discriminator: control
+      oneOf:
+        - type: object
+          required: [control, session]
+          properties:
+            control: { const: welcome }
+            session: { type: string }
+        - type: object
+          required: [control]
+          properties:
+            control: { const: slow }
+        - type: object
+          required: [control]
+          properties:
+            control: { const: cursor_expired }
+        - type: object
+          required: [control, epoch]
+          properties:
+            control: { const: epoch }
+            epoch: { type: integer }
+        - type: object
+          required: [control, message]
+          properties:
+            control: { const: error }
+            message: { type: string }
+    Start:
+      description: Where a session starts.
+      oneOf:
+        - title: Now
+          const: now
+        - title: Stored
+          const: stored
+        - title: After
+          type: object
+          required: [after]
+          properties:
+            after: { type: integer, minimum: 0 }

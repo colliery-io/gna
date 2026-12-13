@@ -1,0 +1,641 @@
+---
+source: crates/gna-ir/tests/snapshots.rs
+assertion_line: 58
+expression: ir
+input_file: corpus/gna/event-log.yaml
+---
+{
+  "ir_version": 8,
+  "source_version": "3.0.0",
+  "document_describes": "server",
+  "info": {
+    "title": "Event Log",
+    "version": "1.0.0",
+    "description": "A JSON event log. The server sends records in order; the client acks each `seq`. On a reconnect, a hello with `from: stored` resumes after the last acked `seq`. A replay session ends with close code 1000."
+  },
+  "servers": [
+    {
+      "name": "local",
+      "host": "localhost:9000",
+      "protocol": "ws",
+      "security": [
+        {
+          "name": "bearer",
+          "type": "bearer",
+          "description": "A token in the `Authorization: Bearer` header of the upgrade request."
+        }
+      ]
+    }
+  ],
+  "channels": [
+    {
+      "name": "live",
+      "address": "/stream/live",
+      "messages": [
+        {
+          "key": "ack",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "seq",
+                "required": true,
+                "schema": {
+                  "kind": "integer",
+                  "minimum": 0.0
+                }
+              },
+              {
+                "name": "type",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "const": "ack"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "clientHeartbeat",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "type",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "const": "heartbeat"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "control",
+          "payload": {
+            "kind": "ref",
+            "name": "Control"
+          }
+        },
+        {
+          "key": "hello",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "from",
+                "required": true,
+                "schema": {
+                  "kind": "ref",
+                  "name": "Start"
+                }
+              },
+              {
+                "name": "type",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "const": "hello"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "record",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "required": true,
+                "schema": {
+                  "kind": "object",
+                  "properties": [],
+                  "description": "The record as the provider sent it, in its key order."
+                }
+              },
+              {
+                "name": "kind",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "const": "record"
+                }
+              },
+              {
+                "name": "seq",
+                "required": true,
+                "schema": {
+                  "kind": "integer",
+                  "description": "The position in the log.",
+                  "minimum": 0.0
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "serverHeartbeat",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "kind",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "const": "heartbeat"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "tombstone",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "kind",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "const": "tombstone"
+                }
+              },
+              {
+                "name": "seq",
+                "required": true,
+                "schema": {
+                  "kind": "integer",
+                  "minimum": 0.0
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "inbound": {
+        "tag": "kind",
+        "members": [
+          {
+            "message": "record",
+            "tag_value": "record"
+          },
+          {
+            "message": "tombstone",
+            "tag_value": "tombstone"
+          },
+          {
+            "message": "serverHeartbeat",
+            "tag_value": "heartbeat"
+          },
+          {
+            "message": "control",
+            "tag_value": "control"
+          }
+        ],
+        "unknown_name": "Unknown"
+      },
+      "outbound": {
+        "tag": "type",
+        "members": [
+          {
+            "message": "hello",
+            "tag_value": "hello"
+          },
+          {
+            "message": "ack",
+            "tag_value": "ack"
+          },
+          {
+            "message": "clientHeartbeat",
+            "tag_value": "heartbeat"
+          }
+        ],
+        "unknown_name": "Unknown"
+      },
+      "description": "The live feed of the log."
+    },
+    {
+      "name": "replay",
+      "address": "/stream/replay/{session}",
+      "parameters": [
+        {
+          "name": "session",
+          "description": "The recorded session to replay."
+        }
+      ],
+      "messages": [
+        {
+          "key": "ack",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "seq",
+                "required": true,
+                "schema": {
+                  "kind": "integer",
+                  "minimum": 0.0
+                }
+              },
+              {
+                "name": "type",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "const": "ack"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "clientHeartbeat",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "type",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "const": "heartbeat"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "control",
+          "payload": {
+            "kind": "ref",
+            "name": "Control"
+          }
+        },
+        {
+          "key": "hello",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "from",
+                "required": true,
+                "schema": {
+                  "kind": "ref",
+                  "name": "Start"
+                }
+              },
+              {
+                "name": "type",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "const": "hello"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "record",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "required": true,
+                "schema": {
+                  "kind": "object",
+                  "properties": [],
+                  "description": "The record as the provider sent it, in its key order."
+                }
+              },
+              {
+                "name": "kind",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "const": "record"
+                }
+              },
+              {
+                "name": "seq",
+                "required": true,
+                "schema": {
+                  "kind": "integer",
+                  "description": "The position in the log.",
+                  "minimum": 0.0
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "serverHeartbeat",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "kind",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "const": "heartbeat"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "tombstone",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "kind",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "const": "tombstone"
+                }
+              },
+              {
+                "name": "seq",
+                "required": true,
+                "schema": {
+                  "kind": "integer",
+                  "minimum": 0.0
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "inbound": {
+        "tag": "kind",
+        "members": [
+          {
+            "message": "record",
+            "tag_value": "record"
+          },
+          {
+            "message": "tombstone",
+            "tag_value": "tombstone"
+          },
+          {
+            "message": "serverHeartbeat",
+            "tag_value": "heartbeat"
+          },
+          {
+            "message": "control",
+            "tag_value": "control"
+          }
+        ],
+        "unknown_name": "Unknown"
+      },
+      "outbound": {
+        "tag": "type",
+        "members": [
+          {
+            "message": "hello",
+            "tag_value": "hello"
+          },
+          {
+            "message": "ack",
+            "tag_value": "ack"
+          },
+          {
+            "message": "clientHeartbeat",
+            "tag_value": "heartbeat"
+          }
+        ],
+        "unknown_name": "Unknown"
+      },
+      "stop_close_codes": [
+        1000
+      ],
+      "description": "A replay of a recorded session. It ends with close code 1000."
+    }
+  ],
+  "operations": [
+    {
+      "name": "receiveLive",
+      "action": "receive",
+      "channel": "live",
+      "messages": [
+        "hello",
+        "ack",
+        "clientHeartbeat"
+      ]
+    },
+    {
+      "name": "receiveReplay",
+      "action": "receive",
+      "channel": "replay",
+      "messages": [
+        "hello",
+        "ack",
+        "clientHeartbeat"
+      ]
+    },
+    {
+      "name": "sendLive",
+      "action": "send",
+      "channel": "live",
+      "messages": [
+        "record",
+        "tombstone",
+        "serverHeartbeat",
+        "control"
+      ]
+    },
+    {
+      "name": "sendReplay",
+      "action": "send",
+      "channel": "replay",
+      "messages": [
+        "record",
+        "tombstone",
+        "serverHeartbeat",
+        "control"
+      ]
+    }
+  ],
+  "schemas": [
+    {
+      "name": "Control",
+      "schema": {
+        "kind": "all_of",
+        "parts": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "control",
+                "required": true,
+                "schema": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "kind",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "const": "control"
+                }
+              }
+            ]
+          },
+          {
+            "kind": "tagged_union",
+            "tag": "control",
+            "variants": [
+              {
+                "tag_value": "welcome",
+                "schema": {
+                  "kind": "object",
+                  "properties": [
+                    {
+                      "name": "control",
+                      "required": true,
+                      "schema": {
+                        "kind": "string",
+                        "const": "welcome"
+                      }
+                    },
+                    {
+                      "name": "session",
+                      "required": true,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "tag_value": "slow",
+                "schema": {
+                  "kind": "object",
+                  "properties": [
+                    {
+                      "name": "control",
+                      "required": true,
+                      "schema": {
+                        "kind": "string",
+                        "const": "slow"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "tag_value": "cursor_expired",
+                "schema": {
+                  "kind": "object",
+                  "properties": [
+                    {
+                      "name": "control",
+                      "required": true,
+                      "schema": {
+                        "kind": "string",
+                        "const": "cursor_expired"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "tag_value": "epoch",
+                "schema": {
+                  "kind": "object",
+                  "properties": [
+                    {
+                      "name": "control",
+                      "required": true,
+                      "schema": {
+                        "kind": "string",
+                        "const": "epoch"
+                      }
+                    },
+                    {
+                      "name": "epoch",
+                      "required": true,
+                      "schema": {
+                        "kind": "integer"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "tag_value": "error",
+                "schema": {
+                  "kind": "object",
+                  "properties": [
+                    {
+                      "name": "control",
+                      "required": true,
+                      "schema": {
+                        "kind": "string",
+                        "const": "error"
+                      }
+                    },
+                    {
+                      "name": "message",
+                      "required": true,
+                      "schema": {
+                        "kind": "string"
+                      }
+                    }
+                  ]
+                }
+              }
+            ],
+            "unknown_name": "Unknown"
+          }
+        ],
+        "discriminator": "control"
+      }
+    },
+    {
+      "name": "Start",
+      "schema": {
+        "kind": "one_of",
+        "variants": [
+          {
+            "kind": "string",
+            "title": "Now",
+            "const": "now"
+          },
+          {
+            "kind": "string",
+            "title": "Stored",
+            "const": "stored"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "after",
+                "required": true,
+                "schema": {
+                  "kind": "integer",
+                  "minimum": 0.0
+                }
+              }
+            ],
+            "title": "After"
+          }
+        ],
+        "description": "Where a session starts."
+      }
+    }
+  ]
+}
