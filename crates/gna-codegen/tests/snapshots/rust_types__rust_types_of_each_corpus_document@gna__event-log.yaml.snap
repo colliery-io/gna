@@ -10,11 +10,11 @@ input_file: corpus/gna/event-log.yaml
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Control {
-    Welcome(ControlVariant1),
-    Slow(ControlVariant2),
-    CursorExpired(ControlVariant3),
-    Epoch(ControlVariant4),
-    Error(ControlVariant5),
+    Welcome(ControlWelcome),
+    Slow(ControlSlow),
+    CursorExpired(ControlCursorExpired),
+    Epoch(ControlEpoch),
+    Error(ControlError),
     /// A message that this SDK does not know, as JSON.
     Unknown(serde_json::Value),
 }
@@ -91,25 +91,25 @@ impl<'de> serde::Deserialize<'de> for Control {
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct ControlVariant1 {
+pub struct ControlWelcome {
     pub session: String,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct ControlVariant2 {
+pub struct ControlSlow {
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct ControlVariant3 {
+pub struct ControlCursorExpired {
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct ControlVariant4 {
+pub struct ControlEpoch {
     pub epoch: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct ControlVariant5 {
+pub struct ControlError {
     pub message: String,
 }
 
@@ -117,9 +117,21 @@ pub struct ControlVariant5 {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(untagged)]
 pub enum Start {
-    String(String),
-    String2(String),
+    Now(StartNow),
+    Stored(StartStored),
     After(After),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum StartNow {
+    #[serde(rename = "now")]
+    Now,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum StartStored {
+    #[serde(rename = "stored")]
+    Stored,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]

@@ -12,11 +12,11 @@ input_file: corpus/gna/event-log.yaml
 export const unknownMessage: unique symbol = Symbol("gna.unknownMessage");
 
 export type Control =
-  | ControlVariant1
-  | ControlVariant2
-  | ControlVariant3
-  | ControlVariant4
-  | ControlVariant5
+  | ControlWelcome
+  | ControlSlow
+  | ControlCursorExpired
+  | ControlEpoch
+  | ControlError
   | ControlUnknown;
 
 /** A message of `Control` that this SDK does not know. `raw` is the JSON value. */
@@ -52,25 +52,25 @@ export function encodeControl(message: Control): unknown {
   return message;
 }
 
-export interface ControlVariant1 {
+export interface ControlWelcome {
   control: "welcome";
   session: string;
 }
 
-export interface ControlVariant2 {
+export interface ControlSlow {
   control: "slow";
 }
 
-export interface ControlVariant3 {
+export interface ControlCursorExpired {
   control: "cursor_expired";
 }
 
-export interface ControlVariant4 {
+export interface ControlEpoch {
   control: "epoch";
   epoch: number;
 }
 
-export interface ControlVariant5 {
+export interface ControlError {
   control: "error";
   message: string;
 }
@@ -78,7 +78,11 @@ export interface ControlVariant5 {
 /**
  * Where a session starts.
  */
-export type Start = string | string | After;
+export type Start = StartNow | StartStored | After;
+
+export type StartNow = "now";
+
+export type StartStored = "stored";
 
 export interface After {
   after: number;

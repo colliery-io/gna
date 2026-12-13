@@ -31,7 +31,7 @@ class ControlUnknown(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
 
 
-class ControlVariant1(BaseModel):
+class ControlWelcome(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
     control: Literal["welcome"] = "welcome"
@@ -39,19 +39,19 @@ class ControlVariant1(BaseModel):
     session: str
 
 
-class ControlVariant2(BaseModel):
+class ControlSlow(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
     control: Literal["slow"] = "slow"
 
 
-class ControlVariant3(BaseModel):
+class ControlCursorExpired(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
     control: Literal["cursor_expired"] = "cursor_expired"
 
 
-class ControlVariant4(BaseModel):
+class ControlEpoch(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
     control: Literal["epoch"] = "epoch"
@@ -59,7 +59,7 @@ class ControlVariant4(BaseModel):
     epoch: int
 
 
-class ControlVariant5(BaseModel):
+class ControlError(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
     control: Literal["error"] = "error"
@@ -202,17 +202,18 @@ def _control_tag(value: Any) -> str:
     return key if key in ("\"welcome\"", "\"slow\"", "\"cursor_expired\"", "\"epoch\"", "\"error\"", ) else "__unknown__"
 
 Control = Annotated[
-    Annotated[ControlVariant1, Tag("\"welcome\"")]
-    | Annotated[ControlVariant2, Tag("\"slow\"")]
-    | Annotated[ControlVariant3, Tag("\"cursor_expired\"")]
-    | Annotated[ControlVariant4, Tag("\"epoch\"")]
-    | Annotated[ControlVariant5, Tag("\"error\"")]
+    Annotated[ControlWelcome, Tag("\"welcome\"")]
+    | Annotated[ControlSlow, Tag("\"slow\"")]
+    | Annotated[ControlCursorExpired, Tag("\"cursor_expired\"")]
+    | Annotated[ControlEpoch, Tag("\"epoch\"")]
+    | Annotated[ControlError, Tag("\"error\"")]
     | Annotated[ControlUnknown, Tag("__unknown__")],
     Discriminator(_control_tag),
 ]
 
-Start = str | str | After
-"""Where a session starts."""
+StartNow = Literal["now"]
+
+StartStored = Literal["stored"]
 
 
 def _live_inbound_tag(value: Any) -> str:
@@ -288,13 +289,16 @@ ReplayOutbound = Annotated[
 ]
 """The messages that the client sends on channel `replay`."""
 
+Start = StartNow | StartStored | After
+"""Where a session starts."""
+
 
 ControlUnknown.model_rebuild()
-ControlVariant1.model_rebuild()
-ControlVariant2.model_rebuild()
-ControlVariant3.model_rebuild()
-ControlVariant4.model_rebuild()
-ControlVariant5.model_rebuild()
+ControlWelcome.model_rebuild()
+ControlSlow.model_rebuild()
+ControlCursorExpired.model_rebuild()
+ControlEpoch.model_rebuild()
+ControlError.model_rebuild()
 After.model_rebuild()
 LiveInboundUnknown.model_rebuild()
 RecordType.model_rebuild()
@@ -317,11 +321,11 @@ ClientHeartbeat2.model_rebuild()
 # GNA-T-0061: export the types, not the imports.
 __all__ = [
     "ControlUnknown",
-    "ControlVariant1",
-    "ControlVariant2",
-    "ControlVariant3",
-    "ControlVariant4",
-    "ControlVariant5",
+    "ControlWelcome",
+    "ControlSlow",
+    "ControlCursorExpired",
+    "ControlEpoch",
+    "ControlError",
     "After",
     "LiveInboundUnknown",
     "RecordType",
@@ -340,9 +344,11 @@ __all__ = [
     "Ack2",
     "ClientHeartbeat2",
     "Control",
-    "Start",
+    "StartNow",
+    "StartStored",
     "LiveInbound",
     "LiveOutbound",
     "ReplayInbound",
     "ReplayOutbound",
+    "Start",
 ]

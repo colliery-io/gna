@@ -210,6 +210,9 @@ fn a_rust_map_keeps_its_key_order() {
     let back = serde_json::to_string(&message).unwrap();
     let order: Vec<usize> = ["\"z\"", "\"a\"", "\"m\""].iter().map(|k| back.find(k).unwrap()).collect();
     assert!(order[0] < order[1] && order[1] < order[2], "{back}");
+    // GNA-T-0058: a const member takes only its own value.
+    let start: event_log::types::Start = serde_json::from_str("\"stored\"").unwrap();
+    assert!(matches!(start, event_log::types::Start::Stored(_)), "{start:?}");
     println!("key order kept");
 }
 "##,

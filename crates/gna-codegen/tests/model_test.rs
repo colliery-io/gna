@@ -239,3 +239,71 @@ fn adjacent_tagging_puts_the_body_in_the_variant() {
         "no envelope structs: {names:?}"
     );
 }
+
+const TITLES: &str = r##"
+asyncapi: 3.1.0
+info: { title: T, version: "1" }
+channels:
+  c:
+    address: /c
+    messages:
+      hello:
+        payload:
+          type: object
+          properties:
+            type: { const: hello }
+            from: { $ref: "#/components/schemas/Start" }
+      control:
+        payload: { $ref: "#/components/schemas/Control" }
+operations:
+  send:
+    action: send
+    channel: { $ref: "#/channels/c" }
+components:
+  schemas:
+    Start:
+      oneOf:
+        - { title: Now, const: now }
+        - { title: Stored, const: stored }
+        - { title: After, type: object, properties: { after: { type: integer } } }
+    Control:
+      type: object
+      required: [type, control]
+      properties:
+        type: { const: control }
+        control: { type: string }
+      discriminator: control
+      oneOf:
+        - { type: object, properties: { control: { const: welcome } } }
+        - { type: object, properties: { control: { const: cursor_expired } } }
+"##;
+
+/// GNA-T-0058: untagged members take their title; const members are
+/// one-value enums; discriminator variants take their tag value.
+#[test]
+fn members_are_named_from_titles_and_tag_values() {
+    let m = model(TITLES);
+    let TypeBody::Untagged { variants } = def(&m, "Start") else {
+        panic!()
+    };
+    let names: Vec<&str> = variants.iter().map(|v| v.name.as_str()).collect();
+    assert_eq!(names, ["Now", "Stored", "After"]);
+    assert!(matches!(def(&m, "StartNow"), TypeBody::StringEnum { values } if values == &["now"]));
+    assert!(matches!(def(&m, "ControlWelcome"), TypeBody::Struct { .. }));
+    assert!(matches!(
+        def(&m, "ControlCursorExpired"),
+        TypeBody::Struct { .. }
+    ));
+}
+
+#[test]
+fn two_members_with_one_title_is_an_error() {
+    let text = TITLES.replace(
+        "{ title: Stored, const: stored }",
+        "{ title: Now, const: stored }",
+    );
+    let loaded = gna_asyncapi::load::load_str(&text).unwrap();
+    let ir = gna_ir::normalize(&loaded, Default::default()).unwrap();
+    let err = model::build(&ir).unwrap_err().to_string();
+    assert!(err.contains("two members have the title `Now`"), "{err}");
+}
