@@ -22,7 +22,8 @@ input_file: corpus/asyncapi-spec/3.0/streetlights-kafka-asyncapi.yml
       "security": [
         {
           "name": "certs",
-          "type": "x509",
+          "type": "other",
+          "scheme_type": "X509",
           "description": "Download the certificate files from service provider"
         }
       ]
@@ -35,8 +36,8 @@ input_file: corpus/asyncapi-spec/3.0/streetlights-kafka-asyncapi.yml
       "security": [
         {
           "name": "saslScram",
-          "type": "sasl",
-          "mechanism": "scramSha256",
+          "type": "other",
+          "scheme_type": "scramSha256",
           "description": "Provide your username and password for SASL/SCRAM authentication"
         }
       ]

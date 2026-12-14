@@ -164,8 +164,6 @@ pub struct RequestModel {
     pub reply_pointer: String,
     /// The ID is a string (the client makes a UUID); else an integer.
     pub string_id: bool,
-    /// The request schema requires the ID field.
-    pub id_required: bool,
     /// `x-gna-reply-order: fifo`: replies match requests in order, with no
     /// correlation ID; the pointers are empty (GNA-T-0088).
     pub fifo: bool,
@@ -959,17 +957,13 @@ impl Builder<'_> {
                 ) else {
                     continue;
                 };
-                let (string_id, id_required) = if reply.fifo {
-                    (false, false)
-                } else {
-                    channel
+                let string_id = !reply.fifo
+                    && channel
                         .messages
                         .iter()
                         .find(|m| &m.key == key)
                         .and_then(|m| m.payload.as_ref())
-                        .map(|p| self.id_field(p, &request_pointer))
-                        .unwrap_or((true, false))
-                };
+                        .is_none_or(|p| self.string_id(p, &request_pointer));
                 let (reply_tag, reply_tag_values) = match self
                     .types
                     .iter()
@@ -996,7 +990,6 @@ impl Builder<'_> {
                         reply_pointer.clone().unwrap_or_default()
                     },
                     string_id,
-                    id_required,
                     fifo: reply.fifo,
                     reply_tag,
                     reply_tag_values,
@@ -1075,25 +1068,20 @@ impl Builder<'_> {
     }
 
     /// Whether the ID field at `pointer` in a request payload is a string
-    /// (else an integer), and whether the payload requires it.
-    fn id_field(&self, payload: &Schema, pointer: &str) -> (bool, bool) {
-        let tokens: Vec<&str> = pointer.split('/').skip(1).collect();
+    /// (else an integer). A field that is not found counts as a string.
+    fn string_id(&self, payload: &Schema, pointer: &str) -> bool {
         let mut schema = payload.clone();
-        let mut required = false;
-        for token in tokens {
-            let Some((next, req)) = self.field(&schema, token) else {
-                return (true, false);
+        for token in pointer.split('/').skip(1) {
+            let Some(next) = self.field(&schema, token) else {
+                return true;
             };
             schema = next;
-            required = req;
         }
-        let integer = matches!(self.resolved(&schema).kind, SchemaKind::Integer);
-        (!integer, required)
+        !matches!(self.resolved(&schema).kind, SchemaKind::Integer)
     }
 
-    /// A property of an object schema (through refs and `allOf`), and
-    /// whether it is required.
-    fn field(&self, schema: &Schema, name: &str) -> Option<(Schema, bool)> {
+    /// A property of an object schema, through refs and `allOf`.
+    fn field(&self, schema: &Schema, name: &str) -> Option<Schema> {
         match &schema.kind {
             SchemaKind::Ref { name: r } => {
                 let target = self.component(r).ok()?.clone();
@@ -1102,7 +1090,7 @@ impl Builder<'_> {
             SchemaKind::Object { properties, .. } => properties
                 .iter()
                 .find(|p| p.name == name)
-                .map(|p| (p.schema.clone(), p.required)),
+                .map(|p| p.schema.clone()),
             SchemaKind::AllOf { parts } => parts.iter().find_map(|p| self.field(p, name)),
             _ => None,
         }

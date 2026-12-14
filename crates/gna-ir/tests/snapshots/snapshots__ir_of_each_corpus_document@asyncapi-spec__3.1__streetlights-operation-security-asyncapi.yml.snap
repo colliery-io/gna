@@ -22,8 +22,8 @@ input_file: corpus/asyncapi-spec/3.1/streetlights-operation-security-asyncapi.ym
       "security": [
         {
           "name": "saslScram",
-          "type": "sasl",
-          "mechanism": "scramSha256",
+          "type": "other",
+          "scheme_type": "scramSha256",
           "description": "Provide your username and password for SASL/SCRAM authentication"
         }
       ]

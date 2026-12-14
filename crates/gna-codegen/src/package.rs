@@ -135,7 +135,7 @@ pub(crate) fn auth_helpers(ir: &Ir) -> Vec<AuthHelper> {
                 location: KeyLocation::Query,
                 param,
             } => ("query", Some(param.clone())),
-            _ => continue,
+            SecurityKind::Other { .. } => continue,
         };
         out.push(AuthHelper {
             scheme: scheme.name.clone(),

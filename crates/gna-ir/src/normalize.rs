@@ -166,12 +166,6 @@ impl<'a> Doc<'a> {
                 pathname: string(server, "pathname"),
                 description: string(server, "description"),
                 security,
-                kafka: self
-                    .kafka_binding(server, &at)?
-                    .map(|k| crate::KafkaServer {
-                        schema_registry_url: string(k, "schemaRegistryUrl"),
-                        schema_registry_vendor: string(k, "schemaRegistryVendor"),
-                    }),
             });
         }
         Ok(servers)
@@ -245,18 +239,6 @@ impl<'a> Doc<'a> {
                 end_close_codes,
                 max_message_bytes,
                 description: string(channel, "description"),
-                kafka: self
-                    .kafka_binding(channel, &at)?
-                    .map(|k| crate::KafkaChannel {
-                        topic: string(k, "topic"),
-                        partitions: k.get("partitions").and_then(Value::as_u64),
-                        replicas: k.get("replicas").and_then(Value::as_u64),
-                        topic_configuration: k
-                            .get("topicConfiguration")
-                            .and_then(Value::as_object)
-                            .map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
-                            .unwrap_or_default(),
-                    }),
             });
         }
         Ok(channels)
@@ -283,24 +265,9 @@ impl<'a> Doc<'a> {
             }
             None => None,
         };
-        let kafka = self
-            .kafka_binding(message, &at)?
-            .map(|k| crate::KafkaMessage {
-                key: k.get("key").cloned(),
-                schema_id_location: string(k, "schemaIdLocation"),
-                schema_id_payload_encoding: k.get("schemaIdPayloadEncoding").and_then(
-                    |v| match v {
-                        Value::String(s) => Some(s.clone()),
-                        Value::Number(n) => Some(n.to_string()),
-                        _ => None,
-                    },
-                ),
-                schema_lookup_strategy: string(k, "schemaLookupStrategy"),
-            });
         Ok(Message {
             frame,
             correlation_id,
-            kafka,
             key: key.to_owned(),
             name: string(message, "name"),
             title: string(message, "title"),
@@ -334,20 +301,6 @@ impl<'a> Doc<'a> {
             return SchemaBuilder::new(self).build(schema, &format!("{pointer}/schema"));
         }
         SchemaBuilder::new(self).build(value, pointer)
-    }
-
-    /// The `kafka` binding of a server, a channel, an operation or a message,
-    /// with `$ref`s resolved (GNA-T-0091).
-    fn kafka_binding(&self, holder: &'a Value, at: &str) -> Result<Option<&'a Value>, Error> {
-        let Some(bindings) = holder.get("bindings") else {
-            return Ok(None);
-        };
-        let (bindings, bat) = self.resolve(bindings, &format!("{at}/bindings"))?;
-        let Some(kafka) = bindings.get("kafka") else {
-            return Ok(None);
-        };
-        let (kafka, _) = self.resolve(kafka, &format!("{bat}/kafka"))?;
-        Ok(Some(kafka))
     }
 
     fn operations(&self, channels: &[Channel]) -> Result<Vec<Operation>, Error> {
@@ -437,12 +390,6 @@ impl<'a> Doc<'a> {
                 channel: channel_name,
                 messages,
                 reply,
-                kafka: self
-                    .kafka_binding(operation, &at)?
-                    .map(|k| crate::KafkaOperation {
-                        group_id: k.get("groupId").and_then(fixed_string),
-                        client_id: k.get("clientId").and_then(fixed_string),
-                    }),
                 summary: string(operation, "summary"),
                 description: string(operation, "description"),
             });
@@ -554,29 +501,8 @@ fn security_kind(scheme: &Value) -> crate::SecurityKind {
         ("http", Some("bearer"), _, _) => SecurityKind::Bearer,
         ("http", Some("basic"), _, _) => SecurityKind::Basic,
         ("httpApiKey", _, Some(location), Some(param)) => SecurityKind::ApiKey { location, param },
-        ("userPassword", _, _, _) => SecurityKind::UserPassword,
-        ("plain" | "scramSha256" | "scramSha512" | "gssapi", _, _, _) => {
-            SecurityKind::Sasl { mechanism: kind }
-        }
-        ("X509", _, _, _) => SecurityKind::X509,
         _ => SecurityKind::Other { scheme_type: kind },
     }
-}
-
-/// A fixed string from a schema: its `const`, a one-value `enum`, or its
-/// `default` (GNA-T-0091).
-fn fixed_string(schema: &Value) -> Option<String> {
-    if let Some(Value::String(s)) = schema.get("const") {
-        return Some(s.clone());
-    }
-    if let Some([Value::String(s)]) = schema
-        .get("enum")
-        .and_then(Value::as_array)
-        .map(Vec::as_slice)
-    {
-        return Some(s.clone());
-    }
-    string(schema, "default")
 }
 
 fn string(value: &Value, key: &str) -> Option<String> {

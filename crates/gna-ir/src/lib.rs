@@ -7,8 +7,6 @@
 //! `ir_version` changes when the shape of the IR changes, so that a snapshot
 //! or a stored IR shows the change.
 
-use std::collections::BTreeMap;
-
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -74,8 +72,6 @@ pub struct Server {
     /// The ways a client can authenticate to the server.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub security: Vec<SecurityScheme>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kafka: Option<KafkaServer>,
 }
 
 /// A security scheme of a server.
@@ -101,68 +97,8 @@ pub enum SecurityKind {
         location: KeyLocation,
         param: String,
     },
-    /// A user name and a password (`userPassword`), as for Kafka SASL.
-    UserPassword,
-    /// SASL with this mechanism: `plain`, `scramSha256`, `scramSha512` or
-    /// `gssapi` (GNA-T-0091).
-    Sasl { mechanism: String },
-    /// A client certificate (`X509`).
-    X509,
     /// A scheme that Gná has no helper for (oauth2, cookies, ...).
     Other { scheme_type: String },
-}
-
-/// The Kafka binding of a server (binding 0.5.0, GNA-T-0091).
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct KafkaServer {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub schema_registry_url: Option<String>,
-    /// `apicurio`, `confluent`, `ibm` or `karapace`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub schema_registry_vendor: Option<String>,
-}
-
-/// The Kafka binding of a channel.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct KafkaChannel {
-    /// The topic; the channel address when absent.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub topic: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub partitions: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub replicas: Option<u64>,
-    /// Topic settings as the document gives them, such as `retention.ms`.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub topic_configuration: BTreeMap<String, Value>,
-}
-
-/// The Kafka binding of an operation: fixed values from the `const`, a
-/// one-value `enum` or the `default` of each schema.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct KafkaOperation {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub group_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub client_id: Option<String>,
-}
-
-/// The Kafka binding of a message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct KafkaMessage {
-    /// The schema of the message key, as JSON (a JSON Schema or an Avro
-    /// schema).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub key: Option<Value>,
-    /// `header` or `payload`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub schema_id_location: Option<String>,
-    /// `confluent`, `apicurio-legacy`, `apicurio-new`, or a byte count.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub schema_id_payload_encoding: Option<String>,
-    /// `TopicIdStrategy`, `RecordIdStrategy` or `TopicRecordIdStrategy`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub schema_lookup_strategy: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -204,8 +140,6 @@ pub struct Channel {
     pub max_message_bytes: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kafka: Option<KafkaChannel>,
 }
 
 /// The messages of one direction of a channel. A decoded message is one of
@@ -272,8 +206,6 @@ pub struct Message {
     /// (GNA-T-0080).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub correlation_id: Option<CorrelationId>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kafka: Option<KafkaMessage>,
 }
 
 /// A server variable: `{name}` in the host or the pathname.
@@ -345,8 +277,6 @@ pub struct Operation {
     /// The reply, for a request/reply operation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reply: Option<Reply>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kafka: Option<KafkaOperation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
