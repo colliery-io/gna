@@ -104,7 +104,7 @@ cargo build
 The tasks use [angreal](https://github.com/angreal/angreal):
 
 - `angreal test`: run the test suite.
-- `angreal lint`: run the format check and clippy.
+- `angreal lint`: run the format check, clippy and the complexity check. A function must not be above cyclomatic complexity 15 or 100 lines. The exceptions are in [complexity-exceptions.txt](complexity-exceptions.txt), each with its reason.
 
 To make a release, see [docs/releasing.md](docs/releasing.md).
 

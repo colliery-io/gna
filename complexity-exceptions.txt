@@ -1,0 +1,16 @@
+# Functions that `angreal lint` lets pass the complexity limit (CCN 15, 100
+# lines). Each one is a flat table: `match` arms with one short result for
+# each case. A split would hide the table. Add a function here only with a
+# reason.
+
+# One arm for each form of the JSON Schema `type` keyword, then one for each
+# pair of base type and combinator.
+crates/gna-ir/src/schema.rs:kind
+# One arm for each type reference: its Rust type.
+crates/gna-codegen/src/rust/types.rs:ty
+# The reserved type names of each language, as lists.
+crates/gna-codegen/src/model/rename.rs:reserved
+# One arm for each schema kind: the type reference that needs no name.
+crates/gna-codegen/src/model/builder.rs:inline_ref
+# One arm for each schema kind: its sample value.
+crates/gna-mock/src/sample.rs:value

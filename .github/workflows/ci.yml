@@ -24,6 +24,22 @@ jobs:
       # The install and release scripts (GNA-T-0070, GNA-T-0072).
       - run: shellcheck install.sh scripts/*.sh
 
+  complexity:
+    name: Complexity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      # The same check as `angreal lint` (GNA-T-0105): no function of our
+      # code above complexity 15 or 100 lines, but for the listed exceptions.
+      - run: >
+          uv tool run lizard@1.26.1
+          crates/gna/src crates/gna-ir/src crates/gna-codegen/src
+          crates/gna-mock/src crates/gna-runtime/src
+          runtimes/python/src runtimes/typescript/src
+          -l rust -l python -l typescript -C 15 -L 100
+          -W complexity-exceptions.txt --warnings_only
+
   fmt:
     name: Format
     runs-on: ubuntu-latest
