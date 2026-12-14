@@ -385,6 +385,96 @@ export class GaveUpError extends GnaError {
   }
 }
 
+/** One connection attempt: its socket, and what the events of the socket said. */
+interface Attempt {
+  readonly socket: WebSocketLike;
+  readonly extras: WsExtras | null;
+  /** The first connect of the client. */
+  readonly first: boolean;
+  /** An attempt that is not the newest one is ignored. */
+  readonly generation: number;
+  /** The promise of `open`. */
+  readonly resolve: () => void;
+  readonly reject: (error: GnaError) => void;
+  opened: boolean;
+  /**
+   * The attempt ends once: on the close event, or on an error before the
+   * socket opens. Node 22's WebSocket fires only `error` when a handshake
+   * fails, with no `close` (GNA-T-0043).
+   */
+  ended: boolean;
+  /**
+   * `ws` reports a message over maxPayload as an error, then a close with
+   * 1006, not 1009.
+   */
+  tooLarge: boolean;
+  /**
+   * An error after open with a message is a read error (`ws` gives one).
+   * Node's global WebSocket also fires a bare error on a plain drop, so an
+   * error with no message is a drop.
+   */
+  readError: string | null;
+  /** The HTTP status of a handshake that the server refused. */
+  refused: number | null;
+  /** The headers of the handshake response. */
+  headers: Record<string, string>;
+}
+
+/** How a session (one open connection) ended. */
+export interface Ended {
+  /** The close code; 1006 when no close frame came. */
+  code: number;
+  reason: string;
+  /** A message was over the size limit: the text of the error. */
+  tooLarge: string | null;
+  /** A read failed: the detail. The caller gets a `ReadError`. */
+  readError: string | null;
+}
+
+/**
+ * Decide what follows a session that ended. An error stops the client. The
+ * rules, in order; the Rust (`after_session`) and Python (`_after_session`)
+ * runtimes have the same ones (Rust has rule 2 before rule 1):
+ *
+ * 1. a client that the caller closed stays closed;
+ * 2. an error that a reconnect does not mend (a message over the size limit)
+ *    stops the client;
+ * 3. a close code of `endOnClose` ends the stream with no error;
+ * 4. a close code of `stopOnClose` stops the client with
+ *    `ClosedByServerError`;
+ * 5. anything else reconnects.
+ *
+ * @internal
+ */
+export function afterSession(
+  ended: Ended,
+  config: Pick<Config, "endOnClose" | "stopOnClose">,
+  closed: boolean,
+): "closed" | "end" | "reconnect" | GnaError {
+  if (closed) return "closed";
+  if (ended.tooLarge !== null) return new MessageTooLargeError(ended.tooLarge);
+  if ((config.endOnClose ?? []).includes(ended.code)) return "end";
+  if ((config.stopOnClose ?? []).includes(ended.code)) return new ClosedByServerError(ended.code, ended.reason);
+  return "reconnect";
+}
+
+/** The cause of an end, for `onReconnect` (GNA-T-0052). */
+function endCause(ended: Ended): string {
+  if (ended.readError !== null) return `a read failed: ${ended.readError}`;
+  if (ended.code === 1006) return "the connection dropped";
+  return `the server closed the connection: code ${ended.code}${ended.reason ? ` ${ended.reason}` : ""}`;
+}
+
+/** The headers of a handshake response, with lower-case names. */
+function responseHeaders(headers: Record<string, string | string[] | undefined> = {}): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [name, value] of Object.entries(headers)) {
+    if (value !== undefined) out[name.toLowerCase()] = Array.isArray(value) ? value.join(", ") : value;
+  }
+  return out;
+}
+
+
 type Item = { value: unknown } | { error: GnaError } | { end: true };
 
 /** A connection that sends and receives JSON values. */
@@ -684,25 +774,39 @@ export class Client {
   /** Give an inbound value to its request, when it is a reply. A late reply is counted and goes on. */
   private takeReply(value: unknown): boolean {
     if (this.waiting.size === 0 && this.expired.length === 0 && this.fifo.length === 0) return false;
-    // In order (GNA-T-0088): a value of a reply type answers the oldest request.
+    const inOrder = this.takeInOrder(value);
+    if (inOrder !== null) return inOrder;
+    if (this.takeCorrelated(value)) return true;
+    this.countLate(value);
+    return false;
+  }
+
+  /**
+   * In order (GNA-T-0088): a value of a reply type answers the oldest
+   * request. Null when the value is not such a reply; false when its request
+   * no longer waits (a late reply).
+   */
+  private takeInOrder(value: unknown): boolean | null {
     const front = this.fifo[0];
-    if (front) {
-      const tag = front.replies.tag;
-      const answers =
-        tag === null ||
-        (value !== null &&
-          typeof value === "object" &&
-          front.replies.values.some((v) => JSON.stringify(v) === JSON.stringify((value as Record<string, unknown>)[tag])));
-      if (answers) {
-        this.fifo.shift();
-        if (front.entry === null) {
-          this.lateReplies += 1;
-          return false;
-        }
-        front.entry.resolve(value);
-        return true;
-      }
+    if (!front) return null;
+    const tag = front.replies.tag;
+    const answers =
+      tag === null ||
+      (value !== null &&
+        typeof value === "object" &&
+        front.replies.values.some((v) => JSON.stringify(v) === JSON.stringify((value as Record<string, unknown>)[tag])));
+    if (!answers) return null;
+    this.fifo.shift();
+    if (front.entry === null) {
+      this.lateReplies += 1;
+      return false;
     }
+    front.entry.resolve(value);
+    return true;
+  }
+
+  /** Give a value to the request that waits for its correlation ID. */
+  private takeCorrelated(value: unknown): boolean {
     const pointers = new Set(Array.from(this.waiting.values(), (w) => w.reply));
     for (const pointer of pointers) {
       const id = pointerGet(value, pointer);
@@ -715,6 +819,11 @@ export class Client {
         return true;
       }
     }
+    return false;
+  }
+
+  /** Count the reply to a request that timed out or was cancelled. */
+  private countLate(value: unknown): void {
     const late = this.expired.findIndex(([key, pointer]) => {
       const id = pointerGet(value, pointer);
       return id !== undefined && JSON.stringify(id) === key;
@@ -723,7 +832,6 @@ export class Client {
       this.expired.splice(late, 1);
       this.lateReplies += 1;
     }
-    return false;
   }
 
   /** Fail the waiting requests (only those that went out, with `sentOnly`). */
@@ -849,26 +957,9 @@ export class Client {
       return;
     }
     return new Promise((resolve, reject) => {
-      const protocols = [...(this.config.protocols ?? []), ...(auth.protocols ?? [])];
-      const headers = { ...this.config.headers, ...auth.headers };
-      const init: Record<string, unknown> = {};
-      if (protocols.length > 0) init.protocols = protocols;
-      if (Object.keys(headers).length > 0) init.headers = headers;
-      const url = this.url(auth.query);
       let socket: WebSocketLike;
       try {
-        const custom = this.config.webSocket;
-        // The init object is Node's (undici's) form; browsers take protocols.
-        socket = custom
-          ? new custom(url, protocols.length > 0 ? protocols : undefined, {
-              headers,
-              maxPayload: this.config.maxMessageBytes ?? defaultMaxMessageBytes,
-            })
-          : Object.keys(init).length === 0
-            ? new WebSocket(url)
-            : (globalThis as { process?: unknown }).process !== undefined
-              ? new WebSocket(url, init as unknown as string[])
-              : new WebSocket(url, protocols);
+        socket = this.newSocket(auth);
       } catch (e) {
         reject(new ConnectError(String(e)));
         return;
@@ -876,186 +967,242 @@ export class Client {
       // Binary frames hold JSON too; read them as bytes.
       socket.binaryType = "arraybuffer";
       this.socket = socket;
-      const generation = ++this.generation;
-      const current = () => generation === this.generation;
-      let opened = false;
-      // The attempt ends once: on the close event, or on an error before the
-      // socket opens. Node 22's WebSocket fires only `error` when a handshake
-      // fails, with no `close` (GNA-T-0043). `ws` also needs an error
-      // listener, or an error event ends the process.
-      let ended = false;
-      // `ws` reports a message over maxPayload as an error, then a close
-      // with 1006, not 1009.
-      let tooLarge = false;
-      // An error after open with a message is a read error (`ws` gives
-      // one). Node's global WebSocket also fires a bare error on a plain
-      // drop, so an error with no message is a drop.
-      let readError: string | null = null;
-      socket.addEventListener("error", (event: { error?: { code?: string; message?: string }; message?: string }) => {
-        if (opened && event?.error?.code === "WS_ERR_UNSUPPORTED_MESSAGE_LENGTH") tooLarge = true;
-        else if (opened && (event?.error?.message || event?.message)) {
-          readError = event?.error?.message || event?.message || null;
-        }
-        if (opened || ended) return;
-        ended = true;
-        onEnd({ code: 1006, reason: "" });
+      this.listen({
+        socket,
+        extras: wsExtras(socket),
+        first,
+        generation: ++this.generation,
+        resolve,
+        reject,
+        opened: false,
+        ended: false,
+        tooLarge: false,
+        readError: null,
+        refused: null,
+        headers: {},
       });
-      const extras = wsExtras(socket);
-      let refused: number | null = null;
-      let responseHeaders: Record<string, string> = {};
-      extras?.on("unexpected-response", (_req: unknown, res: { statusCode?: number }) => {
-        refused = res.statusCode ?? null;
-        // Abort the handshake; a close event follows.
-        extras.terminate?.();
-      });
-      extras?.on("upgrade", (res: { headers?: Record<string, string | string[] | undefined> }) => {
-        responseHeaders = {};
-        for (const [name, value] of Object.entries(res.headers ?? {})) {
-          if (value !== undefined) responseHeaders[name.toLowerCase()] = Array.isArray(value) ? value.join(", ") : value;
-        }
-      });
-      extras?.on("pong", () => this.clearPongWait());
-      socket.addEventListener("open", async () => {
-        if (!current()) return;
-        opened = true;
-        this.attempt = 0;
-        this.refusals = 0;
-        const handshake: Handshake = { protocol: socket.protocol || null, headers: responseHeaders };
-        this._handshake = handshake;
-        this.touch();
-        this.startPings(extras);
-        // The on-open messages go first, before those that wait.
-        let opening: unknown[] = [];
-        try {
-          opening = (await this.config.onOpen?.(handshake)) ?? [];
-        } catch (e) {
-          this.push({ error: new GnaError(`onOpen failed: ${e}`) });
-        }
-        if (!current() || socket.readyState !== OPEN) return;
-        if (this.config.replay === false && !first) {
-          // No message crosses a reconnect: drop and count what waited.
-          this.droppedOutbound += this.outbox.length;
-          this.outbox.length = 0;
-          // The requests among them are lost too.
-          this.failRequests(() => new ConnectionLostError("the request did not cross the reconnect"));
-        }
-        for (const message of opening) socket.send(JSON.stringify(message));
-        this.connected = true;
-        this._state = "open";
-        this.flush();
-        if (this.first) {
-          this.first.resolve();
-          this.first = null;
-        }
-        resolve();
-      });
-      socket.addEventListener("message", (event: { data: unknown }) => {
-        if (!current()) return;
-        this.touch();
-        // A WebSocket that is not `ws` has no size limit: check it here
-        // (GNA-T-0076). The message is already in memory.
-        if (!this.config.webSocket) {
-          const limit = this.config.maxMessageBytes ?? defaultMaxMessageBytes;
-          if (messageBytes(event.data, limit) > limit) {
-            this.generation += 1;
-            this.connected = false;
-            this.clearIdle();
-            // Browsers let a client close only with 1000 or 3000-4999.
-            socket.close(1000, "message too large");
-            this.fail(new MessageTooLargeError(`a message is larger than the limit of ${limit} bytes`));
-            return;
-          }
-        }
-        const data =
-          typeof event.data === "string" ? event.data : new TextDecoder().decode(event.data as ArrayBuffer);
-        const full = this.inbox.length >= (this.config.inboundCapacity ?? 256);
-        let value: unknown;
-        try {
-          value = JSON.parse(data);
-        } catch (e) {
-          if (this.config.skipUndecodable) {
-            this.undecodable += 1;
-            return;
-          }
-          this.push({ error: new DecodeError(String(e)) });
-          return;
-        }
-        // A reply goes to its request, not to the inbox (GNA-T-0084).
-        if (this.takeReply(value)) return;
-        this.push({ value }, full && this.config.reconnectWhenInboundFull === true);
-        if (full && this.config.reconnectWhenInboundFull) {
-          // Keep this message, leave the socket, reconnect when there is room.
-          this.generation += 1;
-          this.connected = false;
-          this.clearIdle();
-          socket.close(1000);
-          this.reconnecting("the receiver is full");
-          if (!this.closed) this.retry();
-        }
-      });
-      socket.addEventListener("close", (event: { code: number; reason: string }) => {
-        if (ended) return;
-        ended = true;
-        onEnd(event);
-      });
-      const onEnd = (event: { code: number; reason: string }) => {
-        if (!current()) return;
-        this.connected = false;
-        this.clearIdle();
-        this.stopPings();
-        if (!opened && refused !== null && refused >= 400 && refused < 500) {
-          // A refusal (GNA-A-0003): stop at `maxRefusals` in a row.
-          this.refusals += 1;
-          const error = new RefusedError(refused);
-          if (this.refusals >= Math.max(this.config.maxRefusals ?? 1, 1) || (first && !this.config.retryFirstConnect)) {
-            if (first) reject(error);
-            else this.fail(error);
-            return;
-          }
-          if (this.closed) return;
-          resolve();
-          this.retry();
-          return;
-        }
-        if (!opened) this.refusals = 0;
-        if (!opened && first && !this.config.retryFirstConnect) {
-          reject(new ConnectError(`cannot connect to ${this.config.url}`));
-          return;
-        }
-        if (opened && event.code !== 1006) {
-          this._lastClose = { code: event.code, reason: event.reason };
-        }
-        if (this.closed) return;
-        if (opened && (event.code === 1009 || tooLarge)) {
-          // 1009: a message was too big. A reconnect would get it again.
-          this.fail(new MessageTooLargeError(`a message is larger than the limit (close code 1009${event.reason ? `: ${event.reason}` : ""})`));
-          return;
-        }
-        if (opened && (this.config.endOnClose ?? []).includes(event.code)) {
-          // A clean end: `recv` rejects with ClosedError, iteration is done.
-          this.closed = true;
-          this.end();
-          return;
-        }
-        if (opened && (this.config.stopOnClose ?? []).includes(event.code)) {
-          this.fail(new ClosedByServerError(event.code, event.reason));
-          return;
-        }
-        // Each end gives its cause (GNA-T-0052).
-        if (readError !== null) {
-          this.push({ error: new ReadError(`a read failed: ${readError}; the client reconnects`) });
-          this.reconnecting(`a read failed: ${readError}`);
-        } else if (!opened) {
-          this.reconnecting("the connection did not open");
-        } else if (event.code !== 1006) {
-          this.reconnecting(`the server closed the connection: code ${event.code}${event.reason ? ` ${event.reason}` : ""}`);
-        } else {
-          this.reconnecting("the connection dropped");
-        }
-        resolve();
-        this.retry();
-      };
     });
+  }
+
+  /** A socket for the URL, the subprotocols and the headers of the config and the auth hook. */
+  private newSocket(auth: Auth): WebSocketLike {
+    const protocols = [...(this.config.protocols ?? []), ...(auth.protocols ?? [])];
+    const headers = { ...this.config.headers, ...auth.headers };
+    const init: Record<string, unknown> = {};
+    if (protocols.length > 0) init.protocols = protocols;
+    if (Object.keys(headers).length > 0) init.headers = headers;
+    const url = this.url(auth.query);
+    const custom = this.config.webSocket;
+    if (custom) {
+      return new custom(url, protocols.length > 0 ? protocols : undefined, {
+        headers,
+        maxPayload: this.config.maxMessageBytes ?? defaultMaxMessageBytes,
+      });
+    }
+    if (Object.keys(init).length === 0) return new WebSocket(url);
+    // The init object is Node's (undici's) form; browsers take protocols.
+    return (globalThis as { process?: unknown }).process !== undefined
+      ? new WebSocket(url, init as unknown as string[])
+      : new WebSocket(url, protocols);
+  }
+
+  /** Whether this attempt is the newest one. */
+  private current(attempt: Attempt): boolean {
+    return attempt.generation === this.generation;
+  }
+
+  /** Listen to the events of an attempt's socket. */
+  private listen(attempt: Attempt): void {
+    const { socket, extras } = attempt;
+    // `ws` also needs an error listener, or an error event ends the process.
+    socket.addEventListener("error", (event: { error?: { code?: string; message?: string }; message?: string }) => {
+      const message = event?.error?.message || event?.message || null;
+      if (attempt.opened && event?.error?.code === "WS_ERR_UNSUPPORTED_MESSAGE_LENGTH") attempt.tooLarge = true;
+      else if (attempt.opened && message) attempt.readError = message;
+      if (attempt.opened || attempt.ended) return;
+      attempt.ended = true;
+      this.onEnd(attempt, { code: 1006, reason: "" });
+    });
+    extras?.on("unexpected-response", (_req: unknown, res: { statusCode?: number }) => {
+      attempt.refused = res.statusCode ?? null;
+      // Abort the handshake; a close event follows.
+      extras.terminate?.();
+    });
+    extras?.on("upgrade", (res: { headers?: Record<string, string | string[] | undefined> }) => {
+      attempt.headers = responseHeaders(res.headers);
+    });
+    extras?.on("pong", () => this.clearPongWait());
+    socket.addEventListener("open", () => this.onOpen(attempt));
+    socket.addEventListener("message", (event: { data: unknown }) => this.onMessage(attempt, event.data));
+    socket.addEventListener("close", (event: { code: number; reason: string }) => {
+      if (attempt.ended) return;
+      attempt.ended = true;
+      this.onEnd(attempt, event);
+    });
+  }
+
+  /** The socket opened: send the on-open messages, then what waits. */
+  private async onOpen(attempt: Attempt): Promise<void> {
+    if (!this.current(attempt)) return;
+    const { socket } = attempt;
+    attempt.opened = true;
+    this.attempt = 0;
+    this.refusals = 0;
+    const handshake: Handshake = { protocol: socket.protocol || null, headers: attempt.headers };
+    this._handshake = handshake;
+    this.touch();
+    this.startPings(attempt.extras);
+    // The on-open messages go first, before those that wait.
+    let opening: unknown[] = [];
+    try {
+      opening = (await this.config.onOpen?.(handshake)) ?? [];
+    } catch (e) {
+      this.push({ error: new GnaError(`onOpen failed: ${e}`) });
+    }
+    if (!this.current(attempt) || socket.readyState !== OPEN) return;
+    if (this.config.replay === false && !attempt.first) {
+      // No message crosses a reconnect: drop and count what waited.
+      this.droppedOutbound += this.outbox.length;
+      this.outbox.length = 0;
+      // The requests among them are lost too.
+      this.failRequests(() => new ConnectionLostError("the request did not cross the reconnect"));
+    }
+    for (const message of opening) socket.send(JSON.stringify(message));
+    this.connected = true;
+    this._state = "open";
+    this.flush();
+    if (this.first) {
+      this.first.resolve();
+      this.first = null;
+    }
+    attempt.resolve();
+  }
+
+  /** A message came: a reply goes to its request, any other value to the inbox. */
+  private onMessage(attempt: Attempt, raw: unknown): void {
+    if (!this.current(attempt)) return;
+    this.touch();
+    if (this.overLimit(attempt, raw)) return;
+    const data = typeof raw === "string" ? raw : new TextDecoder().decode(raw as ArrayBuffer);
+    const full = this.inbox.length >= (this.config.inboundCapacity ?? 256);
+    let value: unknown;
+    try {
+      value = JSON.parse(data);
+    } catch (e) {
+      if (this.config.skipUndecodable) {
+        this.undecodable += 1;
+        return;
+      }
+      this.push({ error: new DecodeError(String(e)) });
+      return;
+    }
+    // A reply goes to its request, not to the inbox (GNA-T-0084).
+    if (this.takeReply(value)) return;
+    this.push({ value }, full && this.config.reconnectWhenInboundFull === true);
+    if (full && this.config.reconnectWhenInboundFull) {
+      // Keep this message, leave the socket, reconnect when there is room.
+      this.leave();
+      attempt.socket.close(1000);
+      this.reconnecting("the receiver is full");
+      if (!this.closed) this.retry();
+    }
+  }
+
+  /**
+   * A WebSocket that is not `ws` has no size limit: check it here
+   * (GNA-T-0076). The message is already in memory. True when the message
+   * is over the limit: the client stops.
+   */
+  private overLimit(attempt: Attempt, raw: unknown): boolean {
+    if (this.config.webSocket) return false;
+    const limit = this.config.maxMessageBytes ?? defaultMaxMessageBytes;
+    if (messageBytes(raw, limit) <= limit) return false;
+    this.leave();
+    // Browsers let a client close only with 1000 or 3000-4999.
+    attempt.socket.close(1000, "message too large");
+    this.fail(new MessageTooLargeError(`a message is larger than the limit of ${limit} bytes`));
+    return true;
+  }
+
+  /** Leave the current socket: its later events are ignored. */
+  private leave(): void {
+    this.generation += 1;
+    this.connected = false;
+    this.clearIdle();
+  }
+
+  /** An attempt ended: its socket closed, or it did not open. */
+  private onEnd(attempt: Attempt, event: { code: number; reason: string }): void {
+    if (!this.current(attempt)) return;
+    this.connected = false;
+    this.clearIdle();
+    this.stopPings();
+    if (!attempt.opened) {
+      this.connectFailed(attempt);
+      return;
+    }
+    const tooLarge = event.code === 1009 || attempt.tooLarge;
+    const ended: Ended = {
+      code: event.code,
+      reason: event.reason,
+      // 1009: a message was too big. A reconnect would get it again.
+      tooLarge: tooLarge
+        ? `a message is larger than the limit (close code 1009${event.reason ? `: ${event.reason}` : ""})`
+        : null,
+      readError: attempt.readError,
+    };
+    if (ended.code !== 1006) this._lastClose = { code: ended.code, reason: ended.reason };
+    const after = afterSession(ended, this.config, this.closed);
+    if (after === "closed") return;
+    if (after instanceof GnaError) {
+      this.fail(after);
+      return;
+    }
+    if (after === "end") {
+      // A clean end: `recv` rejects with ClosedError, iteration is done.
+      this.closed = true;
+      this.end();
+      return;
+    }
+    if (ended.readError !== null) {
+      // The caller gets the error; the client reconnects.
+      this.push({ error: new ReadError(`a read failed: ${ended.readError}; the client reconnects`) });
+    }
+    this.reconnecting(endCause(ended));
+    attempt.resolve();
+    this.retry();
+  }
+
+  /**
+   * A connect that did not open (GNA-A-0003): stop when the server refused
+   * `maxRefusals` handshakes in a row, or when it is the first connect and
+   * `retryFirstConnect` is off; else try again.
+   */
+  private connectFailed(attempt: Attempt): void {
+    const { first, refused } = attempt;
+    const retryFirst = this.config.retryFirstConnect;
+    if (refused !== null && refused >= 400 && refused < 500) {
+      this.refusals += 1;
+      const error = new RefusedError(refused);
+      if (this.refusals >= Math.max(this.config.maxRefusals ?? 1, 1) || (first && !retryFirst)) {
+        if (first) attempt.reject(error);
+        else this.fail(error);
+        return;
+      }
+      if (this.closed) return;
+      attempt.resolve();
+      this.retry();
+      return;
+    }
+    this.refusals = 0;
+    if (first && !retryFirst) {
+      attempt.reject(new ConnectError(`cannot connect to ${this.config.url}`));
+      return;
+    }
+    if (this.closed) return;
+    this.reconnecting("the connection did not open");
+    attempt.resolve();
+    this.retry();
   }
 
   private retry(): void {

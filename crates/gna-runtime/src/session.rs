@@ -92,117 +92,44 @@ pub(super) async fn run<In: DeserializeOwned + Send + 'static>(
     // next connection (`reconnect_when_inbound_full`).
     let mut overflow: Option<Result<In, Error>> = None;
     loop {
-        let (ws, handshake) = match open(&config, &tls).await {
-            Ok(opened) => opened,
+        let stop = match open(&config, &tls).await {
             Err(e) => {
                 tracing::warn!(target: "gna_runtime", error = %e, "connection failed");
-                let refused = matches!(e, Error::Refused { .. });
-                refusals = if refused { refusals + 1 } else { 0 };
-                let stop = (refused && refusals >= config.max_refusals.max(1))
-                    || matches!(e, Error::AuthStopped(_));
-                if stop || (first.is_some() && !config.retry_first_connect) {
-                    finish(&shared, state, &inbound, &mut first, e).await;
-                    return;
+                connect_stops(&e, &mut refusals, &config, first.is_some()).then_some(e)
+            }
+            Ok((ws, handshake)) => {
+                attempt = 0;
+                refusals = 0;
+                let opening = opened(handshake, &config, &shared, &watches, first.is_some());
+                if let Some(first) = first.take() {
+                    let _ = first.send(Ok(()));
                 }
-                attempt += 1;
-                if !wait(
-                    &config,
-                    &shared,
-                    state,
-                    &inbound,
-                    &mut first,
-                    attempt,
-                    &mut random,
-                )
-                .await
-                {
-                    return;
+                let ended = session(ws, opening, &config, &shared, &inbound, &mut overflow).await;
+                shared.connected.store(false, Ordering::SeqCst);
+                // The reply to a request that went out is lost with the
+                // connection (GNA-T-0082). One that still waits in the queue
+                // goes out after the reconnect.
+                shared.fail_requests(true, || Error::ConnectionLost);
+                report(&ended, &watches, &inbound).await;
+                match after_session(ended, &config, shared.closed.load(Ordering::SeqCst)) {
+                    Next::Stop(error) => Some(error),
+                    Next::Closed => {
+                        let _ = state.send(State::Closed);
+                        return;
+                    }
+                    Next::End { code } => {
+                        // A clean end: the receiver gives `None` once it is
+                        // empty.
+                        shared.closed.store(true, Ordering::SeqCst);
+                        let _ = state.send(State::Closed);
+                        tracing::info!(target: "gna_runtime", code, "the stream ended");
+                        return;
+                    }
+                    Next::Reconnect => None,
                 }
-                continue;
             }
         };
-        attempt = 0;
-        refusals = 0;
-        let is_first = first.is_some();
-        let opening: Vec<String> = config
-            .on_open
-            .as_ref()
-            .map(|hook| (hook.0)(&handshake))
-            .unwrap_or_default()
-            .iter()
-            .map(|v| v.to_string())
-            .collect();
-        let _ = watches.handshake.send(Some(Arc::new(handshake)));
-        if !config.replay && !is_first {
-            // No message crosses a reconnect: drop and count what waited.
-            let mut queue = shared.queue.lock().unwrap();
-            shared
-                .dropped_outbound
-                .fetch_add(queue.len() as u64, Ordering::SeqCst);
-            queue.clear();
-            drop(queue);
-            // The requests among them are lost too.
-            shared.fail_requests(false, || Error::ConnectionLost);
-        }
-        shared.connected.store(true, Ordering::SeqCst);
-        let _ = state.send(State::Open);
-        tracing::info!(target: "gna_runtime", url = %redact(&config.url), "connected");
-        if let Some(first) = first.take() {
-            let _ = first.send(Ok(()));
-        }
-        let ended = session(ws, opening, &config, &shared, &inbound, &mut overflow).await;
-        shared.connected.store(false, Ordering::SeqCst);
-        // The reply to a request that went out is lost with the connection
-        // (GNA-T-0082). One that still waits in the queue goes out after
-        // the reconnect.
-        shared.fail_requests(true, || Error::ConnectionLost);
-        // Each end of a session logs its cause (GNA-T-0052).
-        let close = match ended {
-            Ended::Stop(error) => {
-                finish(&shared, state, &inbound, &mut first, error).await;
-                return;
-            }
-            Ended::Closed(Some(close)) => {
-                tracing::info!(target: "gna_runtime", code = close.code, reason = %close.reason, "the server closed the connection");
-                let _ = watches.close.send(Some(close.clone()));
-                Some(close)
-            }
-            Ended::Closed(None) => {
-                tracing::info!(target: "gna_runtime", cause = "a close frame with no code", "the connection ended");
-                None
-            }
-            Ended::Lost(cause) => {
-                tracing::info!(target: "gna_runtime", cause, "the connection ended");
-                None
-            }
-            Ended::Failed(error) => {
-                tracing::warn!(target: "gna_runtime", cause = "a read failed", error = %error, "the connection ended");
-                // The caller gets the error; the client reconnects.
-                let _ = inbound.send(Err(Error::Read(error))).await;
-                None
-            }
-        };
-        if shared.closed.load(Ordering::SeqCst) {
-            let _ = state.send(State::Closed);
-            return;
-        }
-        // No let chains in the runtime: a host crate of edition 2021 copies
-        // it (GNA-T-0075).
-        if let Some(close) = close
-            .as_ref()
-            .filter(|c| config.end_on_close.contains(&c.code))
-        {
-            // A clean end: the receiver gives `None` once it is empty.
-            shared.closed.store(true, Ordering::SeqCst);
-            let _ = state.send(State::Closed);
-            tracing::info!(target: "gna_runtime", code = close.code, "the stream ended");
-            return;
-        }
-        if let Some(close) = close.filter(|c| config.stop_on_close.contains(&c.code)) {
-            let error = Error::ClosedByServer {
-                code: close.code,
-                reason: close.reason,
-            };
+        if let Some(error) = stop {
             finish(&shared, state, &inbound, &mut first, error).await;
             return;
         }
@@ -221,6 +148,135 @@ pub(super) async fn run<In: DeserializeOwned + Send + 'static>(
             return;
         }
     }
+}
+
+/// A connection opened: publish its handshake and the `Open` state. Gives
+/// the messages of the on-open hook.
+fn opened(
+    handshake: Handshake,
+    config: &Config,
+    shared: &Shared,
+    watches: &Watches,
+    is_first: bool,
+) -> Vec<String> {
+    let opening = opening(config, &handshake);
+    let _ = watches.handshake.send(Some(Arc::new(handshake)));
+    if !config.replay && !is_first {
+        drop_waiting(shared);
+    }
+    shared.connected.store(true, Ordering::SeqCst);
+    let _ = watches.state.send(State::Open);
+    tracing::info!(target: "gna_runtime", url = %redact(&config.url), "connected");
+    opening
+}
+
+/// What follows a session that ended.
+pub(super) enum Next {
+    /// Stop the client with this error.
+    Stop(Error),
+    /// The caller closed the client.
+    Closed,
+    /// End the stream with no error: the server closed with this code of
+    /// `end_on_close`.
+    End { code: u16 },
+    /// Wait, then connect again.
+    Reconnect,
+}
+
+/// Decide what follows a session that ended. The rules, in order; the
+/// Python (`_after_session`) and TypeScript (`afterSession`) runtimes have
+/// the same ones:
+///
+/// 1. an error that a reconnect does not mend (a message over the size
+///    limit) stops the client;
+/// 2. a client that the caller closed stays closed;
+/// 3. a close code of `end_on_close` ends the stream with no error;
+/// 4. a close code of `stop_on_close` stops the client with
+///    [`Error::ClosedByServer`];
+/// 5. anything else reconnects.
+///
+/// One difference: those two runtimes have rule 2 before rule 1. It shows
+/// only when the caller closes the client at the moment that a message over
+/// the limit comes.
+pub(super) fn after_session(ended: Ended, config: &Config, closed: bool) -> Next {
+    let close = match ended {
+        Ended::Stop(error) => return Next::Stop(error),
+        Ended::Closed(close) => close,
+        Ended::Lost(_) | Ended::Failed(_) => None,
+    };
+    if closed {
+        return Next::Closed;
+    }
+    match close {
+        Some(close) if config.end_on_close.contains(&close.code) => Next::End { code: close.code },
+        Some(close) if config.stop_on_close.contains(&close.code) => {
+            Next::Stop(Error::ClosedByServer {
+                code: close.code,
+                reason: close.reason,
+            })
+        }
+        _ => Next::Reconnect,
+    }
+}
+
+/// Say how a session ended (GNA-T-0052): a log line with the cause, the
+/// close frame to its watch, and a read error to the receiver.
+async fn report<In>(ended: &Ended, watches: &Watches, inbound: &mpsc::Sender<Result<In, Error>>) {
+    match ended {
+        Ended::Stop(_) => {}
+        Ended::Closed(Some(close)) => {
+            tracing::info!(target: "gna_runtime", code = close.code, reason = %close.reason, "the server closed the connection");
+            let _ = watches.close.send(Some(close.clone()));
+        }
+        Ended::Closed(None) => {
+            tracing::info!(target: "gna_runtime", cause = "a close frame with no code", "the connection ended");
+        }
+        Ended::Lost(cause) => {
+            tracing::info!(target: "gna_runtime", cause, "the connection ended");
+        }
+        Ended::Failed(error) => {
+            tracing::warn!(target: "gna_runtime", cause = "a read failed", error = %error, "the connection ended");
+            // The caller gets the error; the client reconnects.
+            let _ = inbound.send(Err(Error::Read(error.clone()))).await;
+        }
+    }
+}
+
+/// Whether a failed connect stops the client (GNA-A-0003): the auth hook
+/// said stop, the server refused `max_refusals` handshakes in a row, or it
+/// is the first connect and `retry_first_connect` is off. Counts the
+/// refusals in a row.
+fn connect_stops(error: &Error, refusals: &mut u32, config: &Config, is_first: bool) -> bool {
+    let refused = matches!(error, Error::Refused { .. });
+    *refusals = if refused { *refusals + 1 } else { 0 };
+    let stop = (refused && *refusals >= config.max_refusals.max(1))
+        || matches!(error, Error::AuthStopped(_));
+    stop || (is_first && !config.retry_first_connect)
+}
+
+/// The messages of the on-open hook, as JSON text. They go first on the
+/// connection.
+fn opening(config: &Config, handshake: &Handshake) -> Vec<String> {
+    config
+        .on_open
+        .as_ref()
+        .map(|hook| (hook.0)(handshake))
+        .unwrap_or_default()
+        .iter()
+        .map(|v| v.to_string())
+        .collect()
+}
+
+/// With `replay` off, no message crosses a reconnect: drop and count what
+/// waited. The requests among them are lost too.
+fn drop_waiting(shared: &Shared) {
+    let mut queue = shared.queue.lock().unwrap();
+    shared
+        .dropped_outbound
+        .fetch_add(queue.len() as u64, Ordering::SeqCst);
+    queue.clear();
+    drop(queue);
+    shared.fail_requests(false, || Error::ConnectionLost);
 }
 
 /// Wait before reconnect attempt `attempt`. False when the client stops.
@@ -332,17 +388,8 @@ pub(super) async fn session<In: DeserializeOwned>(
     let mut last_seen = transport::Instant::now();
     let mut ticker = heartbeat.map(|h| transport::Ticker::new(h.interval));
     loop {
-        // Send what waits, in order.
-        loop {
-            let next = shared.queue.lock().unwrap().pop_front();
-            let Some(out) = next else { break };
-            if sink.send(out.frame()).await.is_err() {
-                shared.queue.lock().unwrap().push_front(out);
-                return Ended::Lost("a send failed");
-            }
-            if let Some(key) = &out.request {
-                shared.sent(key);
-            }
+        if !flush(&mut sink, shared).await {
+            return Ended::Lost("a send failed");
         }
         let tick = async {
             match &mut ticker {
@@ -355,25 +402,7 @@ pub(super) async fn session<In: DeserializeOwned>(
         tokio::select! {
             () = shared.wake.notified() => {}
             () = shared.shutdown.notified() => {
-                // Send what waits before the close frame, within
-                // `close_timeout`: a peer that does not read must not hold
-                // the client (GNA-T-0054).
-                let goodbye = async {
-                    loop {
-                        let next = shared.queue.lock().unwrap().pop_front();
-                        let Some(out) = next else { break };
-                        if sink.send(out.frame()).await.is_err() {
-                            return;
-                        }
-                    }
-                    let _ = sink.send(Frame::Close).await;
-                };
-                tokio::select! {
-                    () = goodbye => {}
-                    () = transport::sleep(config.close_timeout) => {
-                        tracing::info!(target: "gna_runtime", "the close frame did not go out in time; dropping the connection");
-                    }
-                }
+                goodbye(&mut sink, shared, config).await;
                 return Ended::Lost("the client closed");
             }
             () = tick => {
@@ -387,38 +416,88 @@ pub(super) async fn session<In: DeserializeOwned>(
             }
             next = stream.next() => {
                 last_seen = transport::Instant::now();
-                match next {
-                    Some(Incoming::Text(text)) => {
-                        if shared.take_reply(text.as_bytes()) {
-                            continue;
-                        }
-                        let item = serde_json::from_str::<In>(&text).map_err(|e| Error::Decode(e.to_string()));
-                        if let Some(item) = deliver(inbound, item, config, shared, &mut sink).await {
-                            *overflow = Some(item);
-                            return Ended::Lost("the receiver is full");
-                        }
-                    }
-                    Some(Incoming::Binary(bytes)) => {
-                        if shared.take_reply(&bytes) {
-                            continue;
-                        }
-                        let item = serde_json::from_slice::<In>(&bytes).map_err(|e| Error::Decode(e.to_string()));
-                        if let Some(item) = deliver(inbound, item, config, shared, &mut sink).await {
-                            *overflow = Some(item);
-                            return Ended::Lost("the receiver is full");
-                        }
-                    }
-                    Some(Incoming::Close(close)) => return Ended::Closed(close),
-                    None => return Ended::Lost("the connection dropped"),
-                    Some(Incoming::Failed(error)) => return Ended::Failed(error),
-                    Some(Incoming::Other) => {}
-                    Some(Incoming::TooLarge(details)) => {
-                        return Ended::Stop(Error::MessageTooLarge(details));
-                    }
+                if let Some(ended) = receive(next, config, shared, inbound, &mut sink, overflow).await {
+                    return ended;
                 }
             }
         }
     }
+}
+
+/// Send what waits, in order. False when a send failed: the message stays
+/// first in the queue.
+async fn flush(sink: &mut ConnSink, shared: &Shared) -> bool {
+    loop {
+        let next = shared.queue.lock().unwrap().pop_front();
+        let Some(out) = next else { return true };
+        if sink.send(out.frame()).await.is_err() {
+            shared.queue.lock().unwrap().push_front(out);
+            return false;
+        }
+        if let Some(key) = &out.request {
+            shared.sent(key);
+        }
+    }
+}
+
+/// The client closes: send what waits, then the close frame, within
+/// `close_timeout`. A peer that does not read must not hold the client
+/// (GNA-T-0054).
+async fn goodbye(sink: &mut ConnSink, shared: &Shared, config: &Config) {
+    let send = async {
+        loop {
+            let next = shared.queue.lock().unwrap().pop_front();
+            let Some(out) = next else { break };
+            if sink.send(out.frame()).await.is_err() {
+                return;
+            }
+        }
+        let _ = sink.send(Frame::Close).await;
+    };
+    tokio::select! {
+        () = send => {}
+        () = transport::sleep(config.close_timeout) => {
+            tracing::info!(target: "gna_runtime", "the close frame did not go out in time; dropping the connection");
+        }
+    }
+}
+
+/// Handle one frame from the server (`None`: the stream ended). A reply goes
+/// to its request; any other message goes to the receiver. `Some` when the
+/// session must end.
+async fn receive<In: DeserializeOwned>(
+    frame: Option<Incoming>,
+    config: &Config,
+    shared: &Shared,
+    inbound: &mpsc::Sender<Result<In, Error>>,
+    sink: &mut ConnSink,
+    overflow: &mut Option<Result<In, Error>>,
+) -> Option<Ended> {
+    let item = match frame {
+        Some(Incoming::Text(text)) => {
+            if shared.take_reply(text.as_bytes()) {
+                return None;
+            }
+            serde_json::from_str::<In>(&text)
+        }
+        Some(Incoming::Binary(bytes)) => {
+            if shared.take_reply(&bytes) {
+                return None;
+            }
+            serde_json::from_slice::<In>(&bytes)
+        }
+        Some(Incoming::Other) => return None,
+        Some(Incoming::Close(close)) => return Some(Ended::Closed(close)),
+        Some(Incoming::Failed(error)) => return Some(Ended::Failed(error)),
+        Some(Incoming::TooLarge(details)) => {
+            return Some(Ended::Stop(Error::MessageTooLarge(details)));
+        }
+        None => return Some(Ended::Lost("the connection dropped")),
+    };
+    let item = item.map_err(|e| Error::Decode(e.to_string()));
+    let item = deliver(inbound, item, config, shared, sink).await?;
+    *overflow = Some(item);
+    Some(Ended::Lost("the receiver is full"))
 }
 
 /// Give an inbound message to the receiver: wait for room; or, when it is

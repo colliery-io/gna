@@ -1,37 +1,38 @@
 """The runtime of the Python SDKs that Gná generates."""
 
-from ._client import (
+from ._client import Client
+from ._config import (
+    DEFAULT_MAX_MESSAGE_BYTES,
     Auth,
     AuthHook,
-    AuthStopError,
     Backoff,
-    BufferFullError,
-    Client,
     Close,
-    ClosedByServerError,
-    ClosedError,
     Config,
-    DEFAULT_MAX_MESSAGE_BYTES,
-    ConnectError,
-    ConnectionLostError,
-    Correlation,
-    DecodeError,
-    DuplicateIdError,
     Dropped,
-    EncodeError,
-    GaveUpError,
-    GnaError,
     Handshake,
     Heartbeat,
-    InOrder,
-    MessageTooLargeError,
     OnOpen,
-    ReadError,
-    RefusedError,
-    RequestTimeoutError,
     State,
     ws_base,
 )
+from ._errors import (
+    AuthStopError,
+    BufferFullError,
+    ClosedByServerError,
+    ClosedError,
+    ConnectError,
+    ConnectionLostError,
+    DecodeError,
+    DuplicateIdError,
+    EncodeError,
+    GaveUpError,
+    GnaError,
+    MessageTooLargeError,
+    ReadError,
+    RefusedError,
+    RequestTimeoutError,
+)
+from ._requests import Correlation, InOrder
 
 __all__ = [
     "Auth",

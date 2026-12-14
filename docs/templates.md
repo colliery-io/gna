@@ -139,7 +139,7 @@ impl ConnStream {
 
 ### Python
 
-`_runtime/__init__.py` and `_runtime/_client.py` are the runtime. A replacement must export these names, which the generated `client.py` and `__init__.py` import:
+`_runtime/__init__.py` and its modules (`_client.py`, `_config.py`, `_errors.py`, `_requests.py`, `_session.py`) are the runtime. A replacement must export these names, which the generated `client.py` and `__init__.py` import:
 
 <!-- runtime-python:begin -->
 - `Auth`
@@ -350,7 +350,7 @@ Copied as they are: `runtime/mod.rs`, `runtime/client.rs`, `runtime/config.rs`, 
 
 ### Python
 
-Copied as they are: `_runtime/__init__.py`, `_runtime/_client.py`.
+Copied as they are: `_runtime/__init__.py`, `_runtime/_client.py`, `_runtime/_config.py`, `_runtime/_errors.py`, `_runtime/_requests.py`, `_runtime/_session.py`.
 
 #### `pyproject.toml.j2`
 

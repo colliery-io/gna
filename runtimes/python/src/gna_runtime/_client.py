@@ -21,348 +21,57 @@ websockets follows handshake redirects itself.
 from __future__ import annotations
 
 import asyncio
-import base64
 import copy
-import enum
+import inspect
 import json
 import logging
 import random
 import urllib.parse
 import uuid
 from collections import deque
-from dataclasses import dataclass, field, replace
-import inspect
-from typing import Any, Awaitable, Callable, Union
+from typing import Any
 
 from websockets.asyncio.client import ClientConnection
 from websockets.asyncio.client import connect as ws_connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 from websockets.typing import Subprotocol
 
+from ._config import (
+    DEFAULT_MAX_MESSAGE_BYTES,
+    Auth,
+    Close,
+    Config,
+    Dropped,
+    Handshake,
+    State,
+)
+from ._errors import (
+    AuthStopError,
+    BufferFullError,
+    ClosedError,
+    ConnectError,
+    ConnectionLostError,
+    DecodeError,
+    DuplicateIdError,
+    EncodeError,
+    GaveUpError,
+    GnaError,
+    ReadError,
+    RefusedError,
+    RequestTimeoutError,
+)
+from ._session import _Ended, _Next, _after_session
+from ._requests import (
+    _FIFO_KEY,
+    Correlation,
+    InOrder,
+    _FifoWaiting,
+    _pointer_get,
+    _pointer_set,
+    _Waiting,
+)
 
 _log = logging.getLogger("gna_runtime")
-
-DEFAULT_MAX_MESSAGE_BYTES = 64 << 20
-"""The default of `Config.max_message_bytes`: 64 MiB."""
-
-
-def ws_base(server: str) -> str:
-    """A WebSocket base URL from a server URL: `https://` becomes `wss://` and
-    `http://` becomes `ws://`; other URLs stay as they are. The generated
-    clients build their URLs with it, so a REST base URL works too
-    (GNA-T-0062)."""
-    if server.startswith("https://"):
-        return "wss://" + server[len("https://"):]
-    if server.startswith("http://"):
-        return "ws://" + server[len("http://"):]
-    return server
-
-
-class GnaError(Exception):
-    """An error of the Gná runtime."""
-
-
-class ConnectError(GnaError):
-    """The connection could not open."""
-
-
-class RefusedError(GnaError):
-    """The server refused the handshake with an HTTP 4xx status."""
-
-    def __init__(self, status: int) -> None:
-        super().__init__(f"the server refused the handshake: HTTP {status}")
-        self.status = status
-
-
-class BufferFullError(GnaError):
-    """The send buffer is full while the client reconnects."""
-
-
-class ClosedError(GnaError):
-    """The client is closed."""
-
-
-class DecodeError(GnaError):
-    """A message from the server did not decode."""
-
-
-class EncodeError(GnaError):
-    """A message did not encode."""
-
-
-class ClosedByServerError(GnaError):
-    """The server closed with a code of `Config.stop_on_close`."""
-
-    def __init__(self, code: int, reason: str) -> None:
-        super().__init__(f"the server closed the connection with code {code}: {reason}")
-        self.code = code
-        self.reason = reason
-
-
-class AuthStopError(GnaError):
-    """Raise it in an auth hook to stop the client, for example when the key
-    is revoked. `connect` or `recv` raises it. Any other exception from the
-    hook fails only the attempt."""
-
-
-class ReadError(GnaError):
-    """A read failed for a reason other than a lost connection, such as a
-    protocol error of the server. The client reconnects after it
-    (GNA-T-0052)."""
-
-
-class MessageTooLargeError(GnaError):
-    """A message was larger than `Config.max_message_bytes`. It stops the
-    client: a reconnect would get the same message again (GNA-T-0051)."""
-
-
-class RequestTimeoutError(GnaError):
-    """No reply came within the request's timeout (GNA-T-0083)."""
-
-
-class ConnectionLostError(GnaError):
-    """The connection dropped after the request went out, so its reply is lost.
-    The client reconnects; it does not send the request again."""
-
-
-class DuplicateIdError(GnaError):
-    """A request with this correlation ID is already waiting."""
-
-
-@dataclass(frozen=True)
-class Correlation:
-    """Where a request and its reply hold the correlation ID: JSON pointers,
-    such as `/reqid` (GNA-T-0083)."""
-
-    request: str
-    reply: str
-    string_id: bool = True
-    """A string ID (a UUID) when the client makes one; else an integer."""
-
-
-@dataclass(frozen=True)
-class InOrder:
-    """How an in-order reply is known: the value of its `tag` property is one of
-    `values`. No tag: each inbound value is a reply (GNA-T-0088)."""
-
-    tag: str | None
-    values: tuple[Any, ...] = ()
-
-
-_FIFO_KEY = "fifo#"
-"""The key of an in-order request in the outbox. A JSON ID never starts so."""
-
-
-class _FifoWaiting:
-    """An in-order request. `future` is None once it timed out or was cancelled
-    after it went out: it keeps its place for its late reply."""
-
-    def __init__(self, ident: int, replies: InOrder, future: asyncio.Future[Any]) -> None:
-        self.ident = ident
-        self.replies = replies
-        self.future: asyncio.Future[Any] | None = future
-        self.sent = False
-
-
-class _Waiting:
-    """A request that waits for its reply."""
-
-    def __init__(self, reply: str, future: asyncio.Future[Any]) -> None:
-        self.reply = reply
-        self.future = future
-        self.sent = False
-        """The request went out on the current connection."""
-
-
-def _pointer_get(value: Any, pointer: str) -> Any:
-    """The value at a JSON pointer, or None."""
-    current = value
-    for raw in pointer.split("/")[1:]:
-        token = raw.replace("~1", "/").replace("~0", "~")
-        if isinstance(current, dict) and token in current:
-            current = current[token]
-        elif isinstance(current, list) and token.isdigit() and int(token) < len(current):
-            current = current[int(token)]
-        else:
-            return None
-    return current
-
-
-def _pointer_set(value: dict[str, Any], pointer: str, new: Any) -> None:
-    """Set the value at a JSON pointer, making objects on the way."""
-    tokens = [t.replace("~1", "/").replace("~0", "~") for t in pointer.split("/")[1:]]
-    current: Any = value
-    for token in tokens[:-1]:
-        if not isinstance(current.get(token), dict):
-            current[token] = {}
-        current = current[token]
-    current[tokens[-1]] = new
-
-
-class GaveUpError(GnaError):
-    """The client stopped after the attempt limit."""
-
-    def __init__(self, attempts: int) -> None:
-        super().__init__(f"the client stopped after {attempts} failed attempts")
-        self.attempts = attempts
-
-
-@dataclass(frozen=True)
-class Backoff:
-    """The wait before a reconnect attempt, in seconds:
-    `initial * factor ** (attempt - 1)`, at most `max`, times a random value
-    from 0.5 to 1."""
-
-    initial: float = 0.25
-    max: float = 30.0
-    factor: float = 2.0
-
-    def delay(self, attempt: int, rnd: float) -> float:
-        base = self.initial * self.factor ** max(attempt - 1, 0)
-        return min(base, self.max) * (0.5 + 0.5 * min(max(rnd, 0.0), 1.0))
-
-
-@dataclass(frozen=True)
-class Heartbeat:
-    """The client sends a ping each `interval` seconds. With no pong within
-    `timeout` seconds, the connection is dead."""
-
-    interval: float = 15.0
-    timeout: float = 10.0
-
-
-@dataclass(frozen=True)
-class Handshake:
-    """What the server answered to a handshake."""
-
-    headers: dict[str, str]
-    """The headers of the upgrade answer, names in lower case."""
-    protocol: str | None
-    """The subprotocol that the server chose."""
-
-    def header(self, name: str) -> str | None:
-        return self.headers.get(name.lower())
-
-
-@dataclass(frozen=True)
-class Close:
-    """A close frame from the server."""
-
-    code: int
-    reason: str
-
-
-@dataclass(frozen=True)
-class Auth:
-    """Auth for one handshake. It adds to the headers, query and subprotocols
-    of the config."""
-
-    headers: dict[str, str] = field(default_factory=dict)
-    query: dict[str, str] = field(default_factory=dict)
-    protocols: list[str] = field(default_factory=list)
-
-
-AuthHook = Callable[[], Union[Auth, Awaitable[Auth]]]
-"""A hook that runs before each handshake, the first and each reconnect, such
-as one that mints a single-use ticket. It can be async; an exception fails
-the attempt, and `AuthStopError` stops the client."""
-
-OnOpen = Callable[[Handshake], Union[list[Any], Awaitable[list[Any]]]]
-"""A hook that runs after each handshake and gives the messages to send
-first, such as a `hello`. It can be async."""
-
-
-@dataclass(frozen=True)
-class Config:
-    """How to connect."""
-
-    url: str
-    headers: dict[str, str] = field(default_factory=dict)
-    """Headers of each handshake, for example `Authorization`."""
-    query: dict[str, str] = field(default_factory=dict)
-    """Query parameters added to the URL of each handshake."""
-    backoff: Backoff = field(default_factory=Backoff)
-    heartbeat: Heartbeat | None = field(default_factory=Heartbeat)
-    """`None` turns the heartbeat off."""
-    send_buffer: int = 100
-    """The most messages that wait while the client reconnects."""
-    max_attempts: int | None = None
-    """Stop after this many failed reconnect attempts in a row."""
-    protocols: list[str] = field(default_factory=list)
-    """Subprotocols of each handshake."""
-    on_open: OnOpen | None = None
-    """Messages to send first on each connection, before those that wait."""
-    auth: AuthHook | None = None
-    """A hook that gives auth for each handshake."""
-    stop_on_close: frozenset[int] = frozenset()
-    """Close codes from the server that stop the client (no reconnect)."""
-    end_on_close: frozenset[int] = frozenset()
-    """Close codes from the server that end the client with no error: the
-    iteration stops, as for a stream that ends on purpose (GNA-T-0053). A code
-    here wins over `stop_on_close`."""
-    max_refusals: int = 1
-    """Stop after this many refused handshakes (HTTP 4xx) in a row (GNA-A-0003)."""
-    retry_first_connect: bool = False
-    """Retry the first connect too, like a reconnect (off by default, GNA-A-0003)."""
-    replay: bool = True
-    """Send what waits across a reconnect (GNA-A-0003). Off: no message crosses a
-    reconnect; what waited is dropped and counted."""
-    open_queue_limit: int | None = None
-    """The most messages that wait while connected. No limit by default."""
-    drop_inbound_when_full: bool = False
-    """Keep at most `inbound_capacity` unread messages, and drop and count the
-    rest. Off by default: unread messages are kept."""
-    inbound_capacity: int = 256
-    """The most unread messages for `drop_inbound_when_full` and
-    `reconnect_when_inbound_full`."""
-    reconnect_when_inbound_full: bool = False
-    """Close and reconnect when `inbound_capacity` messages wait unread, so the
-    server sends again what was not acked and nothing unread is dropped. The
-    reconnect waits until there is room again."""
-    skip_undecodable: bool = False
-    """Skip a message that does not decode, and count it in
-    `Dropped.undecodable`. Off by default: `recv` raises `DecodeError`."""
-    close_timeout: float = 5.0
-    """How long `close` waits for the server's close frame, in seconds
-    (GNA-T-0054)."""
-    max_message_bytes: int | None = None
-    """The largest message to accept, in bytes. `None`: the document's value,
-    else `DEFAULT_MAX_MESSAGE_BYTES` (64 MiB). A value set here wins over the
-    document's (GNA-T-0067). A larger message stops the client with
-    `MessageTooLargeError`."""
-    request_timeout: float = 30.0
-    """How long a request waits for its reply, in seconds. A call can give its
-    own (GNA-T-0083)."""
-
-    def bearer(self, token: str) -> Config:
-        """A copy with `Authorization: Bearer <token>` on each handshake."""
-        return replace(self, headers={**self.headers, "Authorization": f"Bearer {token}"})
-
-    def basic(self, user: str, password: str) -> Config:
-        """A copy with `Authorization: Basic <user:password>` on each handshake."""
-        value = base64.b64encode(f"{user}:{password}".encode()).decode()
-        return replace(self, headers={**self.headers, "Authorization": f"Basic {value}"})
-
-
-@dataclass(frozen=True)
-class Dropped:
-    """Counts of dropped messages."""
-
-    outbound: int
-    inbound: int
-    undecodable: int = 0
-    """Messages that did not decode, with `skip_undecodable`."""
-    late_replies: int = 0
-    """Replies that came after their request timed out or was cancelled. They
-    go to `recv`."""
-
-
-class State(enum.Enum):
-    CONNECTING = "connecting"
-    OPEN = "open"
-    RECONNECTING = "reconnecting"
-    CLOSED = "closed"
-
 
 _END = object()
 
@@ -543,19 +252,34 @@ class Client:
         is counted and goes on to `recv`."""
         if not self._waiting and not self._expired and not self._fifo:
             return False
-        # In order (GNA-T-0088): a value of a reply type answers the oldest
-        # request.
-        if self._fifo:
-            front = self._fifo[0]
-            tag = front.replies.tag
-            if tag is None or (isinstance(value, dict) and value.get(tag) in front.replies.values):
-                self._fifo.popleft()
-                if front.future is None:
-                    self._late_replies += 1
-                    return False
-                if not front.future.done():
-                    front.future.set_result(value)
-                return True
+        in_order = self._take_in_order(value)
+        if in_order is not None:
+            return in_order
+        if self._take_correlated(value):
+            return True
+        self._count_late(value)
+        return False
+
+    def _take_in_order(self, value: Any) -> bool | None:
+        """In order (GNA-T-0088): a value of a reply type answers the oldest
+        request. None when the value is not such a reply; False when its
+        request no longer waits (a late reply)."""
+        if not self._fifo:
+            return None
+        front = self._fifo[0]
+        tag = front.replies.tag
+        if tag is not None and not (isinstance(value, dict) and value.get(tag) in front.replies.values):
+            return None
+        self._fifo.popleft()
+        if front.future is None:
+            self._late_replies += 1
+            return False
+        if not front.future.done():
+            front.future.set_result(value)
+        return True
+
+    def _take_correlated(self, value: Any) -> bool:
+        """Give a value to the request that waits for its correlation ID."""
         for pointer in {w.reply for w in self._waiting.values()}:
             ident = _pointer_get(value, pointer)
             if ident is None:
@@ -567,14 +291,17 @@ class Client:
                 if not waiting.future.done():
                     waiting.future.set_result(value)
                 return True
+        return False
+
+    def _count_late(self, value: Any) -> None:
+        """Count the reply to a request that timed out or was cancelled."""
         for entry in self._expired:
             key, pointer = entry
             ident = _pointer_get(value, pointer)
             if ident is not None and json.dumps(ident) == key:
                 self._expired.remove(entry)
                 self._late_replies += 1
-                break
-        return False
+                return
 
     def _fail_requests(self, error: GnaError, sent_only: bool = False) -> None:
         """Fail the waiting requests (only those that went out, with
@@ -705,91 +432,117 @@ class Client:
             try:
                 ws = await self._open()
             except (RefusedError, ConnectError, AuthStopError) as e:
-                refused = isinstance(e, RefusedError)
-                refusals = refusals + 1 if refused else 0
-                stop = (refused and refusals >= max(self._config.max_refusals, 1)) or isinstance(
-                    e, AuthStopError
-                )
-                if stop or (not first.done() and not self._config.retry_first_connect):
+                refusals = refusals + 1 if isinstance(e, RefusedError) else 0
+                if self._connect_stops(e, refusals):
                     self._finish(e)
                     return
-                attempt += 1
-                if not await self._wait(attempt):
-                    return
-                continue
-            attempt = 0
-            refusals = 0
-            response = ws.response
-            self._handshake = Handshake(
-                headers={k.lower(): v for k, v in response.headers.raw_items()} if response else {},
-                protocol=ws.subprotocol,
-            )
-            opening: list[str] = []
-            if self._config.on_open is not None:
-                messages = self._config.on_open(self._handshake)
-                if inspect.isawaitable(messages):
-                    messages = await messages
-                opening = [json.dumps(m) for m in messages]
-            if not self._config.replay and first.done():
-                # No message crosses a reconnect: drop and count what waited.
-                self._dropped_outbound += len(self._outbox)
-                self._outbox.clear()
-                # The requests among them are lost too.
-                self._fail_requests(ConnectionLostError("the request did not cross the reconnect"))
-            self._connected = True
-            self._set(State.OPEN)
-            if not first.done():
-                first.set_result(None)
-            await self._session(ws, opening)
-            self._connected = False
-            # The reply to a request that went out is lost with the connection
-            # (GNA-T-0083); one still queued goes out after the reconnect.
-            self._fail_requests(
-                ConnectionLostError("the connection dropped after the request went out"),
-                sent_only=True,
-            )
-            rcvd = ws.protocol.close_rcvd
-            if rcvd is not None:
-                self._last_close = Close(code=rcvd.code, reason=rcvd.reason)
-            if self._closed:
-                self._set(State.CLOSED)
-                self._inbound.put_nowait(_END)
-                return
-            sent = ws.protocol.close_sent
-            if sent is not None and sent.code == 1009:
-                # websockets closed with 1009: a message was over max_size.
-                self._finish(MessageTooLargeError(
-                    f"a message is larger than max_message_bytes "
-                    f"({self._limit()}); raise the limit"
-                ))
-                return
-            # Each end of a session logs its cause (GNA-T-0052).
-            if rcvd is not None:
-                _log.info("the server closed the connection: code %s %s", rcvd.code, rcvd.reason)
-            elif self._full_reconnect:
-                _log.info("the connection ended: the receiver is full")
-            elif sent is not None and sent.code == 1011:
-                _log.info("the connection ended: no answer to the heartbeat")
-            elif sent is not None:
-                detail = f"close code {sent.code}: {sent.reason}"
-                _log.warning("the connection ended: a read failed: %s", detail)
-                # The caller gets the error; the client reconnects.
-                self._inbound.put_nowait(ReadError(f"a read failed ({detail}); the client reconnects"))
             else:
-                _log.info("the connection ended: the connection dropped")
-            self._full_reconnect = False
-            if rcvd is not None and rcvd.code in self._config.end_on_close:
-                # A clean end: `recv` raises ClosedError, iteration stops.
-                self._closed = True
-                self._set(State.CLOSED)
-                self._inbound.put_nowait(_END)
-                return
-            if rcvd is not None and rcvd.code in self._config.stop_on_close:
-                self._finish(ClosedByServerError(rcvd.code, rcvd.reason))
-                return
+                attempt = 0
+                refusals = 0
+                opening = await self._opened(ws)
+                await self._session(ws, opening)
+                self._connected = False
+                # The reply to a request that went out is lost with the
+                # connection (GNA-T-0083); one still queued goes out after the
+                # reconnect.
+                self._fail_requests(
+                    ConnectionLostError("the connection dropped after the request went out"),
+                    sent_only=True,
+                )
+                ended = self._ended(ws)
+                if ended.close is not None:
+                    self._last_close = ended.close
+                after = _after_session(ended, self._config, self._closed)
+                if after is not _Next.CLOSED:
+                    self._report(ended)
+                if isinstance(after, GnaError):
+                    self._finish(after)
+                    return
+                if after is not _Next.RECONNECT:
+                    # Closed, or a clean end: `recv` raises ClosedError,
+                    # iteration stops.
+                    self._closed = True
+                    self._set(State.CLOSED)
+                    self._inbound.put_nowait(_END)
+                    return
             attempt += 1
             if not await self._wait(attempt):
                 return
+
+    def _connect_stops(self, error: GnaError, refusals: int) -> bool:
+        """Whether a failed connect stops the client (GNA-A-0003): the auth
+        hook said stop, the server refused `max_refusals` handshakes in a row,
+        or it is the first connect and `retry_first_connect` is off."""
+        refused = isinstance(error, RefusedError)
+        if refused and refusals >= max(self._config.max_refusals, 1):
+            return True
+        if isinstance(error, AuthStopError):
+            return True
+        first = self._first
+        return first is not None and not first.done() and not self._config.retry_first_connect
+
+    async def _opened(self, ws: ClientConnection) -> list[str]:
+        """A connection opened: keep its handshake and set the `OPEN` state.
+        Gives the messages of the on-open hook, as JSON text."""
+        first = self._first
+        response = ws.response
+        self._handshake = Handshake(
+            headers={k.lower(): v for k, v in response.headers.raw_items()} if response else {},
+            protocol=ws.subprotocol,
+        )
+        opening: list[str] = []
+        if self._config.on_open is not None:
+            messages = self._config.on_open(self._handshake)
+            if inspect.isawaitable(messages):
+                messages = await messages
+            opening = [json.dumps(m) for m in messages]
+        if not self._config.replay and first is not None and first.done():
+            # No message crosses a reconnect: drop and count what waited.
+            self._dropped_outbound += len(self._outbox)
+            self._outbox.clear()
+            # The requests among them are lost too.
+            self._fail_requests(ConnectionLostError("the request did not cross the reconnect"))
+        self._connected = True
+        self._set(State.OPEN)
+        if first is not None and not first.done():
+            first.set_result(None)
+        return opening
+
+    def _ended(self, ws: ClientConnection) -> _Ended:
+        """How the session of `ws` ended, from its close frames."""
+        full, self._full_reconnect = self._full_reconnect, False
+        rcvd = ws.protocol.close_rcvd
+        sent = ws.protocol.close_sent
+        close = Close(code=rcvd.code, reason=rcvd.reason) if rcvd is not None else None
+        if sent is not None and sent.code == 1009:
+            # websockets closed with 1009: a message was over max_size.
+            return _Ended(
+                close=close,
+                too_large=f"a message is larger than max_message_bytes ({self._limit()}); raise the limit",
+            )
+        if close is not None:
+            return _Ended(close=close)
+        if full:
+            return _Ended(cause="the receiver is full")
+        if sent is not None and sent.code == 1011:
+            return _Ended(cause="no answer to the heartbeat")
+        if sent is not None:
+            return _Ended(read_error=f"close code {sent.code}: {sent.reason}")
+        return _Ended()
+
+    def _report(self, ended: _Ended) -> None:
+        """Say how a session ended (GNA-T-0052): a log line with the cause, and
+        a read error to the receiver."""
+        if ended.too_large is not None:
+            return
+        if ended.close is not None:
+            _log.info("the server closed the connection: code %s %s", ended.close.code, ended.close.reason)
+        elif ended.read_error is not None:
+            _log.warning("the connection ended: a read failed: %s", ended.read_error)
+            # The caller gets the error; the client reconnects.
+            self._inbound.put_nowait(ReadError(f"a read failed ({ended.read_error}); the client reconnects"))
+        else:
+            _log.info("the connection ended: %s", ended.cause)
 
     async def _wait(self, attempt: int) -> bool:
         """Wait before reconnect attempt `attempt`. False when the client stops."""
@@ -845,20 +598,8 @@ class Client:
         shutdown = asyncio.create_task(self._shutdown.wait())
         try:
             while True:
-                # Send what waits, in order.
-                while self._outbox:
-                    text, binary, key = self._outbox[0]
-                    try:
-                        await ws.send(_frame(text, binary))
-                    except ConnectionClosed:
-                        return
-                    self._outbox.popleft()
-                    if key is not None and key in self._waiting:
-                        self._waiting[key].sent = True
-                    elif key is not None and key.startswith(_FIFO_KEY):
-                        for entry in self._fifo:
-                            if f"{_FIFO_KEY}{entry.ident}" == key:
-                                entry.sent = True
+                if not await self._flush(ws):
+                    return
                 self._wake.clear()
                 if self._outbox:
                     continue
@@ -868,20 +609,46 @@ class Client:
                 )
                 wake.cancel()
                 if shutdown in done:
-                    # Send what waits before the close frame.
-                    try:
-                        while self._outbox:
-                            text, binary, _ = self._outbox.popleft()
-                            await ws.send(_frame(text, binary))
-                    except ConnectionClosed:
-                        return
-                    await ws.close()
+                    await self._goodbye(ws)
                     return
                 if reader in done:
                     return
         finally:
             shutdown.cancel()
             reader.cancel()
+
+    async def _flush(self, ws: ClientConnection) -> bool:
+        """Send what waits, in order. False when a send failed: the message
+        stays first in the outbox."""
+        while self._outbox:
+            text, binary, key = self._outbox[0]
+            try:
+                await ws.send(_frame(text, binary))
+            except ConnectionClosed:
+                return False
+            self._outbox.popleft()
+            if key is not None:
+                self._sent(key)
+        return True
+
+    def _sent(self, key: str) -> None:
+        """The request with this key went out on the current connection."""
+        if key in self._waiting:
+            self._waiting[key].sent = True
+        elif key.startswith(_FIFO_KEY):
+            for entry in self._fifo:
+                if f"{_FIFO_KEY}{entry.ident}" == key:
+                    entry.sent = True
+
+    async def _goodbye(self, ws: ClientConnection) -> None:
+        """The client closes: send what waits, then the close frame."""
+        try:
+            while self._outbox:
+                text, binary, _ = self._outbox.popleft()
+                await ws.send(_frame(text, binary))
+        except ConnectionClosed:
+            return
+        await ws.close()
 
     async def _read(self, ws: ClientConnection) -> None:
         try:

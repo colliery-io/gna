@@ -125,6 +125,26 @@ const PYTHON: &[Builtin] = &[
         "# The Gná runtime, copied into this package by gna. Do not edit: generate\n# the package again, or override this file with `gna generate --templates`.\n\n",
         "../../../runtimes/python/src/gna_runtime/_client.py"
     ),
+    copied!(
+        "_runtime/_config.py",
+        "# The Gná runtime, copied into this package by gna. Do not edit: generate\n# the package again, or override this file with `gna generate --templates`.\n\n",
+        "../../../runtimes/python/src/gna_runtime/_config.py"
+    ),
+    copied!(
+        "_runtime/_errors.py",
+        "# The Gná runtime, copied into this package by gna. Do not edit: generate\n# the package again, or override this file with `gna generate --templates`.\n\n",
+        "../../../runtimes/python/src/gna_runtime/_errors.py"
+    ),
+    copied!(
+        "_runtime/_requests.py",
+        "# The Gná runtime, copied into this package by gna. Do not edit: generate\n# the package again, or override this file with `gna generate --templates`.\n\n",
+        "../../../runtimes/python/src/gna_runtime/_requests.py"
+    ),
+    copied!(
+        "_runtime/_session.py",
+        "# The Gná runtime, copied into this package by gna. Do not edit: generate\n# the package again, or override this file with `gna generate --templates`.\n\n",
+        "../../../runtimes/python/src/gna_runtime/_session.py"
+    ),
 ];
 
 const TYPESCRIPT: &[Builtin] = &[

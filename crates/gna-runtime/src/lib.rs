@@ -78,7 +78,7 @@ pub(crate) enum Incoming {
 
 #[cfg(test)]
 mod tests {
-    use super::session::Random;
+    use super::session::{Ended, Next, Random, after_session};
     use super::url::base64;
     use super::*;
     use std::time::Duration;
@@ -123,5 +123,48 @@ mod tests {
     #[test]
     fn query_values_are_encoded() {
         assert_eq!(encode("a b&c"), "a%20b%26c");
+    }
+
+    /// The rules of `after_session`, in order. The Python and TypeScript
+    /// runtimes test the same table.
+    #[test]
+    fn what_follows_a_session() {
+        let config = Config::new("ws://h")
+            .end_on_close([1000, 4000])
+            .stop_on_close([4000, 4401]);
+        let close = |code| {
+            Ended::Closed(Some(Close {
+                code,
+                reason: "r".into(),
+            }))
+        };
+        let next = |ended, closed| match after_session(ended, &config, closed) {
+            Next::Stop(Error::ClosedByServer { code, .. }) => format!("stop {code}"),
+            Next::Stop(e) => format!("stop: {e}"),
+            Next::Closed => "closed".to_owned(),
+            Next::End { code } => format!("end {code}"),
+            Next::Reconnect => "reconnect".to_owned(),
+        };
+        // 1. An error that a reconnect does not mend stops the client.
+        let too_large = || Ended::Stop(Error::MessageTooLarge("big".into()));
+        assert!(next(too_large(), false).starts_with("stop: "));
+        assert!(next(too_large(), true).starts_with("stop: "));
+        // 2. A client that the caller closed stays closed.
+        assert_eq!(next(close(1000), true), "closed");
+        assert_eq!(next(close(4401), true), "closed");
+        assert_eq!(next(Ended::Lost("the client closed"), true), "closed");
+        // 3. An end code ends the stream; it wins over a stop code.
+        assert_eq!(next(close(1000), false), "end 1000");
+        assert_eq!(next(close(4000), false), "end 4000");
+        // 4. A stop code stops the client.
+        assert_eq!(next(close(4401), false), "stop 4401");
+        // 5. Anything else reconnects.
+        assert_eq!(next(close(1011), false), "reconnect");
+        assert_eq!(next(Ended::Closed(None), false), "reconnect");
+        assert_eq!(
+            next(Ended::Lost("the connection dropped"), false),
+            "reconnect"
+        );
+        assert_eq!(next(Ended::Failed("bad frame".into()), false), "reconnect");
     }
 }
