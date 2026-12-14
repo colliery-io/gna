@@ -321,80 +321,52 @@ impl<'a> Doc<'a> {
                 .pointer("/channel/$ref")
                 .and_then(Value::as_str)
                 .ok_or_else(|| Error::new(&at, "the operation has no channel `$ref`"))?;
-            let channel_name = channel_name(channel_ref).ok_or_else(|| {
-                Error::new(
-                    &at,
-                    format!("channel `{channel_ref}` is not in `#/channels`"),
-                )
-            })?;
-            let channel = channels
-                .iter()
-                .find(|c| c.name == channel_name)
-                .ok_or_else(|| Error::new(&at, format!("no channel `{channel_name}`")))?;
-
-            let messages = message_keys(operation, channel, channel_ref, &at)?;
-            let reply = match operation.get("reply") {
-                Some(r) => {
-                    let (r, rat) = self.resolve(r, &format!("{at}/reply"))?;
-                    // No channel: the reply goes on the operation's channel.
-                    let (reply_ref, reply_channel) =
-                        match r.pointer("/channel/$ref").and_then(Value::as_str) {
-                            Some(reply_ref) => {
-                                let reply_name =
-                                    self::channel_name(reply_ref).ok_or_else(|| {
-                                        Error::new(
-                                            &rat,
-                                            format!("channel `{reply_ref}` is not in `#/channels`"),
-                                        )
-                                    })?;
-                                let reply_channel =
-                                    channels.iter().find(|c| c.name == reply_name).ok_or_else(
-                                        || Error::new(&rat, format!("no channel `{reply_name}`")),
-                                    )?;
-                                (reply_ref, reply_channel)
-                            }
-                            None => (channel_ref, channel),
-                        };
-                    let address = match r.get("address") {
-                        Some(a) => {
-                            let (a, _) = self.resolve(a, &format!("{rat}/address"))?;
-                            string(a, "location")
-                        }
-                        None => None,
-                    };
-                    let fifo = match operation.get("x-gna-reply-order") {
-                        None => false,
-                        Some(Value::String(s)) if s == "fifo" => true,
-                        Some(other) => {
-                            return Err(Error::new(
-                                &format!("{at}/x-gna-reply-order"),
-                                format!(
-                                    "`x-gna-reply-order` is {other}; the one value is \"fifo\""
-                                ),
-                            ));
-                        }
-                    };
-                    Some(crate::Reply {
-                        channel: reply_channel.name.clone(),
-                        messages: message_keys(r, reply_channel, reply_ref, &rat)?,
-                        address,
-                        fifo,
-                    })
-                }
-                None => None,
-            };
-
+            let channel = find_channel(channels, channel_ref, &at)?;
             operations.push(Operation {
                 name: name.clone(),
                 action,
-                channel: channel_name,
-                messages,
-                reply,
+                channel: channel.name.clone(),
+                messages: message_keys(operation, channel, channel_ref, &at)?,
+                reply: self.reply(operation, channels, (channel_ref, channel), &at)?,
                 summary: string(operation, "summary"),
                 description: string(operation, "description"),
             });
         }
         Ok(operations)
+    }
+
+    /// The reply of an operation (GNA-T-0080). `own` is the channel of the
+    /// operation: a reply with no channel goes on it.
+    fn reply(
+        &self,
+        operation: &'a Value,
+        channels: &[Channel],
+        own: (&str, &Channel),
+        at: &str,
+    ) -> Result<Option<crate::Reply>, Error> {
+        let Some(reply) = operation.get("reply") else {
+            return Ok(None);
+        };
+        let (reply, rat) = self.resolve(reply, &format!("{at}/reply"))?;
+        let (reply_ref, reply_channel) =
+            match reply.pointer("/channel/$ref").and_then(Value::as_str) {
+                Some(reply_ref) => (reply_ref, find_channel(channels, reply_ref, &rat)?),
+                None => own,
+            };
+        let address = match reply.get("address") {
+            Some(a) => {
+                let (a, _) = self.resolve(a, &format!("{rat}/address"))?;
+                string(a, "location")
+            }
+            None => None,
+        };
+        let fifo = reply_order_is_fifo(operation, at)?;
+        Ok(Some(crate::Reply {
+            channel: reply_channel.name.clone(),
+            messages: message_keys(reply, reply_channel, reply_ref, &rat)?,
+            address,
+            fifo,
+        }))
     }
 
     fn component_schemas(&self) -> Result<Vec<NamedSchema>, Error> {
@@ -525,6 +497,36 @@ pub(crate) fn local_pointer(target: &str, at: &str) -> Result<String, Error> {
         _ => Err(Error::new(
             at,
             format!("`$ref` `{target}` points out of the document, which Gná does not follow"),
+        )),
+    }
+}
+
+/// The channel that a `$ref` such as `#/channels/chat` names.
+fn find_channel<'c>(
+    channels: &'c [Channel],
+    channel_ref: &str,
+    at: &str,
+) -> Result<&'c Channel, Error> {
+    let name = channel_name(channel_ref).ok_or_else(|| {
+        Error::new(
+            at,
+            format!("channel `{channel_ref}` is not in `#/channels`"),
+        )
+    })?;
+    channels
+        .iter()
+        .find(|c| c.name == name)
+        .ok_or_else(|| Error::new(at, format!("no channel `{name}`")))
+}
+
+/// `x-gna-reply-order: fifo` on an operation (GNA-T-0088).
+fn reply_order_is_fifo(operation: &Value, at: &str) -> Result<bool, Error> {
+    match operation.get("x-gna-reply-order") {
+        None => Ok(false),
+        Some(Value::String(s)) if s == "fifo" => Ok(true),
+        Some(other) => Err(Error::new(
+            &format!("{at}/x-gna-reply-order"),
+            format!("`x-gna-reply-order` is {other}; the one value is \"fifo\""),
         )),
     }
 }

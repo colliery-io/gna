@@ -315,76 +315,12 @@ async fn serve(
     script: ConnectionScript,
     state: Arc<State>,
 ) {
-    let seen: Arc<Mutex<Option<Handshake>>> = Arc::new(Mutex::new(None));
-    let refuse = script.refuse_handshake;
-    let response_headers = script.response_headers.clone();
-    let redirect = script.redirect_to.clone();
-    let callback = {
-        let seen = seen.clone();
-        move |req: &Request, resp: Response| -> Result<Response, ErrorResponse> {
-            let headers = req
-                .headers()
-                .iter()
-                .map(|(k, v)| (k.as_str().to_owned(), v.to_str().unwrap_or("").to_owned()))
-                .collect();
-            *seen.lock().unwrap() = Some((
-                req.uri().path().to_owned(),
-                req.uri().query().map(str::to_owned),
-                headers,
-            ));
-            if let Some(location) = &redirect {
-                let mut response = ErrorResponse::new(None);
-                *response.status_mut() = StatusCode::TEMPORARY_REDIRECT;
-                if let Ok(value) = location.parse() {
-                    response.headers_mut().insert("location", value);
-                }
-                return Err(response);
-            }
-            match refuse {
-                Some(status) => {
-                    let mut response = ErrorResponse::new(Some("refused by the mock".into()));
-                    *response.status_mut() =
-                        StatusCode::from_u16(status).unwrap_or(StatusCode::UNAUTHORIZED);
-                    Err(response)
-                }
-                None => {
-                    // Take the first subprotocol the client asks for, as a
-                    // server that reads a token from it does.
-                    let mut resp = resp;
-                    for (name, value) in &response_headers {
-                        if let (Ok(name), Ok(value)) = (
-                            name.parse::<tokio_tungstenite::tungstenite::http::HeaderName>(),
-                            value.parse(),
-                        ) {
-                            resp.headers_mut().insert(name, value);
-                        }
-                    }
-                    let first = req
-                        .headers()
-                        .get("sec-websocket-protocol")
-                        .and_then(|v| v.to_str().ok())
-                        .and_then(|v| v.split(',').next())
-                        .map(|p| p.trim().to_owned());
-                    if let Some(protocol) = first
-                        && let Ok(value) = protocol.parse()
-                    {
-                        resp.headers_mut().insert("sec-websocket-protocol", value);
-                    }
-                    Ok(resp)
-                }
-            }
+    let (accepted, (path, query, headers)) = handshake(stream, &script).await;
+    let Ok(ws) = accepted else {
+        if let Some(status) = script.refuse_handshake {
+            state.record(Event::Refused { connection, status });
         }
-    };
-    let accepted = tokio_tungstenite::accept_hdr_async(stream, callback).await;
-    let (path, query, headers) = seen.lock().unwrap().take().unwrap_or_default();
-    let ws = match accepted {
-        Ok(ws) => ws,
-        Err(_) => {
-            if let Some(status) = refuse {
-                state.record(Event::Refused { connection, status });
-            }
-            return;
-        }
+        return;
     };
     state.record(Event::Connected {
         connection,
@@ -407,7 +343,7 @@ async fn serve(
         .flat_map(|c| inbound_samples(c, &ir))
         .collect();
 
-    let (sink, mut stream) = ws.split();
+    let (sink, stream) = ws.split();
     let out = Out {
         connection,
         state: state.clone(),
@@ -415,12 +351,95 @@ async fn serve(
         sink: Arc::new(tokio::sync::Mutex::new(Some(sink))),
         ended: Arc::new(Notify::new()),
     };
-    if !out.run(&script.on_connect, None).await {
-        out.close().await;
-        state.record(Event::Disconnected { connection });
-        return;
+    if out.run(&script.on_connect, None).await {
+        session(&out, stream, &script, &outbound).await;
     }
+    // Close the socket now, also when a `later` step still holds the sink.
+    out.close().await;
+    state.record(Event::Disconnected { connection });
+}
 
+/// Answer the WebSocket handshake as the script says: accept, refuse or
+/// redirect. Gives the connection, and what the client asked for.
+async fn handshake(
+    stream: TcpStream,
+    script: &ConnectionScript,
+) -> (
+    Result<tokio_tungstenite::WebSocketStream<TcpStream>, ()>,
+    Handshake,
+) {
+    let seen: Arc<Mutex<Option<Handshake>>> = Arc::new(Mutex::new(None));
+    let callback = {
+        let seen = seen.clone();
+        move |req: &Request, resp: Response| -> Result<Response, ErrorResponse> {
+            let headers = req
+                .headers()
+                .iter()
+                .map(|(k, v)| (k.as_str().to_owned(), v.to_str().unwrap_or("").to_owned()))
+                .collect();
+            *seen.lock().unwrap() = Some((
+                req.uri().path().to_owned(),
+                req.uri().query().map(str::to_owned),
+                headers,
+            ));
+            answer(req, resp, script)
+        }
+    };
+    let accepted = tokio_tungstenite::accept_hdr_async(stream, callback)
+        .await
+        .map_err(|_| ());
+    let asked = seen.lock().unwrap().take().unwrap_or_default();
+    (accepted, asked)
+}
+
+/// The answer to an upgrade request.
+fn answer(
+    req: &Request,
+    mut resp: Response,
+    script: &ConnectionScript,
+) -> Result<Response, ErrorResponse> {
+    if let Some(location) = &script.redirect_to {
+        let mut response = ErrorResponse::new(None);
+        *response.status_mut() = StatusCode::TEMPORARY_REDIRECT;
+        if let Ok(value) = location.parse() {
+            response.headers_mut().insert("location", value);
+        }
+        return Err(response);
+    }
+    if let Some(status) = script.refuse_handshake {
+        let mut response = ErrorResponse::new(Some("refused by the mock".into()));
+        *response.status_mut() = StatusCode::from_u16(status).unwrap_or(StatusCode::UNAUTHORIZED);
+        return Err(response);
+    }
+    for (name, value) in &script.response_headers {
+        if let (Ok(name), Ok(value)) = (
+            name.parse::<tokio_tungstenite::tungstenite::http::HeaderName>(),
+            value.parse(),
+        ) {
+            resp.headers_mut().insert(name, value);
+        }
+    }
+    // Take the first subprotocol the client asks for, as a server that
+    // reads a token from it does.
+    let first = req
+        .headers()
+        .get("sec-websocket-protocol")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(',').next())
+        .map(|p| p.trim().to_owned());
+    if let Some(protocol) = first
+        && let Ok(value) = protocol.parse()
+    {
+        resp.headers_mut().insert("sec-websocket-protocol", value);
+    }
+    Ok(resp)
+}
+
+type Stream = futures_util::stream::SplitStream<tokio_tungstenite::WebSocketStream<TcpStream>>;
+
+/// Read the client's messages until the connection ends, and run the reply
+/// steps of each one.
+async fn session(out: &Out, mut stream: Stream, script: &ConnectionScript, outbound: &[&Union]) {
     let stall = async {
         match script.stall_after_ms {
             Some(ms) => tokio::time::sleep(Duration::from_millis(ms)).await,
@@ -447,38 +466,48 @@ async fn serve(
             Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
             Some(Ok(_)) => continue,
         };
-        let message: Value = match serde_json::from_str(&text) {
-            Ok(v) => v,
-            Err(e) => {
-                out.reject(text, format!("not JSON: {e}")).await;
-                break;
-            }
-        };
-        let tag = match accept(&outbound, &message) {
-            Ok(tag) => tag,
-            Err(reason) => {
-                out.reject(text, reason).await;
-                break;
-            }
-        };
-        state.record(Event::Received {
-            connection,
-            message: message.clone(),
-            binary,
-        });
-        let reply = script
-            .replies
-            .iter()
-            .find(|r| r.tag.is_none() || r.tag == tag);
-        if let Some(reply) = reply
-            && !out.run(&reply.steps, Some(&message)).await
-        {
+        if !receive(out, text, binary, script, outbound).await {
             break;
         }
     }
-    // Close the socket now, also when a `later` step still holds the sink.
-    out.close().await;
-    state.record(Event::Disconnected { connection });
+}
+
+/// Check and record one message of the client, and run its reply steps.
+/// False when the connection ended.
+async fn receive(
+    out: &Out,
+    text: String,
+    binary: bool,
+    script: &ConnectionScript,
+    outbound: &[&Union],
+) -> bool {
+    let message: Value = match serde_json::from_str(&text) {
+        Ok(v) => v,
+        Err(e) => {
+            out.reject(text, format!("not JSON: {e}")).await;
+            return false;
+        }
+    };
+    let tag = match accept(outbound, &message) {
+        Ok(tag) => tag,
+        Err(reason) => {
+            out.reject(text, reason).await;
+            return false;
+        }
+    };
+    out.state.record(Event::Received {
+        connection: out.connection,
+        message: message.clone(),
+        binary,
+    });
+    let reply = script
+        .replies
+        .iter()
+        .find(|r| r.tag.is_none() || r.tag == tag);
+    match reply {
+        Some(reply) => out.run(&reply.steps, Some(&message)).await,
+        None => true,
+    }
 }
 
 type Sink = futures_util::stream::SplitSink<tokio_tungstenite::WebSocketStream<TcpStream>, Message>;
@@ -521,16 +550,7 @@ impl Out {
                     self.raw(Message::Frame(frame)).await;
                 }
                 Step::SendPadded { value, bytes } => {
-                    let mut value = value.clone();
-                    // The added text: ,"pad":"..."
-                    let base = value.to_string().len() + 9;
-                    if let Some(map) = value.as_object_mut() {
-                        map.insert(
-                            "pad".into(),
-                            Value::from("x".repeat(bytes.saturating_sub(base))),
-                        );
-                    }
-                    self.raw(Message::text(value.to_string())).await;
+                    self.raw(Message::text(padded(value, *bytes))).await;
                 }
                 Step::SendBinary(value) => {
                     self.raw(Message::binary(value.to_string().into_bytes()))
@@ -551,25 +571,10 @@ impl Out {
                     }
                 }
                 Step::Correlate { value, from, to } => {
-                    let mut value = value.clone();
-                    if let Some(id) = echo.and_then(|e| e.pointer(from)) {
-                        set_pointer(&mut value, to.as_deref().unwrap_or(from), id.clone());
-                    }
-                    self.send(&value).await;
+                    let to = to.as_deref().unwrap_or(from);
+                    self.send(&correlated(value, echo, from, to)).await;
                 }
-                Step::Later { ms, steps } => {
-                    let out = self.clone();
-                    let steps = steps.clone();
-                    let echo = echo.cloned();
-                    let ms = *ms;
-                    tokio::spawn(async move {
-                        tokio::time::sleep(Duration::from_millis(ms)).await;
-                        if !out.run(&steps, echo.as_ref()).await {
-                            out.close().await;
-                            out.ended.notify_one();
-                        }
-                    });
-                }
+                Step::Later { ms, steps } => self.later(*ms, steps.clone(), echo.cloned()),
                 Step::SleepMs(ms) => tokio::time::sleep(Duration::from_millis(*ms)).await,
                 Step::Close(code) => {
                     let frame = CloseFrame {
@@ -586,6 +591,18 @@ impl Out {
             }
         }
         true
+    }
+
+    /// Run `steps` after `ms`, in a task of its own: the read loop goes on.
+    fn later(&self, ms: u64, steps: Vec<Step>, echo: Option<Value>) {
+        let out = self.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(ms)).await;
+            if !out.run(&steps, echo.as_ref()).await {
+                out.close().await;
+                out.ended.notify_one();
+            }
+        });
     }
 
     /// Send a frame, when the connection is still open.
@@ -623,6 +640,30 @@ impl Out {
         };
         self.raw(Message::Close(Some(frame))).await;
     }
+}
+
+/// The text of `value` with a `pad` string field that makes it `bytes` long.
+fn padded(value: &Value, bytes: usize) -> String {
+    let mut value = value.clone();
+    // The added text: ,"pad":"..."
+    let base = value.to_string().len() + 9;
+    if let Some(map) = value.as_object_mut() {
+        map.insert(
+            "pad".into(),
+            Value::from("x".repeat(bytes.saturating_sub(base))),
+        );
+    }
+    value.to_string()
+}
+
+/// `value` with the correlation ID of the request: the value at the pointer
+/// `from` in `request` goes to the pointer `to`.
+fn correlated(value: &Value, request: Option<&Value>, from: &str, to: &str) -> Value {
+    let mut value = value.clone();
+    if let Some(id) = request.and_then(|r| r.pointer(from)) {
+        set_pointer(&mut value, to, id.clone());
+    }
+    value
 }
 
 /// Set the value at a JSON pointer, making objects on the way.

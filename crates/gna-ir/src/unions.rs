@@ -282,7 +282,20 @@ pub(crate) fn tag_schema_unions(ir: &mut Ir) -> Result<(), Error> {
     Ok(())
 }
 
+/// Tag the unions in a schema, innermost first.
 fn visit(schema: &mut Schema, pointer: &str, components: &[NamedSchema]) -> Result<(), Error> {
+    visit_children(schema, pointer, components)?;
+    match schema.discriminator.clone() {
+        Some(tag) => tag_union(schema, tag, pointer, components),
+        None => Ok(()),
+    }
+}
+
+fn visit_children(
+    schema: &mut Schema,
+    pointer: &str,
+    components: &[NamedSchema],
+) -> Result<(), Error> {
     match &mut schema.kind {
         SchemaKind::Object {
             properties,
@@ -314,10 +327,16 @@ fn visit(schema: &mut Schema, pointer: &str, components: &[NamedSchema]) -> Resu
         }
         _ => {}
     }
+    Ok(())
+}
 
-    let Some(tag) = schema.discriminator.clone() else {
-        return Ok(());
-    };
+/// Make the union of a schema with a `discriminator` a tagged union.
+fn tag_union(
+    schema: &mut Schema,
+    tag: String,
+    pointer: &str,
+    components: &[NamedSchema],
+) -> Result<(), Error> {
     // The union is the schema, or the one `oneOf`/`anyOf` part of an `allOf`:
     // a schema with both `properties` and `oneOf` is read as an `allOf`.
     let target: &mut Schema = match &mut schema.kind {
@@ -337,12 +356,36 @@ fn visit(schema: &mut Schema, pointer: &str, components: &[NamedSchema]) -> Resu
         SchemaKind::OneOf { variants } | SchemaKind::AnyOf { variants } => std::mem::take(variants),
         _ => unreachable!("matched above"),
     };
+    let tagged = tagged_variants(variants, &tag, pointer, components)?;
+    let names: Vec<String> = tagged
+        .iter()
+        .filter_map(|v| match &v.schema.kind {
+            SchemaKind::Ref { name } => Some(name.clone()),
+            _ => v.schema.title.clone(),
+        })
+        .collect();
+    target.kind = SchemaKind::TaggedUnion {
+        tag,
+        variants: tagged,
+        unknown_name: unknown_name(names.iter().map(String::as_str)),
+    };
+    Ok(())
+}
+
+/// Each variant with its tag value. A variant with no tag value, or two
+/// with the same value, is an error.
+fn tagged_variants(
+    variants: Vec<Schema>,
+    tag: &str,
+    pointer: &str,
+    components: &[NamedSchema],
+) -> Result<Vec<TaggedVariant>, Error> {
     let mut tagged = Vec::new();
     let mut seen = BTreeMap::<String, String>::new();
     for (i, variant) in variants.into_iter().enumerate() {
         let label = variant_label(&variant, i);
         let value = tag_properties(&variant, components, 0)
-            .remove(&tag)
+            .remove(tag)
             .ok_or_else(|| {
                 Error::new(
                     pointer,
@@ -360,19 +403,7 @@ fn visit(schema: &mut Schema, pointer: &str, components: &[NamedSchema]) -> Resu
             schema: variant,
         });
     }
-    let names: Vec<String> = tagged
-        .iter()
-        .filter_map(|v| match &v.schema.kind {
-            SchemaKind::Ref { name } => Some(name.clone()),
-            _ => v.schema.title.clone(),
-        })
-        .collect();
-    target.kind = SchemaKind::TaggedUnion {
-        tag,
-        variants: tagged,
-        unknown_name: unknown_name(names.iter().map(String::as_str)),
-    };
-    Ok(())
+    Ok(tagged)
 }
 
 fn variant_label(schema: &Schema, index: usize) -> String {

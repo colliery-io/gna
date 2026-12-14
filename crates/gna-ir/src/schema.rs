@@ -211,41 +211,43 @@ impl<'d, 'a> SchemaBuilder<'d, 'a> {
                     Some(items) => Some(Box::new(self.build(items, &format!("{pointer}/items"))?)),
                 },
             },
-            "object" => {
-                let required: Vec<&str> = object
-                    .get("required")
-                    .and_then(Value::as_array)
-                    .map(|r| r.iter().filter_map(Value::as_str).collect())
-                    .unwrap_or_default();
-                let mut properties = Vec::new();
-                if let Some(props) = object.get("properties").and_then(Value::as_object) {
-                    for (pname, pvalue) in props {
-                        properties.push(Property {
-                            name: pname.clone(),
-                            required: required.contains(&pname.as_str()),
-                            schema: self
-                                .build(pvalue, &child(&format!("{pointer}/properties"), pname))?,
-                        });
-                    }
-                }
-                let additional_properties = match object.get("additionalProperties") {
-                    None | Some(Value::Bool(true)) => AdditionalProperties::Any,
-                    Some(Value::Bool(false)) => AdditionalProperties::None,
-                    Some(schema) => AdditionalProperties::Schema(Box::new(
-                        self.build(schema, &format!("{pointer}/additionalProperties"))?,
-                    )),
-                };
-                SchemaKind::Object {
-                    properties,
-                    additional_properties,
-                }
-            }
+            "object" => self.object(object, pointer)?,
             other => {
                 return Err(Error::new(
                     pointer,
                     format!("type `{other}` is not a JSON Schema type"),
                 ));
             }
+        })
+    }
+
+    /// An object schema: its properties and what else it allows.
+    fn object(&mut self, object: &Map<String, Value>, pointer: &str) -> Result<SchemaKind, Error> {
+        let required: Vec<&str> = object
+            .get("required")
+            .and_then(Value::as_array)
+            .map(|r| r.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default();
+        let mut properties = Vec::new();
+        if let Some(props) = object.get("properties").and_then(Value::as_object) {
+            for (pname, pvalue) in props {
+                properties.push(Property {
+                    name: pname.clone(),
+                    required: required.contains(&pname.as_str()),
+                    schema: self.build(pvalue, &child(&format!("{pointer}/properties"), pname))?,
+                });
+            }
+        }
+        let additional_properties = match object.get("additionalProperties") {
+            None | Some(Value::Bool(true)) => AdditionalProperties::Any,
+            Some(Value::Bool(false)) => AdditionalProperties::None,
+            Some(schema) => AdditionalProperties::Schema(Box::new(
+                self.build(schema, &format!("{pointer}/additionalProperties"))?,
+            )),
+        };
+        Ok(SchemaKind::Object {
+            properties,
+            additional_properties,
         })
     }
 }
