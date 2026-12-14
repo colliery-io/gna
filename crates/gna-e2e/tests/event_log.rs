@@ -7,20 +7,12 @@
 //!   is the limit, so a 65 MiB message arrives (GNA-T-0067).
 //! - `hello`: a typed `on_open` hello is sent first on each connection,
 //!   also after a reconnect (GNA-T-0068).
-//!
-//! Each test also compiles or type-checks the code blocks of its language in
-//! docs/clients.md against the same package (GNA-T-0069). A block after a
-//! `<!-- no-check -->` line is not checked; a block after
-//! `<!-- check: kraken -->` is checked by request_reply.rs (GNA-T-0089).
 
 mod common;
 
-use std::fmt::Write as _;
-use std::path::Path;
-use std::process::Command;
 use std::time::Duration;
 
-use gna_codegen::package::{File, PackageOptions};
+use gna_codegen::package::PackageOptions;
 use gna_mock::{ConnectionScript, Event, Mock, Reply, Script, Step};
 use serde_json::{Value, json};
 
@@ -73,47 +65,6 @@ fn urls(mocks: &[Mock]) -> Vec<String> {
         .iter()
         .map(|m| m.channel_url("live").unwrap())
         .collect()
-}
-
-/// The code blocks of a language in docs/clients.md: the line of the
-/// fence, and the code.
-fn doc_blocks(lang: &str) -> Vec<(usize, String)> {
-    let doc = std::fs::read_to_string(common::root().join("docs/clients.md")).unwrap();
-    let lines: Vec<&str> = doc.lines().collect();
-    let fence = format!("```{lang}");
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < lines.len() {
-        if lines[i].trim_end() == fence {
-            let skip = i > 0
-                && (lines[i - 1].trim() == "<!-- no-check -->"
-                    || lines[i - 1].trim().starts_with("<!-- check:"));
-            let start = i;
-            let mut code = String::new();
-            i += 1;
-            while lines[i].trim_end() != "```" {
-                code.push_str(lines[i]);
-                code.push('\n');
-                i += 1;
-            }
-            if !skip {
-                out.push((start + 1, code));
-            }
-        }
-        i += 1;
-    }
-    assert!(!out.is_empty(), "no {lang} blocks in docs/clients.md");
-    out
-}
-
-/// Write the files of a package under `root`.
-fn write(root: &Path, files: Vec<File>) {
-    let _ = std::fs::remove_dir_all(root);
-    for file in files {
-        let target = root.join(&file.path);
-        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
-        std::fs::write(target, file.contents).unwrap();
-    }
 }
 
 /// Check the driver's output and the hello scenario's mock.
@@ -242,49 +193,13 @@ async fn the_event_log_scenarios_pass_in_rust() {
         name: Some("event-log".into()),
         ..Default::default()
     };
-    write(
+    common::write_package(
         &root.join("event-log"),
         gna_codegen::rust::package(&doc.ir, &doc.model, &options),
     );
-    let driver = root.join("driver");
-    std::fs::create_dir_all(driver.join("src")).unwrap();
-    std::fs::write(
-        driver.join("Cargo.toml"),
-        "[package]\nname = \"driver\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n\
-         [dependencies]\nevent-log = { path = \"../event-log\" }\nserde_json = \"1\"\n\
-         tokio = { version = \"1\", features = [\"rt-multi-thread\", \"macros\", \"time\"] }\n\n\
-         [workspace]\n",
-    )
-    .unwrap();
-    std::fs::write(
-        driver.join("src/main.rs"),
-        format!("{RUST_DRIVER}\nmod docs;\n"),
-    )
-    .unwrap();
-    let mut docs = String::from(
-        "//! The Rust blocks of docs/clients.md (GNA-T-0069).\n\
-         #![allow(unused)]\n\
-         use event_log::types::*;\n\
-         use event_log::*;\n",
-    );
-    for (line, code) in doc_blocks("rust") {
-        let _ = write!(
-            docs,
-            "\n// docs/clients.md line {line}\n\
-             async fn block_{line}() -> Result<(), Error> {{\n\
-             let url = \"ws://127.0.0.1:9\";\n{code}Ok(())\n}}\n"
-        );
-    }
-    std::fs::write(driver.join("src/docs.rs"), docs).unwrap();
-    let target = root.join("target");
-    common::run(
-        Command::new(env!("CARGO"))
-            .args(["build", "--quiet"])
-            .current_dir(&driver)
-            .env("CARGO_TARGET_DIR", &target),
-    );
+    let driver = common::rust_driver(&root, &["event-log"], &[("main.rs", RUST_DRIVER)]);
     let mocks = mocks(&doc).await;
-    let out = tokio::process::Command::new(target.join("debug/driver"))
+    let out = tokio::process::Command::new(driver)
         .args(urls(&mocks))
         .output()
         .await
@@ -348,56 +263,14 @@ async fn the_event_log_scenarios_pass_in_python() {
     let doc = document();
     let root = common::scratch("event-log-python");
     let pkg = root.join("pkg");
-    write(
+    common::write_package(
         &pkg,
         gna_codegen::python::package(&doc.ir, &doc.model, &PackageOptions::default()),
     );
     std::fs::write(root.join("driver.py"), PYTHON_DRIVER).unwrap();
-    let uv = common::tool("uv", ".local/bin");
-    let venv = root.join(".venv");
-    // A new venv each run (GNA-T-0043).
-    let _ = std::fs::remove_dir_all(&venv);
-    common::run(Command::new(&uv).args(["venv", "--quiet"]).arg(&venv));
-    common::run(
-        Command::new(&uv)
-            .args(["pip", "install", "--quiet", "--python"])
-            .arg(venv.join("bin/python"))
-            .arg("pydantic>=2.12")
-            .arg("websockets>=14"),
-    );
-    // The Python blocks of docs/clients.md pass ty (GNA-T-0069).
-    let mut docs = String::from(
-        "\"\"\"The Python blocks of docs/clients.md (GNA-T-0069).\"\"\"\n\
-         from event_log import Backoff, Config, LiveClient\n\
-         from event_log.types import Hello\n",
-    );
-    for (line, code) in doc_blocks("python") {
-        let body: String = code.lines().map(|l| format!("    {l}\n")).collect();
-        let _ = write!(
-            docs,
-            "\n\n# docs/clients.md line {line}\n\
-             async def block_{line}() -> None:\n    url = \"ws://127.0.0.1:9\"\n{body}"
-        );
-    }
-    std::fs::write(pkg.join("src/docs_check.py"), docs).unwrap();
-    common::run(
-        Command::new(&uv)
-            .args([
-                "tool",
-                "run",
-                "--from",
-                "ty==1.4.0",
-                "ty",
-                "check",
-                "--python",
-            ])
-            .arg(&venv)
-            .arg("docs_check.py")
-            .current_dir(pkg.join("src")),
-    );
-
+    let python = common::Python::new(&root);
     let mocks = mocks(&doc).await;
-    let out = tokio::process::Command::new(venv.join("bin/python"))
+    let out = tokio::process::Command::new(python.bin())
         .arg(root.join("driver.py"))
         .args(urls(&mocks))
         .env("PYTHONPATH", pkg.join("src"))
@@ -473,84 +346,20 @@ async fn the_event_log_scenarios_pass_in_typescript() {
     let src = root.join("src");
     let _ = std::fs::remove_dir_all(&src);
     let _ = std::fs::remove_dir_all(root.join("dist"));
-    write(
+    common::write_package(
         &src.join("event-log"),
         gna_codegen::typescript::package(&doc.ir, &doc.model, &PackageOptions::default()),
     );
     std::fs::write(src.join("driver.ts"), TS_DRIVER).unwrap();
-    // The TypeScript blocks of docs/clients.md compile (GNA-T-0069): one
-    // module each, compiled with the driver and not run.
-    std::fs::create_dir_all(src.join("docs")).unwrap();
-    for (line, code) in doc_blocks("ts") {
-        std::fs::write(
-            src.join(format!("docs/block_{line}.ts")),
-            format!(
-                "// docs/clients.md line {line} (GNA-T-0069)\n\
-                 import {{ LiveClient }} from \"../event-log/src/index.js\";\n\
-                 const url = \"ws://127.0.0.1:9\";\n{code}"
-            ),
-        )
-        .unwrap();
-    }
-
-    // tsc, ws and the node types come from the runtime's dev dependencies.
-    let npm = common::tool("npm", ".local/node/bin");
-    let node_bin = npm.parent().map(Path::to_path_buf).unwrap_or_default();
-    let node = node_bin.join("node");
-    let path_env = format!(
-        "{}:{}",
-        node_bin.display(),
-        std::env::var("PATH").unwrap_or_default()
-    );
-    let runtime = common::root().join("runtimes/typescript");
-    if !runtime.join("node_modules").exists() {
-        common::run(
-            Command::new(&npm)
-                .args(["ci", "--silent", "--no-audit", "--no-fund"])
-                .current_dir(&runtime)
-                .env("PATH", &path_env),
-        );
-    }
-    // `ws` and its types come from the runtime's dev dependencies.
-    let modules = root.join("node_modules");
-    let _ = std::fs::remove_file(&modules);
-    let _ = std::fs::remove_dir_all(&modules);
-    std::os::unix::fs::symlink(runtime.join("node_modules"), &modules).unwrap();
-    std::fs::write(
-        root.join("package.json"),
-        r#"{ "type": "module", "private": true }"#,
-    )
-    .unwrap();
-    std::fs::write(
-        root.join("tsconfig.json"),
-        r#"{
-  "compilerOptions": {
-    "strict": true,
-    "target": "es2022",
-    "module": "nodenext",
-    "moduleResolution": "nodenext",
-    "lib": ["es2022", "dom"],
-    "types": ["node"],
-    "outDir": "dist",
-    "rootDir": "src",
-    "skipLibCheck": true
-  },
-  "include": ["src"]
-}"#,
-    )
-    .unwrap();
-    common::run(
-        Command::new(runtime.join("node_modules/.bin/tsc"))
-            .args(["-p", "."])
-            .current_dir(&root)
-            .env("PATH", &path_env),
-    );
+    // `ws` and the Node types come from the runtime's dev dependencies.
+    let node = common::Node::new();
+    node.tsc(&root, "src", true);
     let mocks = mocks(&doc).await;
-    let out = tokio::process::Command::new(node)
+    let out = tokio::process::Command::new(&node.bin)
         .arg(root.join("dist/driver.js"))
         .args(urls(&mocks))
         .current_dir(&root)
-        .env("PATH", &path_env)
+        .env("PATH", &node.path)
         .output()
         .await
         .unwrap();

@@ -6,7 +6,7 @@ mod common;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use gna_codegen::package::{File, PackageOptions};
+use gna_codegen::package::PackageOptions;
 
 fn options() -> PackageOptions {
     PackageOptions {
@@ -21,26 +21,6 @@ fn cloacina() -> (gna_ir::Ir, gna_codegen::model::Model) {
     (ir, model)
 }
 
-fn write(root: &Path, files: &[File]) {
-    let _ = std::fs::remove_dir_all(root);
-    for f in files {
-        let path = root.join(&f.path);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, &f.contents).unwrap();
-    }
-}
-
-fn run(cmd: &mut Command) -> String {
-    let out = cmd.output().unwrap_or_else(|e| panic!("{cmd:?}: {e}"));
-    let text = format!(
-        "{}\n{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(out.status.success(), "{cmd:?} failed:\n{text}");
-    text
-}
-
 #[test]
 fn a_rust_types_only_crate_has_no_runtime_and_builds_for_wasm() {
     let (ir, model) = cloacina();
@@ -53,12 +33,14 @@ fn a_rust_types_only_crate_has_no_runtime_and_builds_for_wasm() {
         .contents;
     assert!(!cargo.contains("gna-runtime"), "{cargo}");
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("types-only-rust");
-    write(&root, &files);
+    common::write_package(&root, &files);
     std::fs::write(root.join("Cargo.toml"), format!("{cargo}\n[workspace]\n")).unwrap();
-    run(Command::new(env!("CARGO"))
-        .args(["check", "--quiet", "--target", "wasm32-unknown-unknown"])
-        .current_dir(&root)
-        .env("CARGO_TARGET_DIR", root.join("target")));
+    common::run(
+        Command::new(env!("CARGO"))
+            .args(["check", "--quiet", "--target", "wasm32-unknown-unknown"])
+            .current_dir(&root)
+            .env("CARGO_TARGET_DIR", root.join("target")),
+    );
 }
 
 #[test]
@@ -78,14 +60,16 @@ fn python_and_typescript_types_only_packages_have_no_runtime() {
     assert!(!ts.iter().any(|f| f.path.ends_with("client.ts")));
     assert!(ts.iter().all(|f| !f.contents.contains("gna-runtime")));
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("types-only-ts");
-    write(&root, &ts);
+    common::write_package(&root, &ts);
     let npx: PathBuf = {
         let local = Path::new(&std::env::var("HOME").unwrap()).join(".local/node/bin/npx");
         if local.exists() { local } else { "npx".into() }
     };
-    run(Command::new(npx)
-        .args(["--yes", "-p", "typescript@5", "tsc", "-p", ".", "--noEmit"])
-        .current_dir(&root));
+    common::run(
+        Command::new(npx)
+            .args(["--yes", "-p", "typescript@5", "tsc", "-p", ".", "--noEmit"])
+            .current_dir(&root),
+    );
 }
 
 #[test]

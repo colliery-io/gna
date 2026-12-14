@@ -3,7 +3,7 @@
 
 mod common;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 fn emit(path: &Path) -> String {
@@ -20,25 +20,6 @@ fn typescript_types_of_each_corpus_document() {
         }
         insta::assert_snapshot!(emit(path));
     });
-}
-
-/// A command from PATH or `~/.local/node/bin`.
-fn node_tool(name: &str) -> PathBuf {
-    let local = Path::new(&std::env::var("HOME").unwrap())
-        .join(".local/node/bin")
-        .join(name);
-    if local.exists() { local } else { name.into() }
-}
-
-fn run(cmd: &mut Command) -> String {
-    let out = cmd.output().unwrap_or_else(|e| panic!("{cmd:?}: {e}"));
-    let text = format!(
-        "{}\n{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(out.status.success(), "{cmd:?} failed:\n{text}");
-    text
 }
 
 const ROUND_TRIP: &str = r#"
@@ -133,11 +114,15 @@ fn typescript_types_pass_tsc_strict() {
 }"#,
     )
     .unwrap();
-    run(Command::new(node_tool("npx"))
-        .args(["--yes", "-p", "typescript@5", "tsc", "-p", "."])
-        .current_dir(&root));
-    let out = run(Command::new(node_tool("node"))
-        .arg("dist/round_trip.js")
-        .current_dir(&root));
+    common::run(
+        Command::new(common::node_tool("npx"))
+            .args(["--yes", "-p", "typescript@5", "tsc", "-p", "."])
+            .current_dir(&root),
+    );
+    let out = common::run(
+        Command::new(common::node_tool("node"))
+            .arg("dist/round_trip.js")
+            .current_dir(&root),
+    );
     assert!(out.contains("round trip ok"), "{out}");
 }

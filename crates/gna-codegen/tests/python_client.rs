@@ -3,7 +3,7 @@
 
 mod common;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 use gna_codegen::package::{File, PackageOptions};
@@ -28,25 +28,6 @@ fn python_client_of_each_corpus_document() {
             .collect();
         insta::assert_snapshot!(shown);
     });
-}
-
-fn uv() -> PathBuf {
-    let on_path = Command::new("uv").arg("--version").output();
-    if on_path.is_ok_and(|o| o.status.success()) {
-        return "uv".into();
-    }
-    Path::new(&std::env::var("HOME").unwrap()).join(".local/bin/uv")
-}
-
-fn run(cmd: &mut Command) -> String {
-    let out = cmd.output().unwrap_or_else(|e| panic!("{cmd:?}: {e}"));
-    let text = format!(
-        "{}\n{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(out.status.success(), "{cmd:?} failed:\n{text}");
-    text
 }
 
 /// Every generated package passes ty and imports on its own: it carries its
@@ -76,30 +57,22 @@ fn python_packages_pass_ty_and_import() {
         }
         modules.push(module);
     }
-    let uv = uv();
-    let venv = root.join(".venv");
-    // A new venv each run: one from a cache can point at an interpreter
-    // that is gone (GNA-T-0043).
-    let _ = std::fs::remove_dir_all(&venv);
-    run(Command::new(&uv).args(["venv", "--quiet"]).arg(&venv));
-    run(Command::new(&uv)
-        .args(["pip", "install", "--quiet", "--python"])
-        .arg(venv.join("bin/python"))
-        .arg("pydantic>=2.12")
-        .arg("websockets>=14"));
-    run(Command::new(&uv)
-        .args([
-            "tool",
-            "run",
-            "--from",
-            "ty==1.4.0",
-            "ty",
-            "check",
-            "--python",
-        ])
-        .arg(&venv)
-        .arg(".")
-        .current_dir(&pkgs));
+    let (uv, venv) = common::python_venv(&root, true);
+    common::run(
+        Command::new(&uv)
+            .args([
+                "tool",
+                "run",
+                "--from",
+                "ty==1.4.0",
+                "ty",
+                "check",
+                "--python",
+            ])
+            .arg(&venv)
+            .arg(".")
+            .current_dir(&pkgs),
+    );
     let mut imports: String = modules
         .iter()
         .map(|m| format!("import {m}.client\n"))
@@ -159,9 +132,11 @@ fn python_packages_pass_ty_and_import() {
          from d_colliery_cloacina_yaml import *\n\
          assert 'BaseModel' not in dir() and 'TypeAdapter' not in dir()\n",
     );
-    run(Command::new(venv.join("bin/python"))
-        .args(["-W", "error", "-c", &imports])
-        .current_dir(&pkgs));
+    common::run(
+        Command::new(venv.join("bin/python"))
+            .args(["-W", "error", "-c", &imports])
+            .current_dir(&pkgs),
+    );
 }
 
 /// The colliery documents with `--typed-formats`: UUID and datetime types
@@ -201,30 +176,22 @@ fn python_packages_with_typed_formats_pass_ty_and_import() {
         }
         modules.push(module);
     }
-    let uv = uv();
-    let venv = root.join(".venv");
-    // A new venv each run: one from a cache can point at an interpreter
-    // that is gone (GNA-T-0043).
-    let _ = std::fs::remove_dir_all(&venv);
-    run(Command::new(&uv).args(["venv", "--quiet"]).arg(&venv));
-    run(Command::new(&uv)
-        .args(["pip", "install", "--quiet", "--python"])
-        .arg(venv.join("bin/python"))
-        .arg("pydantic>=2.12")
-        .arg("websockets>=14"));
-    run(Command::new(&uv)
-        .args([
-            "tool",
-            "run",
-            "--from",
-            "ty==1.4.0",
-            "ty",
-            "check",
-            "--python",
-        ])
-        .arg(&venv)
-        .arg(".")
-        .current_dir(&pkgs));
+    let (uv, venv) = common::python_venv(&root, true);
+    common::run(
+        Command::new(&uv)
+            .args([
+                "tool",
+                "run",
+                "--from",
+                "ty==1.4.0",
+                "ty",
+                "check",
+                "--python",
+            ])
+            .arg(&venv)
+            .arg(".")
+            .current_dir(&pkgs),
+    );
     let mut script: String = modules
         .iter()
         .map(|m| format!("import {m}.client\n"))
@@ -236,7 +203,9 @@ fn python_packages_with_typed_formats_pass_ty_and_import() {
          hb = TypeAdapter(Heartbeat).validate_python({'agent_id': '00000000-0000-4000-8000-000000000000', 'sent_at': '2026-01-01T00:00:00Z'})\n\
          assert isinstance(hb.agent_id, uuid.UUID), hb\n",
     );
-    run(Command::new(venv.join("bin/python"))
-        .args(["-W", "error", "-c", &script])
-        .current_dir(&pkgs));
+    common::run(
+        Command::new(venv.join("bin/python"))
+            .args(["-W", "error", "-c", &script])
+            .current_dir(&pkgs),
+    );
 }

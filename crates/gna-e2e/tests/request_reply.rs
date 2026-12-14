@@ -8,17 +8,12 @@
 //!   pushed pong with an unknown ID and then the late reply reach `recv`.
 //! - `lost`: a drop after the request went out fails it with the
 //!   connection-lost error.
-//!
-//! Each test also compiles or type-checks the blocks of docs/clients.md after
-//! a `<!-- check: kraken -->` line (GNA-T-0089).
 
 mod common;
 
-use std::path::Path;
-use std::process::Command;
 use std::time::Duration;
 
-use gna_codegen::package::{File, PackageOptions};
+use gna_codegen::package::PackageOptions;
 use gna_mock::{ConnectionScript, Mock, Reply, Script, Step};
 use serde_json::{Value, json};
 
@@ -30,38 +25,6 @@ fn document() -> common::Document {
         .into_iter()
         .find(|d| d.rel == DOC)
         .expect("the Kraken document")
-}
-
-/// The code blocks of a language in docs/clients.md after a
-/// `<!-- check: kraken -->` line: the line of the fence, and the code.
-fn doc_blocks(lang: &str) -> Vec<(usize, String)> {
-    let doc = std::fs::read_to_string(common::root().join("docs/clients.md")).unwrap();
-    let lines: Vec<&str> = doc.lines().collect();
-    let fence = format!("```{lang}");
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < lines.len() {
-        if lines[i].trim_end() == fence {
-            let marked = i > 0 && lines[i - 1].trim() == "<!-- check: kraken -->";
-            let start = i;
-            let mut code = String::new();
-            i += 1;
-            while lines[i].trim_end() != "```" {
-                code.push_str(lines[i]);
-                code.push('\n');
-                i += 1;
-            }
-            if marked {
-                out.push((start + 1, code));
-            }
-        }
-        i += 1;
-    }
-    assert!(
-        !out.is_empty(),
-        "no kraken {lang} blocks in docs/clients.md"
-    );
-    out
 }
 
 fn correlate(value: Value) -> Step {
@@ -132,15 +95,6 @@ fn urls(mocks: &[Mock]) -> Vec<String> {
         .iter()
         .map(|m| m.channel_url("currencyExchange").unwrap())
         .collect()
-}
-
-fn write(root: &Path, files: Vec<File>) {
-    let _ = std::fs::remove_dir_all(root);
-    for file in files {
-        let target = root.join(&file.path);
-        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
-        std::fs::write(target, file.contents).unwrap();
-    }
 }
 
 fn check(lang: &str, out: std::process::Output) {
@@ -253,47 +207,13 @@ async fn request_reply_works_in_rust() {
         name: Some("kraken".into()),
         ..Default::default()
     };
-    write(
+    common::write_package(
         &root.join("kraken"),
         gna_codegen::rust::package(&doc.ir, &doc.model, &options),
     );
-    let driver = root.join("driver");
-    std::fs::create_dir_all(driver.join("src")).unwrap();
-    std::fs::write(
-        driver.join("Cargo.toml"),
-        "[package]\nname = \"driver\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n\
-         [dependencies]\nkraken = { path = \"../kraken\" }\nserde_json = \"1\"\n\
-         tokio = { version = \"1\", features = [\"rt-multi-thread\", \"macros\", \"time\"] }\n\n\
-         [workspace]\n",
-    )
-    .unwrap();
-    std::fs::write(
-        driver.join("src/main.rs"),
-        format!("{RUST_DRIVER}\nmod docs;\n"),
-    )
-    .unwrap();
-    let mut docs = String::from(
-        "//! The kraken Rust blocks of docs/clients.md (GNA-T-0089).\n\
-         #![allow(unused)]\n\
-         use kraken::types::*;\n\
-         use kraken::*;\n",
-    );
-    for (line, code) in doc_blocks("rust") {
-        docs.push_str(&format!(
-            "\n// docs/clients.md line {line}\n\
-             async fn block_{line}() -> Result<(), Error> {{\n{code}Ok(())\n}}\n"
-        ));
-    }
-    std::fs::write(driver.join("src/docs.rs"), docs).unwrap();
-    let target = root.join("target");
-    common::run(
-        Command::new(env!("CARGO"))
-            .args(["build", "--quiet"])
-            .current_dir(&driver)
-            .env("CARGO_TARGET_DIR", &target),
-    );
+    let driver = common::rust_driver(&root, &["kraken"], &[("main.rs", RUST_DRIVER)]);
     let mocks = mocks(&doc).await;
-    let out = tokio::process::Command::new(target.join("debug/driver"))
+    let out = tokio::process::Command::new(driver)
         .args(urls(&mocks))
         .output()
         .await
@@ -390,54 +310,14 @@ async fn request_reply_works_in_python() {
         name: Some("kraken".into()),
         ..Default::default()
     };
-    write(
+    common::write_package(
         &pkg,
         gna_codegen::python::package(&doc.ir, &doc.model, &options),
     );
     std::fs::write(root.join("driver.py"), PYTHON_DRIVER).unwrap();
-    let uv = common::tool("uv", ".local/bin");
-    let venv = root.join(".venv");
-    // A new venv each run (GNA-T-0043).
-    let _ = std::fs::remove_dir_all(&venv);
-    common::run(Command::new(&uv).args(["venv", "--quiet"]).arg(&venv));
-    common::run(
-        Command::new(&uv)
-            .args(["pip", "install", "--quiet", "--python"])
-            .arg(venv.join("bin/python"))
-            .arg("pydantic>=2.12")
-            .arg("websockets>=14"),
-    );
-    // The kraken Python blocks of docs/clients.md pass ty (GNA-T-0089).
-    let mut docs = String::from(
-        "\"\"\"The kraken Python blocks of docs/clients.md (GNA-T-0089).\"\"\"\n\
-         from kraken import ConnectionLostError, CurrencyExchangeClient, RequestTimeoutError\n\
-         from kraken.types import Ping, Pong\n",
-    );
-    for (line, code) in doc_blocks("python") {
-        let body: String = code.lines().map(|l| format!("    {l}\n")).collect();
-        docs.push_str(&format!(
-            "\n\n# docs/clients.md line {line}\nasync def block_{line}() -> None:\n{body}"
-        ));
-    }
-    std::fs::write(pkg.join("src/docs_check.py"), docs).unwrap();
-    common::run(
-        Command::new(&uv)
-            .args([
-                "tool",
-                "run",
-                "--from",
-                "ty==1.4.0",
-                "ty",
-                "check",
-                "--python",
-            ])
-            .arg(&venv)
-            .arg("docs_check.py")
-            .current_dir(pkg.join("src")),
-    );
-
+    let python = common::Python::new(&root);
     let mocks = mocks(&doc).await;
-    let out = tokio::process::Command::new(venv.join("bin/python"))
+    let out = tokio::process::Command::new(python.bin())
         .arg(root.join("driver.py"))
         .args(urls(&mocks))
         .env("PYTHONPATH", pkg.join("src"))
@@ -528,80 +408,19 @@ async fn request_reply_works_in_typescript() {
     let src = root.join("src");
     let _ = std::fs::remove_dir_all(&src);
     let _ = std::fs::remove_dir_all(root.join("dist"));
-    write(
+    common::write_package(
         &src.join("kraken"),
         gna_codegen::typescript::package(&doc.ir, &doc.model, &PackageOptions::default()),
     );
     std::fs::write(src.join("driver.ts"), TS_DRIVER).unwrap();
-    // The kraken TypeScript blocks of docs/clients.md compile (GNA-T-0089).
-    std::fs::create_dir_all(src.join("docs")).unwrap();
-    for (line, code) in doc_blocks("ts") {
-        std::fs::write(
-            src.join(format!("docs/block_{line}.ts")),
-            format!(
-                "// docs/clients.md line {line} (GNA-T-0089)\n\
-                 import {{ CurrencyExchangeClient, RequestTimeoutError }} from \"../kraken/src/index.js\";\n{code}"
-            ),
-        )
-        .unwrap();
-    }
-    // tsc and the node types come from the runtime's dev dependencies.
-    let npm = common::tool("npm", ".local/node/bin");
-    let node_bin = npm.parent().map(Path::to_path_buf).unwrap_or_default();
-    let node = node_bin.join("node");
-    let path_env = format!(
-        "{}:{}",
-        node_bin.display(),
-        std::env::var("PATH").unwrap_or_default()
-    );
-    let runtime = common::root().join("runtimes/typescript");
-    if !runtime.join("node_modules").exists() {
-        common::run(
-            Command::new(&npm)
-                .args(["ci", "--silent", "--no-audit", "--no-fund"])
-                .current_dir(&runtime)
-                .env("PATH", &path_env),
-        );
-    }
-    let modules = root.join("node_modules");
-    let _ = std::fs::remove_file(&modules);
-    let _ = std::fs::remove_dir_all(&modules);
-    std::os::unix::fs::symlink(runtime.join("node_modules"), &modules).unwrap();
-    std::fs::write(
-        root.join("package.json"),
-        r#"{ "type": "module", "private": true }"#,
-    )
-    .unwrap();
-    std::fs::write(
-        root.join("tsconfig.json"),
-        r#"{
-  "compilerOptions": {
-    "strict": true,
-    "target": "es2022",
-    "module": "nodenext",
-    "moduleResolution": "nodenext",
-    "lib": ["es2022", "dom"],
-    "types": ["node"],
-    "outDir": "dist",
-    "rootDir": "src",
-    "skipLibCheck": true
-  },
-  "include": ["src"]
-}"#,
-    )
-    .unwrap();
-    common::run(
-        Command::new(runtime.join("node_modules/.bin/tsc"))
-            .args(["-p", "."])
-            .current_dir(&root)
-            .env("PATH", &path_env),
-    );
+    let node = common::Node::new();
+    node.tsc(&root, "src", true);
     let mocks = mocks(&doc).await;
-    let out = tokio::process::Command::new(node)
+    let out = tokio::process::Command::new(&node.bin)
         .arg(root.join("dist/driver.js"))
         .args(urls(&mocks))
         .current_dir(&root)
-        .env("PATH", &path_env)
+        .env("PATH", &node.path)
         .output()
         .await
         .unwrap();

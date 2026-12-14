@@ -332,3 +332,221 @@ pub fn scratch(name: &str) -> PathBuf {
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
+
+// Helpers that the scenario tests share (GNA-T-0101).
+
+/// Write the files of a generated package under `root`, in place of what
+/// is there.
+pub fn write_package(root: &Path, files: Vec<gna_codegen::package::File>) {
+    let _ = std::fs::remove_dir_all(root);
+    for file in files {
+        let target = root.join(&file.path);
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::fs::write(target, file.contents).unwrap();
+    }
+}
+
+/// Write only the module files of a generated package (its `src/` folder)
+/// under `dir`, so several packages share one folder.
+pub fn write_modules(dir: &Path, files: Vec<gna_codegen::package::File>) {
+    for file in files {
+        let Some(rel) = file.path.strip_prefix("src/") else {
+            continue;
+        };
+        let target = dir.join(rel);
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::fs::write(target, file.contents).unwrap();
+    }
+}
+
+/// Build a Rust binary crate `driver` in `root`, next to the generated
+/// crates it depends on (`root/<dep>`), and give the path of the binary.
+/// `sources` are `(path in src/, text)`; one is `main.rs`.
+pub fn rust_driver(root: &Path, deps: &[&str], sources: &[(&str, &str)]) -> PathBuf {
+    let driver = root.join("driver");
+    let _ = std::fs::remove_dir_all(driver.join("src"));
+    std::fs::create_dir_all(driver.join("src")).unwrap();
+    let deps: String = deps
+        .iter()
+        .map(|d| format!("{d} = {{ path = \"../{d}\" }}\n"))
+        .collect();
+    std::fs::write(
+        driver.join("Cargo.toml"),
+        format!(
+            "[package]\nname = \"driver\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n\
+             [dependencies]\n{deps}serde_json = \"1\"\n\
+             tokio = {{ version = \"1\", features = [\"rt-multi-thread\", \"macros\", \"time\"] }}\n\n\
+             [workspace]\n"
+        ),
+    )
+    .unwrap();
+    for (path, text) in sources {
+        std::fs::write(driver.join("src").join(path), text).unwrap();
+    }
+    let target = root.join("target");
+    run(Command::new(env!("CARGO"))
+        .args(["build", "--quiet"])
+        .current_dir(&driver)
+        .env("CARGO_TARGET_DIR", &target));
+    target.join("debug/driver")
+}
+
+/// A Python environment with what generated packages need.
+pub struct Python {
+    uv: PathBuf,
+    venv: PathBuf,
+}
+
+impl Python {
+    /// A new venv in `root`, with pydantic and websockets. It is made again
+    /// each run: one from a cache can point at an interpreter that is gone
+    /// (GNA-T-0043).
+    pub fn new(root: &Path) -> Self {
+        let uv = tool("uv", ".local/bin");
+        let venv = root.join(".venv");
+        let _ = std::fs::remove_dir_all(&venv);
+        run(Command::new(&uv).args(["venv", "--quiet"]).arg(&venv));
+        run(Command::new(&uv)
+            .args(["pip", "install", "--quiet", "--python"])
+            .arg(venv.join("bin/python"))
+            .arg("pydantic>=2.12")
+            .arg("websockets>=14"));
+        Self { uv, venv }
+    }
+
+    /// The interpreter.
+    pub fn bin(&self) -> PathBuf {
+        self.venv.join("bin/python")
+    }
+
+    /// Type-check `target` (a file or `.`) in `dir` with ty.
+    pub fn ty(&self, dir: &Path, target: &str) {
+        run(Command::new(&self.uv)
+            .args([
+                "tool",
+                "run",
+                "--from",
+                "ty==1.4.0",
+                "ty",
+                "check",
+                "--python",
+            ])
+            .arg(&self.venv)
+            .arg(target)
+            .current_dir(dir));
+    }
+}
+
+/// Node, with tsc from the dev dependencies of runtimes/typescript.
+pub struct Node {
+    /// The `node` binary.
+    pub bin: PathBuf,
+    /// A PATH with node first.
+    pub path: String,
+    runtime: PathBuf,
+}
+
+impl Node {
+    pub fn new() -> Self {
+        let npm = tool("npm", ".local/node/bin");
+        let node_bin = npm.parent().map(Path::to_path_buf).unwrap_or_default();
+        let path = format!(
+            "{}:{}",
+            node_bin.display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        let runtime = root().join("runtimes/typescript");
+        if !runtime.join("node_modules").exists() {
+            run(Command::new(&npm)
+                .args(["ci", "--silent", "--no-audit", "--no-fund"])
+                .current_dir(&runtime)
+                .env("PATH", &path));
+        }
+        Self {
+            bin: node_bin.join("node"),
+            path,
+            runtime,
+        }
+    }
+
+    /// Compile the TypeScript in `root/<sources>` to `root/dist`, as an ES
+    /// module project. With `node_modules`, the project sees `ws` and the
+    /// Node types of the runtime's dev dependencies.
+    pub fn tsc(&self, root: &Path, sources: &str, node_modules: bool) {
+        let modules = root.join("node_modules");
+        let _ = std::fs::remove_file(&modules);
+        let _ = std::fs::remove_dir_all(&modules);
+        let types = if node_modules {
+            std::os::unix::fs::symlink(self.runtime.join("node_modules"), &modules).unwrap();
+            "\n    \"types\": [\"node\"],"
+        } else {
+            ""
+        };
+        std::fs::write(
+            root.join("package.json"),
+            r#"{ "type": "module", "private": true }"#,
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("tsconfig.json"),
+            format!(
+                r#"{{
+  "compilerOptions": {{
+    "strict": true,
+    "target": "es2022",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "lib": ["es2022", "dom"],{types}
+    "outDir": "dist",
+    "rootDir": "{sources}",
+    "skipLibCheck": true
+  }},
+  "include": ["{sources}"]
+}}"#
+            ),
+        )
+        .unwrap();
+        run(Command::new(self.runtime.join("node_modules/.bin/tsc"))
+            .args(["-p", "."])
+            .current_dir(root)
+            .env("PATH", &self.path));
+    }
+}
+
+/// The code blocks of a language in docs/clients.md: the line of the fence,
+/// and the code. `package` picks the blocks after a `<!-- check: NAME -->`
+/// line; `None` picks the blocks with no mark. A block after
+/// `<!-- no-check -->` is never given.
+pub fn doc_blocks(lang: &str, package: Option<&str>) -> Vec<(usize, String)> {
+    let doc = std::fs::read_to_string(root().join("docs/clients.md")).unwrap();
+    let lines: Vec<&str> = doc.lines().collect();
+    let fence = format!("```{lang}");
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < lines.len() {
+        if lines[i].trim_end() == fence {
+            let mark = if i > 0 { lines[i - 1].trim() } else { "" };
+            let wanted = match package {
+                Some(name) => mark == format!("<!-- check: {name} -->"),
+                None => mark != "<!-- no-check -->" && !mark.starts_with("<!-- check:"),
+            };
+            let start = i;
+            let mut code = String::new();
+            i += 1;
+            while lines[i].trim_end() != "```" {
+                code.push_str(lines[i]);
+                code.push('\n');
+                i += 1;
+            }
+            if wanted {
+                out.push((start + 1, code));
+            }
+        }
+        i += 1;
+    }
+    assert!(
+        !out.is_empty(),
+        "no {lang} blocks for {package:?} in docs/clients.md"
+    );
+    out
+}

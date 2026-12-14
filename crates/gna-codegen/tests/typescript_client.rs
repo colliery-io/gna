@@ -3,7 +3,7 @@
 
 mod common;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 use gna_codegen::package::{File, PackageOptions};
@@ -28,13 +28,6 @@ fn typescript_client_of_each_corpus_document() {
             .collect();
         insta::assert_snapshot!(shown);
     });
-}
-
-fn node_tool(name: &str) -> PathBuf {
-    let local = Path::new(&std::env::var("HOME").unwrap())
-        .join(".local/node/bin")
-        .join(name);
-    if local.exists() { local } else { name.into() }
 }
 
 /// Every generated package compiles with `tsc --strict` on its own: it
@@ -96,7 +89,7 @@ fn typescript_packages_pass_tsc_strict() {
 }"#,
     )
     .unwrap();
-    let out = Command::new(node_tool("npx"))
+    let out = Command::new(common::node_tool("npx"))
         .args(["--yes", "-p", "typescript@5", "tsc", "-p", "."])
         .current_dir(&root)
         .output()

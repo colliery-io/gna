@@ -3,8 +3,6 @@
 
 mod common;
 
-use std::process::Command;
-
 use gna_codegen::package::PackageOptions;
 
 const DRIVER: &str = r#"
@@ -73,30 +71,14 @@ async fn every_corpus_channel_round_trips_in_python() {
             name: Some(doc.module.clone()),
             ..Default::default()
         };
-        for file in gna_codegen::python::package(&doc.ir, &doc.model, &options) {
-            let Some(rel) = file.path.strip_prefix("src/") else {
-                continue;
-            };
-            let target = pkgs.join(rel);
-            std::fs::create_dir_all(target.parent().unwrap()).unwrap();
-            std::fs::write(target, file.contents).unwrap();
-        }
+        common::write_modules(
+            &pkgs,
+            gna_codegen::python::package(&doc.ir, &doc.model, &options),
+        );
     }
     std::fs::write(pkgs.join("driver.py"), DRIVER).unwrap();
 
-    let uv = common::tool("uv", ".local/bin");
-    let venv = root.join(".venv");
-    // A new venv each run: one from a cache can point at an interpreter
-    // that is gone (GNA-T-0043).
-    let _ = std::fs::remove_dir_all(&venv);
-    common::run(Command::new(&uv).args(["venv", "--quiet"]).arg(&venv));
-    common::run(
-        Command::new(&uv)
-            .args(["pip", "install", "--quiet", "--python"])
-            .arg(venv.join("bin/python"))
-            .arg("pydantic>=2.12")
-            .arg("websockets>=14"),
-    );
+    let python = common::Python::new(&root);
 
     let mut mocks = Vec::new();
     let mut specs = Vec::new();
@@ -112,7 +94,7 @@ async fn every_corpus_channel_round_trips_in_python() {
     }
     let spec_file = root.join("specs.json");
     std::fs::write(&spec_file, serde_json::to_string(&specs).unwrap()).unwrap();
-    let out = tokio::process::Command::new(venv.join("bin/python"))
+    let out = tokio::process::Command::new(python.bin())
         .arg("driver.py")
         .arg(&spec_file)
         .current_dir(&pkgs)

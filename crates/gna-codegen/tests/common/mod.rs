@@ -87,3 +87,67 @@ pub fn module_name(path: &Path) -> String {
     name.insert_str(0, "d_");
     name
 }
+
+// Tools that the tests of generated code share (GNA-T-0101).
+
+/// Run a command; panic with its output when it fails.
+pub fn run(cmd: &mut std::process::Command) -> String {
+    let out = cmd.output().unwrap_or_else(|e| panic!("{cmd:?}: {e}"));
+    let text = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.status.success(), "{cmd:?} failed:\n{text}");
+    text
+}
+
+/// `uv`, from PATH or `~/.local/bin`.
+pub fn uv() -> PathBuf {
+    let on_path = std::process::Command::new("uv").arg("--version").output();
+    if on_path.is_ok_and(|o| o.status.success()) {
+        return "uv".into();
+    }
+    Path::new(&std::env::var("HOME").unwrap()).join(".local/bin/uv")
+}
+
+/// A command of Node (`node`, `npm`), from `~/.local/node/bin` or PATH.
+pub fn node_tool(name: &str) -> PathBuf {
+    let local = Path::new(&std::env::var("HOME").unwrap())
+        .join(".local/node/bin")
+        .join(name);
+    if local.exists() { local } else { name.into() }
+}
+
+/// A new venv in `root` with pydantic, and websockets when asked: `uv` and
+/// the venv. It is made again each run: one from a cache can point at an
+/// interpreter that is gone (GNA-T-0043).
+pub fn python_venv(root: &Path, websockets: bool) -> (PathBuf, PathBuf) {
+    let uv = uv();
+    let venv = root.join(".venv");
+    let _ = std::fs::remove_dir_all(&venv);
+    run(std::process::Command::new(&uv)
+        .args(["venv", "--quiet"])
+        .arg(&venv));
+    let mut install = std::process::Command::new(&uv);
+    install
+        .args(["pip", "install", "--quiet", "--python"])
+        .arg(venv.join("bin/python"))
+        .arg("pydantic>=2.12");
+    if websockets {
+        install.arg("websockets>=14");
+    }
+    run(&mut install);
+    (uv, venv)
+}
+
+/// Write the files of a generated package under `root`, in place of what
+/// is there.
+pub fn write_package(root: &Path, files: &[gna_codegen::package::File]) {
+    let _ = std::fs::remove_dir_all(root);
+    for file in files {
+        let path = root.join(&file.path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, &file.contents).unwrap();
+    }
+}

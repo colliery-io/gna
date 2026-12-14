@@ -3,8 +3,6 @@
 
 mod common;
 
-use std::process::Command;
-
 use gna_codegen::package::PackageOptions;
 
 const DRIVER: &str = r#"
@@ -84,54 +82,10 @@ async fn every_corpus_channel_round_trips_in_typescript() {
     }
 
     // tsc comes from the runtime's dev dependencies. The packages carry their
-    // own runtime (GNA-A-0004).
-    let npm = common::tool("npm", ".local/node/bin");
-    let node_bin = npm.parent().map(|p| p.to_path_buf()).unwrap_or_default();
-    let path_env = format!(
-        "{}:{}",
-        node_bin.display(),
-        std::env::var("PATH").unwrap_or_default()
-    );
-    let runtime = common::root().join("runtimes/typescript");
-    if !runtime.join("node_modules").exists() {
-        common::run(
-            Command::new(&npm)
-                .args(["ci", "--silent", "--no-audit", "--no-fund"])
-                .current_dir(&runtime)
-                .env("PATH", &path_env),
-        );
-    }
-    let _ = std::fs::remove_dir_all(root.join("node_modules"));
-
-    std::fs::write(
-        root.join("package.json"),
-        r#"{ "type": "module", "private": true }"#,
-    )
-    .unwrap();
-    std::fs::write(
-        root.join("tsconfig.json"),
-        r#"{
-  "compilerOptions": {
-    "strict": true,
-    "target": "es2022",
-    "module": "nodenext",
-    "moduleResolution": "nodenext",
-    "lib": ["es2022", "dom"],
-    "outDir": "dist",
-    "rootDir": "pkgs",
-    "skipLibCheck": true
-  },
-  "include": ["pkgs"]
-}"#,
-    )
-    .unwrap();
+    // own runtime (GNA-A-0004), so the project needs no node_modules.
     std::fs::write(root.join("driver.mjs"), DRIVER).unwrap();
-    common::run(
-        Command::new(runtime.join("node_modules/.bin/tsc"))
-            .args(["-p", "."])
-            .current_dir(&root)
-            .env("PATH", &path_env),
-    );
+    let node = common::Node::new();
+    node.tsc(&root, "pkgs", false);
 
     let mut mocks = Vec::new();
     let mut specs = Vec::new();
@@ -147,11 +101,11 @@ async fn every_corpus_channel_round_trips_in_typescript() {
     }
     let spec_file = root.join("specs.json");
     std::fs::write(&spec_file, serde_json::to_string(&specs).unwrap()).unwrap();
-    let out = tokio::process::Command::new(node_bin.join("node"))
+    let out = tokio::process::Command::new(&node.bin)
         .arg("driver.mjs")
         .arg(&spec_file)
         .current_dir(&root)
-        .env("PATH", &path_env)
+        .env("PATH", &node.path)
         .output()
         .await
         .unwrap();
