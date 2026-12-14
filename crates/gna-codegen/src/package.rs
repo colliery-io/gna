@@ -182,6 +182,42 @@ pub(crate) fn package_name(title: &str, sep: char) -> String {
     }
 }
 
+// Lookups that the client view of each language shares (GNA-T-0102).
+
+/// The channels that get a client: those with messages.
+pub(crate) fn client_channels(
+    model: &crate::model::Model,
+) -> impl Iterator<Item = &crate::model::ChannelModel> {
+    model
+        .channels
+        .iter()
+        .filter(|c| c.inbound.is_some() || c.outbound.is_some())
+}
+
+/// The outbound union type of a channel, when it has one.
+pub(crate) fn outbound_union<'m>(
+    model: &'m crate::model::Model,
+    channel: &crate::model::ChannelModel,
+) -> Option<&'m crate::model::TypeDef> {
+    let name = channel.outbound.as_ref()?;
+    model
+        .types
+        .iter()
+        .find(|d| &d.name == name)
+        .filter(|d| matches!(d.body, crate::model::TypeBody::Tagged { .. }))
+}
+
+/// The description of a channel in the document.
+pub(crate) fn channel_description<'a>(
+    ir: &'a Ir,
+    channel: &crate::model::ChannelModel,
+) -> Option<&'a str> {
+    ir.channels
+        .iter()
+        .find(|c| c.name == channel.name)
+        .and_then(|c| c.description.as_deref())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

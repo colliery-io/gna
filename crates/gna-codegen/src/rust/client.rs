@@ -1,6 +1,6 @@
 //! The client module of the SDK: `client.rs`.
 
-use crate::model::{Model, TypeBody, TypeDef};
+use crate::model::{ChannelModel, Model, TypeBody, TypeDef};
 use crate::templates::{Lang, TemplateError, Templates};
 use heck::ToSnakeCase;
 use serde::Serialize;
@@ -100,143 +100,152 @@ pub fn client_with(
     // The names of this language (GNA-T-0059).
     let renamed = model.for_lang(Lang::Rust).0;
     let model = &renamed;
-    let mut clients = Vec::new();
-    for channel in &model.channels {
-        if channel.inbound.is_none() && channel.outbound.is_none() {
-            continue;
-        }
-        let name = channel
+    let clients: Vec<ClientView> = crate::package::client_channels(model)
+        .map(|channel| client_view(ir, model, channel))
+        .collect();
+    let (servers, server_functions) = server_views(ir);
+    templates.render(
+        "client.rs.j2",
+        minijinja::context! {
+            title => ir.info.title.lines().next().unwrap_or_default(),
+            version => &ir.info.version,
+            servers,
+            server_functions,
+            clients,
+            auth => rust_auth(ir),
+        },
+    )
+}
+
+/// The view of one channel's client.
+fn client_view(ir: &gna_ir::Ir, model: &Model, channel: &ChannelModel) -> ClientView {
+    let sends = sends(model, channel);
+    let requests = requests(channel, &sends);
+    let address = channel.address.clone();
+    let (binary, binary_variants) = binary_mode(model, channel.outbound.as_ref());
+    ClientView {
+        name: channel
             .client_name
             .clone()
-            .expect("a channel with messages has a client");
-        let address = channel.address.clone();
-        let mut used_params = HashSet::new();
-        let params = address
-            .as_deref()
-            .map(crate::package::address_params)
-            .unwrap_or_default()
-            .into_iter()
-            .map(|p| {
-                let mut rust = unique_field(&p, &mut used_params);
-                if rust == "server" {
-                    rust = "server_".into();
-                }
-                (rust, format!("{:?}", format!("{{{p}}}")))
-            })
-            .collect();
-        let sends = match channel
+            .expect("a channel with messages has a client"),
+        channel: channel.name.clone(),
+        doc: doc_lines(crate::package::channel_description(ir, channel)),
+        path: format!("{:?}", address.as_deref().unwrap_or("")),
+        params: params(channel),
+        address,
+        inbound: channel
+            .inbound
+            .clone()
+            .unwrap_or_else(|| "serde_json::Value".into()),
+        outbound: channel
             .outbound
-            .as_ref()
-            .and_then(|n| model.types.iter().find(|d| &d.name == n))
-        {
-            Some(TypeDef {
-                body: TypeBody::Tagged { variants, .. },
-                ..
-            }) => {
-                let mut used = HashSet::new();
-                variants
-                    .iter()
-                    .map(|v| SendView {
-                        method: unique_field(
-                            &format!("send_{}", v.name.to_snake_case()),
-                            &mut used,
-                        ),
-                        variant: v.name.clone(),
-                        ty: v.ty.as_ref().map(ty),
-                    })
-                    .collect()
-            }
-            _ => Vec::new(),
-        };
-        let mut used_requests = HashSet::new();
-        let requests = channel
-            .requests
+            .clone()
+            .unwrap_or_else(|| "serde_json::Value".into()),
+        has_inbound: channel.inbound.is_some(),
+        has_outbound: channel.outbound.is_some(),
+        sends,
+        requests,
+        stop_codes: channel.stop_close_codes.clone(),
+        end_codes: channel.end_close_codes.clone(),
+        max_message_bytes: channel.max_message_bytes,
+        binary,
+        binary_patterns: binary_variants
             .iter()
-            .filter_map(|r| {
-                let send = sends.iter().find(|s| s.variant == r.variant)?;
-                Some(RequestView {
-                    method: unique_field(
-                        &format!("request_{}", r.variant.to_snake_case()),
-                        &mut used_requests,
-                    ),
-                    variant: r.variant.clone(),
-                    ty: send.ty.clone(),
-                    reply: r.reply.clone(),
-                    request: format!("{:?}", r.request_pointer),
-                    reply_pointer: format!("{:?}", r.reply_pointer),
-                    pointer: r.request_pointer.clone(),
-                    string_id: r.string_id,
-                    fifo: r.fifo,
-                    fifo_tag: r.reply_tag.as_ref().map(|t| format!("{t:?}")),
-                    fifo_values: r.reply_tag_values.iter().map(|v| v.to_string()).collect(),
-                })
+            .map(|v| {
+                let out = channel.outbound.as_deref().unwrap_or_default();
+                if v.ty.is_some() {
+                    format!("{out}::{}(_)", v.name)
+                } else {
+                    format!("{out}::{}", v.name)
+                }
             })
-            .collect();
-        let description = ir
-            .channels
-            .iter()
-            .find(|c| c.name == channel.name)
-            .and_then(|c| c.description.as_deref());
-        clients.push(ClientView {
-            name,
-            channel: channel.name.clone(),
-            doc: doc_lines(description),
-            path: format!("{:?}", address.as_deref().unwrap_or("")),
-            address,
-            params,
-            inbound: channel
-                .inbound
-                .clone()
-                .unwrap_or_else(|| "serde_json::Value".into()),
-            outbound: channel
-                .outbound
-                .clone()
-                .unwrap_or_else(|| "serde_json::Value".into()),
-            has_inbound: channel.inbound.is_some(),
-            has_outbound: channel.outbound.is_some(),
-            sends,
-            requests,
-            stop_codes: channel.stop_close_codes.clone(),
-            end_codes: channel.end_close_codes.clone(),
-            max_message_bytes: channel.max_message_bytes,
-            binary: binary_mode(model, channel.outbound.as_ref()).0,
-            binary_patterns: binary_mode(model, channel.outbound.as_ref())
-                .1
-                .iter()
-                .map(|v| {
-                    let out = channel.outbound.as_deref().unwrap_or_default();
-                    if v.ty.is_some() {
-                        format!("{out}::{}(_)", v.name)
-                    } else {
-                        format!("{out}::{}", v.name)
-                    }
-                })
-                .collect(),
-        });
+            .collect(),
     }
+}
+
+/// The parameters of the channel address: `(rust name, "{placeholder}" literal)`.
+fn params(channel: &ChannelModel) -> Vec<(String, String)> {
+    let mut used = HashSet::new();
+    channel
+        .address
+        .as_deref()
+        .map(crate::package::address_params)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|p| {
+            let mut rust = unique_field(&p, &mut used);
+            if rust == "server" {
+                rust = "server_".into();
+            }
+            (rust, format!("{:?}", format!("{{{p}}}")))
+        })
+        .collect()
+}
+
+/// A `send_x` method for each outbound message.
+fn sends(model: &Model, channel: &ChannelModel) -> Vec<SendView> {
+    let Some(TypeDef {
+        body: TypeBody::Tagged { variants, .. },
+        ..
+    }) = crate::package::outbound_union(model, channel)
+    else {
+        return Vec::new();
+    };
+    let mut used = HashSet::new();
+    variants
+        .iter()
+        .map(|v| SendView {
+            method: unique_field(&format!("send_{}", v.name.to_snake_case()), &mut used),
+            variant: v.name.clone(),
+            ty: v.ty.as_ref().map(ty),
+        })
+        .collect()
+}
+
+/// A `request_x` method for each request of the channel (GNA-T-0085).
+fn requests(channel: &ChannelModel, sends: &[SendView]) -> Vec<RequestView> {
+    let mut used = HashSet::new();
+    channel
+        .requests
+        .iter()
+        .filter_map(|r| {
+            let send = sends.iter().find(|s| s.variant == r.variant)?;
+            Some(RequestView {
+                method: unique_field(&format!("request_{}", r.variant.to_snake_case()), &mut used),
+                variant: r.variant.clone(),
+                ty: send.ty.clone(),
+                reply: r.reply.clone(),
+                request: format!("{:?}", r.request_pointer),
+                reply_pointer: format!("{:?}", r.reply_pointer),
+                pointer: r.request_pointer.clone(),
+                string_id: r.string_id,
+                fifo: r.fifo,
+                fifo_tag: r.reply_tag.as_ref().map(|t| format!("{t:?}")),
+                fifo_values: r.reply_tag_values.iter().map(|v| v.to_string()).collect(),
+            })
+        })
+        .collect()
+}
+
+/// The server constants `(NAME, "url" literal)`, and a URL function for each
+/// server with variables (GNA-T-0090).
+fn server_views(ir: &gna_ir::Ir) -> (Vec<(String, String)>, Vec<ServerFnView>) {
     let mut used_consts = HashSet::new();
     let mut used_fns = HashSet::new();
-    let mut servers: Vec<(String, String)> = Vec::new();
-    let mut server_functions: Vec<ServerFnView> = Vec::new();
+    let mut servers = Vec::new();
+    let mut functions = Vec::new();
     for server in crate::package::ws_servers(ir) {
         if let Some(url) = &server.constant {
-            let mut c = heck::ToShoutySnakeCase::to_shouty_snake_case(server.name.as_str());
-            if c.is_empty() || !c.starts_with(|ch: char| ch.is_ascii_alphabetic()) {
-                c = format!("SERVER_{c}");
-            }
-            let mut unique = c.clone();
-            let mut n = 2;
-            while !used_consts.insert(unique.clone()) {
-                unique = format!("{c}_{n}");
-                n += 1;
-            }
-            servers.push((unique, format!("{url:?}")));
+            servers.push((
+                server_const(&server.name, &mut used_consts),
+                format!("{url:?}"),
+            ));
         }
         if server.variables.is_empty() {
             continue;
         }
         let mut used_params = HashSet::new();
-        server_functions.push(ServerFnView {
+        functions.push(ServerFnView {
             name: unique_field(&server.name, &mut used_fns),
             server: server.name.clone(),
             url: format!("{:?}", server.template),
@@ -253,17 +262,22 @@ pub fn client_with(
                 .collect(),
         });
     }
-    templates.render(
-        "client.rs.j2",
-        minijinja::context! {
-            title => ir.info.title.lines().next().unwrap_or_default(),
-            version => &ir.info.version,
-            servers,
-            server_functions,
-            clients,
-            auth => rust_auth(ir),
-        },
-    )
+    (servers, functions)
+}
+
+/// The constant name of a server: `SHOUTY_SNAKE`, unique.
+fn server_const(name: &str, used: &mut HashSet<String>) -> String {
+    let mut base = heck::ToShoutySnakeCase::to_shouty_snake_case(name);
+    if base.is_empty() || !base.starts_with(|ch: char| ch.is_ascii_alphabetic()) {
+        base = format!("SERVER_{base}");
+    }
+    let mut unique = base.clone();
+    let mut n = 2;
+    while !used.insert(unique.clone()) {
+        unique = format!("{base}_{n}");
+        n += 1;
+    }
+    unique
 }
 
 /// A URL helper of a server with variables (GNA-T-0090).

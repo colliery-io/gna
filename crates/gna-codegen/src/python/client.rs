@@ -1,6 +1,6 @@
 //! The client module of the SDK: `client.py`.
 
-use crate::model::{Model, TypeBody, TypeDef};
+use crate::model::{ChannelModel, Model, TypeBody, TypeDef};
 use crate::templates::{Lang, TemplateError, Templates};
 use heck::ToSnakeCase;
 use serde::Serialize;
@@ -114,156 +114,167 @@ pub fn client_with(
     // The names of this language (GNA-T-0059).
     let renamed = model.for_lang(Lang::Python).0;
     let model = &renamed;
-    let mut clients = Vec::new();
-    for channel in &model.channels {
-        if channel.inbound.is_none() && channel.outbound.is_none() {
-            continue;
-        }
-        let name = channel
+    let clients: Vec<ClientView> = crate::package::client_channels(model)
+        .map(|channel| client_view(ir, model, channel))
+        .collect();
+    let (servers, server_functions) = server_views(ir);
+    templates.render(
+        "client.py.j2",
+        minijinja::context! {
+            title => py_doc(line(&ir.info.title)),
+            version => py_doc(&ir.info.version),
+            servers,
+            server_functions,
+            clients,
+            auth => python_auth(ir),
+        },
+    )
+}
+
+/// The view of one channel's client.
+fn client_view(ir: &gna_ir::Ir, model: &Model, channel: &ChannelModel) -> ClientView {
+    let snake = channel.type_name.to_snake_case();
+    let sends = sends(model, channel);
+    let requests = requests(channel, &sends, &snake);
+    let (binary, binary_variants) = crate::rust::binary_mode(model, channel.outbound.as_ref());
+    let binary_tag = outbound_tag(model, channel.outbound.as_ref()).map(|t| py_str(&t));
+    let binary_tags: Vec<String> = binary_variants
+        .iter()
+        .filter_map(|v| v.tag_value.as_ref().map(py_value))
+        .collect();
+    // The Python expression that says whether `value` goes in a binary frame.
+    let binary_expr = match (binary, &binary_tag) {
+        ("all", _) => "True".into(),
+        ("some", Some(tag)) => format!(
+            "isinstance(value, dict) and value.get({tag}) in ({},)",
+            binary_tags.join(", ")
+        ),
+        _ => "False".into(),
+    };
+    ClientView {
+        snake,
+        name: channel
             .client_name
             .clone()
-            .expect("a channel with messages has a client");
-        let mut used_params: HashSet<String> = ["server", "cls", "options", "config"]
-            .into_iter()
-            .map(String::from)
-            .collect();
-        let params = channel
-            .address
-            .as_deref()
-            .map(crate::package::address_params)
-            .unwrap_or_default()
-            .into_iter()
-            .map(|p| {
-                (
-                    unique_field(&p, &mut used_params),
-                    py_str(&format!("{{{p}}}")),
-                )
-            })
-            .collect();
-        let sends = match channel
-            .outbound
-            .as_ref()
-            .and_then(|n| model.types.iter().find(|d| &d.name == n))
-        {
-            Some(TypeDef {
-                body:
-                    TypeBody::Tagged {
-                        variants,
-                        content,
-                        tag,
-                        ..
-                    },
-                name: union,
-                ..
-            }) => {
-                let mut used: HashSet<String> =
-                    ["send", "recv", "close", "state", "url", "connect"]
-                        .into_iter()
-                        .map(String::from)
-                        .collect();
-                variants
-                    .iter()
-                    .map(|v| SendView {
-                        method: unique_field(
-                            &format!("send_{}", v.name.to_snake_case()),
-                            &mut used,
-                        ),
-                        variant: v.name.clone(),
-                        ty: v.ty.as_ref().map(annotation),
-                        make: if v.tag_value.is_some() {
-                            format!("{union}{}()", v.name)
-                        } else {
-                            "None".into()
-                        },
-                        wrap: content.as_ref().filter(|_| v.ty.is_some()).map(|content| {
-                            let mut used = HashSet::new();
-                            let _tag_field =
-                                unique_field(tag.as_deref().unwrap_or_default(), &mut used);
-                            let content_field = unique_field(content, &mut used);
-                            format!("{union}{}({content_field}=payload)", v.name)
-                        }),
-                    })
-                    .collect()
-            }
-            _ => Vec::new(),
-        };
-        let snake = channel.type_name.to_snake_case();
-        let mut used_requests = HashSet::new();
-        let requests = channel
-            .requests
-            .iter()
-            .filter_map(|r| {
-                let send = sends.iter().find(|s| s.variant == r.variant)?;
-                let method = unique_field(
-                    &format!("request_{}", r.variant.to_snake_case()),
-                    &mut used_requests,
-                );
-                Some(RequestView {
-                    adapter: format!("_{snake}_{method}_reply"),
-                    method,
-                    variant: r.variant.clone(),
-                    ty: send.ty.clone(),
-                    expr: match (&send.wrap, &send.ty) {
-                        (Some(wrap), _) => wrap.clone(),
-                        (None, Some(_)) => "payload".into(),
-                        (None, None) => send.make.clone(),
-                    },
-                    reply: r.reply.clone(),
-                    request: py_str(&r.request_pointer),
-                    reply_pointer: py_str(&r.reply_pointer),
-                    pointer: r.request_pointer.clone(),
-                    string_id: if r.string_id { "True" } else { "False" },
-                    fifo: r.fifo,
-                    fifo_tag: r
-                        .reply_tag
-                        .as_deref()
-                        .map(py_str)
-                        .unwrap_or_else(|| "None".into()),
-                    fifo_values: r.reply_tag_values.iter().map(py_value).collect(),
-                })
-            })
-            .collect();
-        let description = ir
-            .channels
-            .iter()
-            .find(|c| c.name == channel.name)
-            .and_then(|c| c.description.as_deref());
-        clients.push(ClientView {
-            snake,
-            name,
-            channel: py_doc(&channel.name),
-            doc: description.map(py_doc),
-            path: py_str(channel.address.as_deref().unwrap_or("")),
-            address: channel.address.as_deref().map(py_doc),
-            params,
-            inbound: channel.inbound.clone(),
-            outbound: channel.outbound.clone(),
-            sends,
-            requests,
-            stop_codes: channel.stop_close_codes.clone(),
-            end_codes: channel.end_close_codes.clone(),
-            max_message_bytes: channel.max_message_bytes,
-            binary: crate::rust::binary_mode(model, channel.outbound.as_ref()).0,
-            binary_tag: outbound_tag(model, channel.outbound.as_ref()).map(|t| py_str(&t)),
-            binary_tags: crate::rust::binary_mode(model, channel.outbound.as_ref())
-                .1
-                .iter()
-                .filter_map(|v| v.tag_value.as_ref().map(py_value))
-                .collect(),
-            binary_expr: String::new(),
-        });
-        let view = clients.last_mut().expect("just pushed");
-        view.binary_expr = match (view.binary, &view.binary_tag) {
-            ("all", _) => "True".into(),
-            ("some", Some(tag)) => format!(
-                "isinstance(value, dict) and value.get({tag}) in ({},)",
-                view.binary_tags.join(", ")
-            ),
-            _ => "False".into(),
-        };
+            .expect("a channel with messages has a client"),
+        channel: py_doc(&channel.name),
+        doc: crate::package::channel_description(ir, channel).map(py_doc),
+        path: py_str(channel.address.as_deref().unwrap_or("")),
+        address: channel.address.as_deref().map(py_doc),
+        params: params(channel),
+        inbound: channel.inbound.clone(),
+        outbound: channel.outbound.clone(),
+        sends,
+        requests,
+        stop_codes: channel.stop_close_codes.clone(),
+        end_codes: channel.end_close_codes.clone(),
+        max_message_bytes: channel.max_message_bytes,
+        binary,
+        binary_tag,
+        binary_tags,
+        binary_expr,
     }
-    let mut servers: Vec<(String, String)> = Vec::new();
-    let mut server_functions: Vec<ServerFnView> = Vec::new();
+}
+
+/// The parameters of the channel address: `(python name, "{placeholder}" literal)`.
+fn params(channel: &ChannelModel) -> Vec<(String, String)> {
+    let mut used: HashSet<String> = ["server", "cls", "options", "config"]
+        .into_iter()
+        .map(String::from)
+        .collect();
+    channel
+        .address
+        .as_deref()
+        .map(crate::package::address_params)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|p| (unique_field(&p, &mut used), py_str(&format!("{{{p}}}"))))
+        .collect()
+}
+
+/// A `send_x` method for each outbound message.
+fn sends(model: &Model, channel: &ChannelModel) -> Vec<SendView> {
+    let Some(TypeDef {
+        body:
+            TypeBody::Tagged {
+                variants,
+                content,
+                tag,
+                ..
+            },
+        name: union,
+        ..
+    }) = crate::package::outbound_union(model, channel)
+    else {
+        return Vec::new();
+    };
+    let mut used: HashSet<String> = ["send", "recv", "close", "state", "url", "connect"]
+        .into_iter()
+        .map(String::from)
+        .collect();
+    variants
+        .iter()
+        .map(|v| SendView {
+            method: unique_field(&format!("send_{}", v.name.to_snake_case()), &mut used),
+            variant: v.name.clone(),
+            ty: v.ty.as_ref().map(annotation),
+            make: if v.tag_value.is_some() {
+                format!("{union}{}()", v.name)
+            } else {
+                "None".into()
+            },
+            wrap: content.as_ref().filter(|_| v.ty.is_some()).map(|content| {
+                let mut used = HashSet::new();
+                let _tag_field = unique_field(tag.as_deref().unwrap_or_default(), &mut used);
+                let content_field = unique_field(content, &mut used);
+                format!("{union}{}({content_field}=payload)", v.name)
+            }),
+        })
+        .collect()
+}
+
+/// A `request_x` method for each request of the channel (GNA-T-0085).
+/// `snake` is the channel name in snake case, for the reply adapters.
+fn requests(channel: &ChannelModel, sends: &[SendView], snake: &str) -> Vec<RequestView> {
+    let mut used = HashSet::new();
+    channel
+        .requests
+        .iter()
+        .filter_map(|r| {
+            let send = sends.iter().find(|s| s.variant == r.variant)?;
+            let method = unique_field(&format!("request_{}", r.variant.to_snake_case()), &mut used);
+            Some(RequestView {
+                adapter: format!("_{snake}_{method}_reply"),
+                method,
+                variant: r.variant.clone(),
+                ty: send.ty.clone(),
+                expr: match (&send.wrap, &send.ty) {
+                    (Some(wrap), _) => wrap.clone(),
+                    (None, Some(_)) => "payload".into(),
+                    (None, None) => send.make.clone(),
+                },
+                reply: r.reply.clone(),
+                request: py_str(&r.request_pointer),
+                reply_pointer: py_str(&r.reply_pointer),
+                pointer: r.request_pointer.clone(),
+                string_id: if r.string_id { "True" } else { "False" },
+                fifo: r.fifo,
+                fifo_tag: r
+                    .reply_tag
+                    .as_deref()
+                    .map(py_str)
+                    .unwrap_or_else(|| "None".into()),
+                fifo_values: r.reply_tag_values.iter().map(py_value).collect(),
+            })
+        })
+        .collect()
+}
+
+/// The `SERVERS` entries `("name" literal, "url" literal)`, and a URL
+/// function for each server with variables (GNA-T-0090).
+fn server_views(ir: &gna_ir::Ir) -> (Vec<(String, String)>, Vec<ServerFnView>) {
+    let mut servers = Vec::new();
+    let mut functions = Vec::new();
     let mut used_fns = HashSet::new();
     for server in crate::package::ws_servers(ir) {
         if let Some(url) = &server.constant {
@@ -273,7 +284,7 @@ pub fn client_with(
             continue;
         }
         let mut used_params = HashSet::new();
-        server_functions.push(ServerFnView {
+        functions.push(ServerFnView {
             name: unique_field(&format!("server_{}", server.name), &mut used_fns),
             server: server.name.clone(),
             url: py_str(&server.template),
@@ -292,17 +303,7 @@ pub fn client_with(
                 .collect(),
         });
     }
-    templates.render(
-        "client.py.j2",
-        minijinja::context! {
-            title => py_doc(line(&ir.info.title)),
-            version => py_doc(&ir.info.version),
-            servers,
-            server_functions,
-            clients,
-            auth => python_auth(ir),
-        },
-    )
+    (servers, functions)
 }
 
 #[derive(Serialize)]
