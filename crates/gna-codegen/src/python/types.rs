@@ -1,6 +1,6 @@
 //! The types module of the SDK: `types.py`.
 
-use crate::model::{Field, Model, TypeBody, TypeDef, TypeRef};
+use crate::model::{Field, Model, TypeBody, TypeDef, TypeRef, Variant};
 use crate::templates::{Lang, TemplateError, Templates};
 use heck::ToSnakeCase;
 use serde::Serialize;
@@ -118,7 +118,7 @@ pub(super) fn emit(
     aliases: &mut Vec<Alias>,
 ) {
     let doc = def.doc.as_deref().map(py_doc);
-    match &def.body {
+    let (value, discriminator, uses) = match &def.body {
         TypeBody::Struct { fields, extra } => {
             let names = &field_names[&def.name];
             classes.push(Class {
@@ -127,11 +127,10 @@ pub(super) fn emit(
                 extra_allow: extra.is_some(),
                 fields: fields.iter().map(|f| field(f, &names[&f.name])).collect(),
             });
+            return;
         }
-        TypeBody::StringEnum { values } => aliases.push(Alias {
-            name: def.name.clone(),
-            doc,
-            value: format!(
+        TypeBody::StringEnum { values } => (
+            format!(
                 "Literal[{}]",
                 values
                     .iter()
@@ -139,19 +138,13 @@ pub(super) fn emit(
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
-            discriminator: None,
-            uses: Vec::new(),
-        }),
+            None,
+            Vec::new(),
+        ),
         TypeBody::Alias { target } => {
             let mut uses = Vec::new();
             names_in(target, &mut uses);
-            aliases.push(Alias {
-                name: def.name.clone(),
-                doc,
-                value: annotation(target),
-                discriminator: None,
-                uses,
-            });
+            (annotation(target), None, uses)
         }
         TypeBody::Untagged { variants } => {
             let mut uses = Vec::new();
@@ -165,13 +158,7 @@ pub(super) fn emit(
                     None => "None".into(),
                 })
                 .collect();
-            aliases.push(Alias {
-                name: def.name.clone(),
-                doc,
-                value: members.join(" | "),
-                discriminator: None,
-                uses,
-            });
+            (members.join(" | "), None, uses)
         }
         TypeBody::Tagged {
             tag,
@@ -179,151 +166,196 @@ pub(super) fn emit(
             unknown,
             content,
         } => {
-            let unknown_class = format!("{}{unknown}", def.name);
-            classes.push(Class {
-                name: unknown_class.clone(),
-                doc: Some(py_doc(&format!(
-                    "A message of `{}` that this SDK does not know. Its fields are kept as they came.",
-                    def.name
-                ))),
-                extra_allow: true,
-                fields: Vec::new(),
-            });
-            let mut uses = vec![unknown_class.clone()];
-            let mut members = Vec::new();
-            for v in variants {
-                let member = match &v.ty {
-                    // Adjacent tagging: an envelope model with the tag and
-                    // the content.
-                    Some(t) if content.is_some() => {
-                        names_in(t, &mut uses);
-                        let class = format!("{}{}", def.name, v.name);
-                        let (tag, value, content) = (
-                            tag.as_deref().unwrap_or_default(),
-                            v.tag_value.clone().unwrap_or_default(),
-                            content.as_deref().unwrap_or_default(),
-                        );
-                        let mut used = HashSet::new();
-                        let tag_field = unique_field(tag, &mut used);
-                        let content_field = unique_field(content, &mut used);
-                        classes.push(Class {
-                            name: class.clone(),
-                            doc: None,
-                            extra_allow: false,
-                            fields: vec![
-                                PyField {
-                                    default: Some(with_alias(&py_value(&value), tag, &tag_field)),
-                                    name: tag_field,
-                                    annotation: format!("Literal[{}]", py_value(&value)),
-                                    doc: None,
-                                },
-                                PyField {
-                                    default: (content_field != content)
-                                        .then(|| format!("Field(alias={})", py_str(content))),
-                                    name: content_field,
-                                    annotation: annotation(t),
-                                    doc: None,
-                                },
-                            ],
-                        });
-                        uses.push(class.clone());
-                        class
-                    }
-                    Some(t) => {
-                        names_in(t, &mut uses);
-                        annotation(t)
-                    }
-                    None => {
-                        // A message with no payload: a model with the tag only.
-                        let class = format!("{}{}", def.name, v.name);
-                        classes.push(Class {
-                            name: class.clone(),
-                            doc: None,
-                            extra_allow: false,
-                            fields: match (tag, &v.tag_value) {
-                                (Some(tag), Some(value)) => vec![PyField {
-                                    name: unique_field(tag, &mut HashSet::new()),
-                                    annotation: format!("Literal[{}]", py_value(value)),
-                                    default: Some(with_alias(
-                                        &py_value(value),
-                                        tag,
-                                        &unique_field(tag, &mut HashSet::new()),
-                                    )),
-                                    doc: None,
-                                }],
-                                _ => Vec::new(),
-                            },
-                        });
-                        uses.push(class.clone());
-                        class
-                    }
-                };
-                members.push((member, v.tag_value.clone()));
-            }
-            let (value, discriminator) = match tag {
-                Some(tag) => {
-                    let attr = variants
-                        .iter()
-                        .find_map(|v| match &v.ty {
-                            Some(TypeRef::Named(n)) => field_names.get(n).and_then(|m| m.get(tag)),
-                            _ => None,
-                        })
-                        .cloned()
-                        .unwrap_or_else(|| unique_field(tag, &mut HashSet::new()));
-                    let function = format!("_{}_tag", def.name.to_snake_case());
-                    let mut parts: Vec<String> = members
-                        .iter()
-                        .map(|(m, value)| {
-                            format!(
-                                "Annotated[{m}, Tag({})]",
-                                py_str(&tag_key(
-                                    value.as_ref().expect("a tagged member has a value")
-                                ))
-                            )
-                        })
-                        .collect();
-                    parts.push(format!(
-                        "Annotated[{unknown_class}, Tag({})]",
-                        py_str(UNKNOWN_TAG)
-                    ));
-                    let known = members
-                        .iter()
-                        .map(|(_, v)| py_str(&tag_key(v.as_ref().expect("a value"))))
-                        .collect();
-                    (
-                        format!(
-                            "Annotated[\n    {},\n    Discriminator({function}),\n]",
-                            parts.join("\n    | ")
-                        ),
-                        Some(DiscriminatorFn {
-                            name: function,
-                            json_tag: py_str(tag),
-                            attr_tag: py_str(&attr),
-                            known,
-                        }),
-                    )
-                }
-                None => {
-                    let mut parts: Vec<String> = members.into_iter().map(|(m, _)| m).collect();
-                    parts.push(unknown_class);
-                    (
-                        format!(
-                            "Annotated[{}, Field(union_mode=\"left_to_right\")]",
-                            parts.join(" | ")
-                        ),
-                        None,
-                    )
-                }
+            let union = Tagged {
+                name: &def.name,
+                tag: tag.as_deref(),
+                variants,
+                content: content.as_deref(),
+                unknown_class: format!("{}{unknown}", def.name),
             };
-            aliases.push(Alias {
-                name: def.name.clone(),
-                doc,
-                value,
-                discriminator,
-                uses,
-            });
+            tagged(&union, field_names, classes)
         }
-    }
+    };
+    aliases.push(Alias {
+        name: def.name.clone(),
+        doc,
+        value,
+        discriminator,
+        uses,
+    });
+}
+
+/// A tagged union of the model, for its emit functions.
+struct Tagged<'a> {
+    name: &'a str,
+    tag: Option<&'a str>,
+    variants: &'a [Variant],
+    /// Adjacent tagging: the property that holds the body.
+    content: Option<&'a str>,
+    /// The name of the model for a tag that the union does not name.
+    unknown_class: String,
+}
+
+/// A tagged union: its unknown model and its member models go to `classes`;
+/// the result is the alias value, its discriminator function, and the names
+/// that the value uses.
+fn tagged(
+    union: &Tagged<'_>,
+    field_names: &FieldNames,
+    classes: &mut Vec<Class>,
+) -> (String, Option<DiscriminatorFn>, Vec<String>) {
+    classes.push(Class {
+        name: union.unknown_class.clone(),
+        doc: Some(py_doc(&format!(
+            "A message of `{}` that this SDK does not know. Its fields are kept as they came.",
+            union.name
+        ))),
+        extra_allow: true,
+        fields: Vec::new(),
+    });
+    let mut uses = vec![union.unknown_class.clone()];
+    let members: Vec<(String, Option<Value>)> = union
+        .variants
+        .iter()
+        .map(|v| (member(union, v, classes, &mut uses), v.tag_value.clone()))
+        .collect();
+    let (value, discriminator) = match union.tag {
+        Some(tag) => {
+            let (value, function) = discriminated(union, tag, &members, field_names);
+            (value, Some(function))
+        }
+        None => {
+            let mut parts: Vec<String> = members.into_iter().map(|(m, _)| m).collect();
+            parts.push(union.unknown_class.clone());
+            (
+                format!(
+                    "Annotated[{}, Field(union_mode=\"left_to_right\")]",
+                    parts.join(" | ")
+                ),
+                None,
+            )
+        }
+    };
+    (value, discriminator, uses)
+}
+
+/// The annotation of one member of a tagged union. A member with no model
+/// of its own gets one in `classes`.
+fn member(
+    union: &Tagged<'_>,
+    v: &Variant,
+    classes: &mut Vec<Class>,
+    uses: &mut Vec<String>,
+) -> String {
+    let class = format!("{}{}", union.name, v.name);
+    let fields = match (&v.ty, union.content) {
+        // Adjacent tagging: an envelope model with the tag and the content.
+        (Some(t), Some(content)) => {
+            names_in(t, uses);
+            envelope_fields(union, v, t, content)
+        }
+        (Some(t), None) => {
+            names_in(t, uses);
+            return annotation(t);
+        }
+        // A message with no payload: a model with the tag only.
+        (None, _) => match (union.tag, &v.tag_value) {
+            (Some(tag), Some(value)) => vec![PyField {
+                name: unique_field(tag, &mut HashSet::new()),
+                annotation: format!("Literal[{}]", py_value(value)),
+                default: Some(with_alias(
+                    &py_value(value),
+                    tag,
+                    &unique_field(tag, &mut HashSet::new()),
+                )),
+                doc: None,
+            }],
+            _ => Vec::new(),
+        },
+    };
+    classes.push(Class {
+        name: class.clone(),
+        doc: None,
+        extra_allow: false,
+        fields,
+    });
+    uses.push(class.clone());
+    class
+}
+
+/// The fields of an envelope model: the tag and the content.
+fn envelope_fields(union: &Tagged<'_>, v: &Variant, t: &TypeRef, content: &str) -> Vec<PyField> {
+    let tag = union.tag.unwrap_or_default();
+    let value = v.tag_value.clone().unwrap_or_default();
+    let mut used = HashSet::new();
+    let tag_field = unique_field(tag, &mut used);
+    let content_field = unique_field(content, &mut used);
+    vec![
+        PyField {
+            default: Some(with_alias(&py_value(&value), tag, &tag_field)),
+            name: tag_field,
+            annotation: format!("Literal[{}]", py_value(&value)),
+            doc: None,
+        },
+        PyField {
+            default: (content_field != content)
+                .then(|| format!("Field(alias={})", py_str(content))),
+            name: content_field,
+            annotation: annotation(t),
+            doc: None,
+        },
+    ]
+}
+
+/// The alias value of a union with a tag, and its discriminator function.
+fn discriminated(
+    union: &Tagged<'_>,
+    tag: &str,
+    members: &[(String, Option<Value>)],
+    field_names: &FieldNames,
+) -> (String, DiscriminatorFn) {
+    let attr = union
+        .variants
+        .iter()
+        .find_map(|v| match &v.ty {
+            Some(TypeRef::Named(n)) => field_names.get(n).and_then(|m| m.get(tag)),
+            _ => None,
+        })
+        .cloned()
+        .unwrap_or_else(|| unique_field(tag, &mut HashSet::new()));
+    let function = format!("_{}_tag", union.name.to_snake_case());
+    let mut parts: Vec<String> = members
+        .iter()
+        .map(|(m, value)| {
+            format!(
+                "Annotated[{m}, Tag({})]",
+                py_str(&tag_key(
+                    value.as_ref().expect("a tagged member has a value")
+                ))
+            )
+        })
+        .collect();
+    parts.push(format!(
+        "Annotated[{}, Tag({})]",
+        union.unknown_class,
+        py_str(UNKNOWN_TAG)
+    ));
+    let known = members
+        .iter()
+        .map(|(_, v)| py_str(&tag_key(v.as_ref().expect("a value"))))
+        .collect();
+    (
+        format!(
+            "Annotated[\n    {},\n    Discriminator({function}),\n]",
+            parts.join("\n    | ")
+        ),
+        DiscriminatorFn {
+            name: function,
+            json_tag: py_str(tag),
+            attr_tag: py_str(&attr),
+            known,
+        },
+    )
 }
 
 /// The key of a tag value in the discriminator: the value as JSON text, so

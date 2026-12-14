@@ -130,6 +130,17 @@ impl Model {
     /// already gets the suffix `Type`, with a warning that says why
     /// (GNA-T-0059). Other languages keep the name.
     pub fn for_lang(&self, lang: Lang) -> (Model, Vec<String>) {
+        let (renames, warnings) = self.renames(lang);
+        let mut model = self.clone();
+        if !renames.is_empty() {
+            model.rename(&renames);
+        }
+        (model, warnings)
+    }
+
+    /// The types whose name the language reserves, with their new name
+    /// (a `Type` suffix), and a warning for each.
+    fn renames(&self, lang: Lang) -> (HashMap<String, String>, Vec<String>) {
         let mut taken: HashSet<String> = self.types.iter().map(|d| fold(&d.name)).collect();
         let mut renames: HashMap<String, String> = HashMap::new();
         let mut warnings = Vec::new();
@@ -152,10 +163,11 @@ impl Model {
                 renames.insert(def.name.clone(), name);
             }
         }
-        let mut model = self.clone();
-        if renames.is_empty() {
-            return (model, warnings);
-        }
+        (renames, warnings)
+    }
+
+    /// Give each type in `renames` its new name, in each place that names it.
+    fn rename(&mut self, renames: &HashMap<String, String>) {
         let rename = |name: &mut String| {
             if let Some(new) = renames.get(name.as_str()) {
                 *name = new.clone();
@@ -168,7 +180,7 @@ impl Model {
                 _ => {}
             }
         }
-        for def in &mut model.types {
+        for def in &mut self.types {
             rename(&mut def.name);
             match &mut def.body {
                 TypeBody::Struct { fields, extra } => {
@@ -190,7 +202,7 @@ impl Model {
                 TypeBody::StringEnum { .. } => {}
             }
         }
-        for channel in &mut model.channels {
+        for channel in &mut self.channels {
             if let Some(n) = &mut channel.inbound {
                 rename(n);
             }
@@ -201,6 +213,5 @@ impl Model {
                 rename(&mut request.reply);
             }
         }
-        (model, warnings)
     }
 }

@@ -63,80 +63,98 @@ impl Builder<'_> {
                 tag,
                 variants,
                 unknown_name,
-            } if !schema.nullable => {
-                let mut out = Vec::new();
-                let mut names = HashSet::new();
-                for (i, v) in variants.iter().enumerate() {
-                    // The struct of a variant takes its title, else its tag
-                    // value: `ControlWelcome`, not `ControlVariant1` (GNA-T-0058).
-                    let hint = match (&v.schema.title, &v.tag_value) {
-                        (None, Value::String(s)) if !s.is_empty() => s.to_upper_camel_case(),
-                        _ => variant_hint(&v.schema, i),
-                    };
-                    let ty = self.type_ref(&v.schema, &format!("{name}{hint}"))?;
-                    out.push(Variant {
-                        name: variant_name(&ty, &v.tag_value, i, &mut names),
-                        tag_value: Some(v.tag_value.clone()),
-                        ty: Some(ty),
-                        binary: false,
-                    });
-                }
-                TypeBody::Tagged {
-                    tag: Some(tag.clone()),
-                    variants: out,
-                    unknown: unknown_name.clone(),
-                    content: None,
-                }
-            }
+            } if !schema.nullable => TypeBody::Tagged {
+                tag: Some(tag.clone()),
+                variants: self.tagged_variants(name, variants)?,
+                unknown: unknown_name.clone(),
+                content: None,
+            },
             SchemaKind::OneOf { variants } | SchemaKind::AnyOf { variants } if !schema.nullable => {
-                let mut out = Vec::new();
-                let mut names = HashSet::new();
-                for (i, v) in variants.iter().enumerate() {
-                    let ty = match &v.const_value {
-                        // A const member is a one-value enum, so that an
-                        // untagged decode tells `"now"` from `"stored"`
-                        // (GNA-T-0058). As a plain string, the first member
-                        // took any string.
-                        Some(Value::String(value)) if !schema.nullable => {
-                            let enum_name = self.unique(&format!("{name}{}", variant_hint(v, i)));
-                            self.types.push(TypeDef {
-                                name: enum_name.clone(),
-                                doc: v.description.clone(),
-                                body: TypeBody::StringEnum {
-                                    values: vec![value.clone()],
-                                },
-                                rust_type: None,
-                            });
-                            TypeRef::Named(enum_name)
-                        }
-                        _ => self.type_ref(v, &format!("{name}{}", variant_hint(v, i)))?,
-                    };
-                    // A member with a title is named from it (GNA-T-0058).
-                    let variant = match v.title.as_deref() {
-                        Some(title) => {
-                            let named = title.to_upper_camel_case();
-                            if !names.insert(fold(&named)) {
-                                return Err(Error(format!(
-                                    "type `{name}`: two members have the title `{title}`; give each member its own title"
-                                )));
-                            }
-                            named
-                        }
-                        None => variant_name(&ty, &Value::Null, i, &mut names),
-                    };
-                    out.push(Variant {
-                        name: variant,
-                        tag_value: None,
-                        ty: Some(ty),
-                        binary: false,
-                    });
+                TypeBody::Untagged {
+                    variants: self.untagged_variants(name, variants)?,
                 }
-                TypeBody::Untagged { variants: out }
             }
             _ => TypeBody::Alias {
                 target: self.inline_ref(schema, name)?,
             },
         })
+    }
+
+    /// The variants of a tagged union schema (a `discriminator`).
+    fn tagged_variants(
+        &mut self,
+        name: &str,
+        variants: &[gna_ir::TaggedVariant],
+    ) -> Result<Vec<Variant>, Error> {
+        let mut out = Vec::new();
+        let mut names = HashSet::new();
+        for (i, v) in variants.iter().enumerate() {
+            // The struct of a variant takes its title, else its tag
+            // value: `ControlWelcome`, not `ControlVariant1` (GNA-T-0058).
+            let hint = match (&v.schema.title, &v.tag_value) {
+                (None, Value::String(s)) if !s.is_empty() => s.to_upper_camel_case(),
+                _ => variant_hint(&v.schema, i),
+            };
+            let ty = self.type_ref(&v.schema, &format!("{name}{hint}"))?;
+            out.push(Variant {
+                name: variant_name(&ty, &v.tag_value, i, &mut names),
+                tag_value: Some(v.tag_value.clone()),
+                ty: Some(ty),
+                binary: false,
+            });
+        }
+        Ok(out)
+    }
+
+    /// The variants of a `oneOf` or `anyOf` with no tag.
+    fn untagged_variants(
+        &mut self,
+        name: &str,
+        variants: &[Schema],
+    ) -> Result<Vec<Variant>, Error> {
+        let mut out = Vec::new();
+        let mut names = HashSet::new();
+        for (i, v) in variants.iter().enumerate() {
+            let ty = match &v.const_value {
+                // A const member is a one-value enum, so that an
+                // untagged decode tells `"now"` from `"stored"`
+                // (GNA-T-0058). As a plain string, the first member
+                // took any string.
+                Some(Value::String(value)) => {
+                    let enum_name = self.unique(&format!("{name}{}", variant_hint(v, i)));
+                    self.types.push(TypeDef {
+                        name: enum_name.clone(),
+                        doc: v.description.clone(),
+                        body: TypeBody::StringEnum {
+                            values: vec![value.clone()],
+                        },
+                        rust_type: None,
+                    });
+                    TypeRef::Named(enum_name)
+                }
+                _ => self.type_ref(v, &format!("{name}{}", variant_hint(v, i)))?,
+            };
+            // A member with a title is named from it (GNA-T-0058).
+            let variant = match v.title.as_deref() {
+                Some(title) => {
+                    let named = title.to_upper_camel_case();
+                    if !names.insert(fold(&named)) {
+                        return Err(Error(format!(
+                            "type `{name}`: two members have the title `{title}`; give each member its own title"
+                        )));
+                    }
+                    named
+                }
+                None => variant_name(&ty, &Value::Null, i, &mut names),
+            };
+            out.push(Variant {
+                name: variant,
+                tag_value: None,
+                ty: Some(ty),
+                binary: false,
+            });
+        }
+        Ok(out)
     }
 
     /// An object, or an `allOf` of objects, is a struct. An `allOf` with a

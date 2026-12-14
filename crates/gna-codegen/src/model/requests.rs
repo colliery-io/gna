@@ -18,7 +18,7 @@ impl Builder<'_> {
         outbound: Option<&str>,
         warnings: &mut Vec<String>,
     ) -> Vec<RequestModel> {
-        let mut out = Vec::new();
+        let mut out: Vec<RequestModel> = Vec::new();
         let client_sends = |op: &gna_ir::Operation| {
             matches!(
                 (self.ir.document_describes, op.action),
@@ -35,40 +35,19 @@ impl Builder<'_> {
         for op in operations {
             let reply = op.reply.as_ref().expect("filtered");
             let skip = |why: String| format!("operation `{}`: no request method: {why}", op.name);
-            if reply.channel != channel.name {
-                warnings.push(skip(format!(
-                    "the reply is on channel `{}`; gna matches replies on the request's channel only",
-                    reply.channel
-                )));
-                continue;
-            }
-            if reply.address.is_some() {
-                warnings.push(skip(
-                    "a `reply.address` is not supported over WebSocket".to_owned(),
-                ));
-                continue;
-            }
-            let pointer = |key: &str| {
-                channel
-                    .messages
-                    .iter()
-                    .find(|m| m.key == key)
-                    .and_then(|m| m.correlation_id.as_ref())
-                    .and_then(|c| c.location.strip_prefix("$message.payload#"))
-                    .map(str::to_owned)
-            };
-            let reply_pointer = reply.messages.iter().find_map(|k| pointer(k));
-            if reply_pointer.is_none() && !reply.fifo {
-                warnings.push(skip(
-                    "the reply messages have no `correlationId` in the payload (`x-gna-reply-order: fifo` matches replies in order)".to_owned(),
-                ));
+            let reply_pointer = reply
+                .messages
+                .iter()
+                .find_map(|k| payload_pointer(channel, k));
+            if let Some(why) = unsupported(channel, reply, reply_pointer.is_some()) {
+                warnings.push(skip(why));
                 continue;
             }
             let (Some(inbound), Some(outbound)) = (inbound, outbound) else {
                 continue;
             };
             for key in &op.messages {
-                let request_pointer = match (reply.fifo, pointer(key)) {
+                let request_pointer = match (reply.fifo, payload_pointer(channel, key)) {
                     (true, _) => String::new(),
                     (false, Some(p)) => p,
                     (false, None) => {
@@ -78,55 +57,77 @@ impl Builder<'_> {
                         continue;
                     }
                 };
-                if out.iter().any(|r: &RequestModel| &r.message == key) {
+                if out.iter().any(|r| &r.message == key) {
                     continue;
                 }
-                let (Some(variant), Some(reply_type)) = (
-                    self.union_variant(channel, outbound, key, false),
-                    self.reply_union(channel, inbound, key, &reply.messages),
-                ) else {
-                    continue;
+                let pointers = Pointers {
+                    request: request_pointer,
+                    reply: reply_pointer.clone().unwrap_or_default(),
                 };
-                let string_id = !reply.fifo
-                    && channel
-                        .messages
-                        .iter()
-                        .find(|m| &m.key == key)
-                        .and_then(|m| m.payload.as_ref())
-                        .is_none_or(|p| self.string_id(p, &request_pointer));
-                let (reply_tag, reply_tag_values) = match self
-                    .types
-                    .iter()
-                    .find(|t| t.name == reply_type)
-                    .map(|t| &t.body)
-                {
-                    Some(TypeBody::Tagged { tag, variants, .. }) => (
-                        tag.clone(),
-                        variants
-                            .iter()
-                            .filter_map(|v| v.tag_value.clone())
-                            .collect(),
-                    ),
-                    _ => (None, Vec::new()),
-                };
-                out.push(RequestModel {
-                    message: key.clone(),
-                    variant,
-                    reply: reply_type,
-                    request_pointer,
-                    reply_pointer: if reply.fifo {
-                        String::new()
-                    } else {
-                        reply_pointer.clone().unwrap_or_default()
-                    },
-                    string_id,
-                    fifo: reply.fifo,
-                    reply_tag,
-                    reply_tag_values,
-                });
+                out.extend(self.request(channel, reply, key, (inbound, outbound), pointers));
             }
         }
         out
+    }
+
+    /// The request of one message, when its variant and its reply union
+    /// exist. `unions` are the names of the inbound and the outbound union.
+    fn request(
+        &mut self,
+        channel: &gna_ir::Channel,
+        reply: &gna_ir::Reply,
+        key: &str,
+        (inbound, outbound): (&str, &str),
+        pointers: Pointers,
+    ) -> Option<RequestModel> {
+        let (Some(variant), Some(reply_type)) = (
+            self.union_variant(channel, outbound, key, false),
+            self.reply_union(channel, inbound, key, &reply.messages),
+        ) else {
+            return None;
+        };
+        let string_id = !reply.fifo
+            && channel
+                .messages
+                .iter()
+                .find(|m| m.key == key)
+                .and_then(|m| m.payload.as_ref())
+                .is_none_or(|p| self.string_id(p, &pointers.request));
+        let (reply_tag, reply_tag_values) = self.reply_tags(&reply_type);
+        Some(RequestModel {
+            message: key.to_owned(),
+            variant,
+            reply: reply_type,
+            request_pointer: pointers.request,
+            reply_pointer: if reply.fifo {
+                String::new()
+            } else {
+                pointers.reply
+            },
+            string_id,
+            fifo: reply.fifo,
+            reply_tag,
+            reply_tag_values,
+        })
+    }
+
+    /// The tag property of a reply union, and the tag value of each member.
+    fn reply_tags(&self, reply_type: &str) -> (Option<String>, Vec<Value>) {
+        match self
+            .types
+            .iter()
+            .find(|t| t.name == reply_type)
+            .map(|t| &t.body)
+        {
+            Some(TypeBody::Tagged { tag, variants, .. }) => (
+                tag.clone(),
+                variants
+                    .iter()
+                    .filter_map(|v| v.tag_value.clone())
+                    .collect(),
+            ),
+            _ => (None, Vec::new()),
+        }
     }
 
     /// The variant name of message `key` in a union type of the channel.
@@ -239,4 +240,45 @@ impl Builder<'_> {
         }
         current
     }
+}
+
+/// The JSON pointers of the correlation ID in a request and in its reply.
+struct Pointers {
+    request: String,
+    reply: String,
+}
+
+/// The JSON pointer of the correlation ID in the payload of a message, from
+/// its `correlationId` (`$message.payload#/reqid` gives `/reqid`).
+fn payload_pointer(channel: &gna_ir::Channel, key: &str) -> Option<String> {
+    channel
+        .messages
+        .iter()
+        .find(|m| m.key == key)
+        .and_then(|m| m.correlation_id.as_ref())
+        .and_then(|c| c.location.strip_prefix("$message.payload#"))
+        .map(str::to_owned)
+}
+
+/// Why a reply gets no request method, when it gets none.
+fn unsupported(
+    channel: &gna_ir::Channel,
+    reply: &gna_ir::Reply,
+    has_pointer: bool,
+) -> Option<String> {
+    if reply.channel != channel.name {
+        return Some(format!(
+            "the reply is on channel `{}`; gna matches replies on the request's channel only",
+            reply.channel
+        ));
+    }
+    if reply.address.is_some() {
+        return Some("a `reply.address` is not supported over WebSocket".to_owned());
+    }
+    if !has_pointer && !reply.fifo {
+        return Some(
+            "the reply messages have no `correlationId` in the payload (`x-gna-reply-order: fifo` matches replies in order)".to_owned(),
+        );
+    }
+    None
 }
