@@ -5,7 +5,7 @@ expression: ir
 input_file: corpus/asyncapi-spec/2.6/streetlights-kafka.yml
 ---
 {
-  "ir_version": 8,
+  "ir_version": 9,
   "source_version": "2.6.0",
   "document_describes": "server",
   "info": {

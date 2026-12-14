@@ -17,7 +17,7 @@ mod unions;
 pub use normalize::{Error, Options, normalize};
 
 /// The version of the IR shape. Change it when the shape changes.
-pub const IR_VERSION: u32 = 8;
+pub const IR_VERSION: u32 = 9;
 
 /// Which application the document describes (GNA-A-0002).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

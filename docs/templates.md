@@ -1,6 +1,6 @@
 # Template contract
 
-Contract version: 8
+Contract version: 9
 
 Each file of a generated package comes from an entry of a template set, one set per language (GNA-A-0004). A **rendered** entry is a [MiniJinja](https://docs.rs/minijinja) template (`*.j2`). A **copied** entry (the runtime) is written as it is. `gna generate --templates <dir>` replaces entries by name, and `gna templates --lang <lang> --out <dir>` writes the built-in set. The README tells how to use them.
 
@@ -17,7 +17,7 @@ This document lists the variables that each rendered entry gets. That list is th
 Every rendered entry gets `ir_version`, the contract version above. It is the same number as `gna_ir::IR_VERSION`. A template can check it, for example:
 
 ```jinja
-{% if ir_version != 8 %}{{ raise("written for contract version 8") }}{% endif %}
+{% if ir_version != 9 %}{{ raise("written for contract version 9") }}{% endif %}
 ```
 
 A change that removes or renames a variable, or changes its kind, bumps `IR_VERSION` and this version. A new variable does not. The test `the_template_contract_is_documented` (crates/gna-codegen/tests/template_contract.rs) fails when the list below and the code differ. To make the list again, run the test with `GNA_UPDATE_CONTRACT=1`.
@@ -28,7 +28,7 @@ A copied entry can be replaced too, for example to change how the runtime connec
 
 ### Rust
 
-`runtime/mod.rs` is the runtime: the `Client`, `Config` and `Error` that the generated `client.rs` uses. Replace it as a whole, or not at all.
+`runtime/mod.rs` and its modules are the runtime: the `Client`, `Config` and `Error` that the generated `client.rs` uses. The modules are `client.rs` (the client and its two halves), `config.rs`, `error.rs`, `requests.rs` (requests that wait for a reply), `session.rs` (the connection task) and `url.rs`. `mod.rs` exports their public names. Replace these files together, or not at all.
 
 `runtime/native.rs` (native targets) and `runtime/browser.rs` (wasm32) are the transport: the socket, the timers and the task. To change only the transport, replace one of them with a module that has these items. `Frame` and `Incoming` come from `mod.rs` as `super::`:
 
@@ -214,7 +214,7 @@ A path names a variable: `a.b` is the field `b` of the map `a`, and `a[]` is an 
 <!-- contract:begin -->
 ### Rust
 
-Copied as they are: `runtime/mod.rs`, `runtime/native.rs`, `runtime/browser.rs`.
+Copied as they are: `runtime/mod.rs`, `runtime/client.rs`, `runtime/config.rs`, `runtime/error.rs`, `runtime/requests.rs`, `runtime/session.rs`, `runtime/url.rs`, `runtime/native.rs`, `runtime/browser.rs`.
 
 #### `Cargo.toml.j2`
 

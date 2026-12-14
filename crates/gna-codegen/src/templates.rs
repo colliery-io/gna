@@ -69,6 +69,36 @@ const RUST: &[Builtin] = &[
         "../../gna-runtime/src/lib.rs"
     ),
     copied!(
+        "runtime/client.rs",
+        "// The Gná runtime, copied into this crate by gna. Do not edit: generate\n// the crate again, or override this file with `gna generate --templates`.\n\n",
+        "../../gna-runtime/src/client.rs"
+    ),
+    copied!(
+        "runtime/config.rs",
+        "// The Gná runtime, copied into this crate by gna. Do not edit: generate\n// the crate again, or override this file with `gna generate --templates`.\n\n",
+        "../../gna-runtime/src/config.rs"
+    ),
+    copied!(
+        "runtime/error.rs",
+        "// The Gná runtime, copied into this crate by gna. Do not edit: generate\n// the crate again, or override this file with `gna generate --templates`.\n\n",
+        "../../gna-runtime/src/error.rs"
+    ),
+    copied!(
+        "runtime/requests.rs",
+        "// The Gná runtime, copied into this crate by gna. Do not edit: generate\n// the crate again, or override this file with `gna generate --templates`.\n\n",
+        "../../gna-runtime/src/requests.rs"
+    ),
+    copied!(
+        "runtime/session.rs",
+        "// The Gná runtime, copied into this crate by gna. Do not edit: generate\n// the crate again, or override this file with `gna generate --templates`.\n\n",
+        "../../gna-runtime/src/session.rs"
+    ),
+    copied!(
+        "runtime/url.rs",
+        "// The Gná runtime, copied into this crate by gna. Do not edit: generate\n// the crate again, or override this file with `gna generate --templates`.\n\n",
+        "../../gna-runtime/src/url.rs"
+    ),
+    copied!(
         "runtime/native.rs",
         "// The Gná runtime, copied into this crate by gna. Do not edit: generate\n// the crate again, or override this file with `gna generate --templates`.\n\n",
         "../../gna-runtime/src/native.rs"

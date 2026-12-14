@@ -5,7 +5,7 @@ expression: ir
 input_file: corpus/asyncapi-rust/full_asyncapi_derive.json
 ---
 {
-  "ir_version": 8,
+  "ir_version": 9,
   "source_version": "3.0.0",
   "document_describes": "server",
   "info": {
