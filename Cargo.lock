@@ -584,7 +584,7 @@ dependencies = [
 
 [[package]]
 name = "gna"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "clap",
  "gna-asyncapi",
@@ -595,7 +595,7 @@ dependencies = [
 
 [[package]]
 name = "gna-asyncapi"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "clap",
  "enumset",
@@ -607,7 +607,7 @@ dependencies = [
 
 [[package]]
 name = "gna-codegen"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "gna-asyncapi",
  "gna-ir",
@@ -620,7 +620,7 @@ dependencies = [
 
 [[package]]
 name = "gna-e2e"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "gna-asyncapi",
  "gna-codegen",
@@ -632,7 +632,7 @@ dependencies = [
 
 [[package]]
 name = "gna-ir"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "gna-asyncapi",
  "insta",
@@ -642,7 +642,7 @@ dependencies = [
 
 [[package]]
 name = "gna-mock"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "clap",
  "futures-util",
@@ -656,7 +656,7 @@ dependencies = [
 
 [[package]]
 name = "gna-runtime"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "futures-channel",
  "futures-util",
