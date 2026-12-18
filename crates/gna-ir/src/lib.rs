@@ -10,10 +10,12 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+mod enum_names;
 mod normalize;
 mod schema;
 mod unions;
 
+pub use enum_names::EnumNames;
 pub use normalize::{Error, Options, normalize};
 
 /// The version of the IR shape. Change it when the shape changes.
@@ -314,6 +316,11 @@ pub struct Schema {
     pub const_value: Option<Value>,
     #[serde(default, rename = "enum", skip_serializing_if = "Vec::is_empty")]
     pub enum_values: Vec<Value>,
+    /// A name for each value of `enum_values` that is not `null`, in order,
+    /// from `x-enum-varnames` or `x-enumNames` (or `gna generate
+    /// --enum-names`). Empty when the document names no value.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub enum_names: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default: Option<Value>,
     /// The name of the property that tells the members of a union apart.
@@ -346,6 +353,7 @@ impl Schema {
             format: None,
             const_value: None,
             enum_values: Vec::new(),
+            enum_names: Vec::new(),
             default: None,
             discriminator: None,
             deprecated: false,

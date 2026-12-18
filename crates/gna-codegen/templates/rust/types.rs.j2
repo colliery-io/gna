@@ -27,6 +27,62 @@ pub enum {{ item.name }} {
     {{ v[0] }},
 {% endfor %}
 }
+{% elif item.kind == "integer_enum" and item.named %}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(i64)]
+pub enum {{ item.name }} {
+{% for v in item.named %}
+    {{ v[0] }} = {{ v[1] }},
+{% endfor %}
+}
+
+impl From<{{ item.name }}> for i64 {
+    fn from(value: {{ item.name }}) -> Self {
+        value as i64
+    }
+}
+
+impl TryFrom<i64> for {{ item.name }} {
+    /// The value, when it is not one of the enum.
+    type Error = i64;
+
+    fn try_from(value: i64) -> Result<Self, i64> {
+        match value {
+{% for v in item.named %}
+            {{ v[1] }} => Ok(Self::{{ v[0] }}),
+{% endfor %}
+            other => Err(other),
+        }
+    }
+}
+{% elif item.kind == "integer_enum" %}
+/// One of [`{{ item.name }}::VALUES`]. The document names no value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct {{ item.name }}(i64);
+
+impl {{ item.name }} {
+    /// The values of the enum, in the order of the document.
+    pub const VALUES: [i64; {{ item.values | length }}] = [{{ item.values | join(", ") }}];
+}
+
+impl From<{{ item.name }}> for i64 {
+    fn from(value: {{ item.name }}) -> Self {
+        value.0
+    }
+}
+
+impl TryFrom<i64> for {{ item.name }} {
+    /// The value, when it is not one of the enum.
+    type Error = i64;
+
+    fn try_from(value: i64) -> Result<Self, i64> {
+        if Self::VALUES.contains(&value) {
+            Ok(Self(value))
+        } else {
+            Err(value)
+        }
+    }
+}
 {% elif item.kind == "alias" %}
 pub type {{ item.name }} = {{ item.ty }};
 {% elif item.kind == "untagged" %}
@@ -120,6 +176,23 @@ impl<'de> serde::Deserialize<'de> for {{ item.name }} {
 {% endfor %}
         Ok(Self::{{ item.unknown }}(value))
 {% endif %}
+    }
+}
+{% endif %}
+{% if item.kind == "integer_enum" %}
+
+impl serde::Serialize for {{ item.name }} {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_i64(i64::from(*self))
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for {{ item.name }} {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = <i64 as serde::Deserialize>::deserialize(deserializer)?;
+        Self::try_from(value).map_err(|value| {
+            serde::de::Error::invalid_value(serde::de::Unexpected::Signed(value), &{{ item.expected }})
+        })
     }
 }
 {% endif %}

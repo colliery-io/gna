@@ -102,8 +102,8 @@ impl FeedClient {
         }
     }
 
-    /// Send only when connected; else give the message back.
-    pub fn try_send(&self, message: FeedOutbound) -> Result<(), (Error, FeedOutbound)> {
+    /// Send only when connected; else give the message back, in a `Box`.
+    pub fn try_send(&self, message: FeedOutbound) -> Result<(), (Error, Box<FeedOutbound>)> {
         match message {
             FeedOutbound::Blob(_) => self.inner.try_send_binary(message),
             _ => self.inner.try_send(message),

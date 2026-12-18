@@ -185,12 +185,12 @@ where
     }
 
     /// Send only when connected. See [`Sender::try_send`].
-    pub fn try_send(&self, message: Out) -> Result<(), (Error, Out)> {
+    pub fn try_send(&self, message: Out) -> Result<(), (Error, Box<Out>)> {
         self.sender.try_send(message)
     }
 
     /// Send only when connected, in a binary frame. See [`Sender::try_send_binary`].
-    pub fn try_send_binary(&self, message: Out) -> Result<(), (Error, Out)> {
+    pub fn try_send_binary(&self, message: Out) -> Result<(), (Error, Box<Out>)> {
         self.sender.try_send_binary(message)
     }
 
@@ -276,28 +276,27 @@ impl<Out: Serialize> Sender<Out> {
     }
 
     /// Send only when connected; else give the message back, so the caller
-    /// can send it another way.
-    pub fn try_send(&self, message: Out) -> Result<(), (Error, Out)> {
-        if !self.shared.connected.load(Ordering::SeqCst) {
-            return Err((Error::NotConnected, message));
-        }
-        let text = match serde_json::to_string(&message) {
-            Ok(text) => text,
-            Err(e) => return Err((Error::Encode(e.to_string()), message)),
-        };
-        self.send_text(text, false).map_err(|e| (e, message))
+    /// can send it another way. The message comes back in a `Box`: the
+    /// `Result` then has the size of a pointer, not of the largest message.
+    pub fn try_send(&self, message: Out) -> Result<(), (Error, Box<Out>)> {
+        self.try_send_frame(message, false)
     }
 
     /// [`Sender::try_send`] with the JSON in a binary frame.
-    pub fn try_send_binary(&self, message: Out) -> Result<(), (Error, Out)> {
+    pub fn try_send_binary(&self, message: Out) -> Result<(), (Error, Box<Out>)> {
+        self.try_send_frame(message, true)
+    }
+
+    fn try_send_frame(&self, message: Out, binary: bool) -> Result<(), (Error, Box<Out>)> {
         if !self.shared.connected.load(Ordering::SeqCst) {
-            return Err((Error::NotConnected, message));
+            return Err((Error::NotConnected, Box::new(message)));
         }
         let text = match serde_json::to_string(&message) {
             Ok(text) => text,
-            Err(e) => return Err((Error::Encode(e.to_string()), message)),
+            Err(e) => return Err((Error::Encode(e.to_string()), Box::new(message))),
         };
-        self.send_text(text, true).map_err(|e| (e, message))
+        self.send_text(text, binary)
+            .map_err(|e| (e, Box::new(message)))
     }
 
     /// Messages dropped: outbound with `replay` off, inbound with

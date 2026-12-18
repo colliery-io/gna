@@ -9,6 +9,9 @@ import base64 as _base64
 import datetime as _dt
 import json
 import uuid as _uuid
+{% if int_enums %}
+from enum import IntEnum
+{% endif %}
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Discriminator, Field, PlainSerializer, Tag
@@ -41,6 +44,18 @@ def _bytes_to_base64(value: bytes) -> str:
 Base64Bytes = Annotated[bytes, BeforeValidator(_bytes_from_base64), PlainSerializer(_bytes_to_base64, return_type=str)]
 """Bytes that go in JSON as a standard base64 string."""
 {% endif %}
+{% for e in int_enums %}
+
+
+class {{ e.name }}(IntEnum):
+{% if e.doc %}
+    """{{ e.doc | indent(4) }}"""
+
+{% endif %}
+{% for m in e.members %}
+    {{ m[0] }} = {{ m[1] }}
+{% endfor %}
+{% endfor %}
 {% for c in classes %}
 
 
@@ -94,6 +109,9 @@ __all__ = [
 {% if base64 %}
     "Base64Bytes",
 {% endif %}
+{% for e in int_enums %}
+    "{{ e.name }}",
+{% endfor %}
 {% for c in classes %}
     "{{ c.name }}",
 {% endfor %}

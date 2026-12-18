@@ -1,0 +1,44 @@
+asyncapi: 3.0.0
+info:
+  title: Integer enums
+  version: 1.0.0
+  description: Integer schemas with an `enum` of more than one value, with and without names.
+servers:
+  local:
+    host: localhost:9000
+    protocol: ws
+channels:
+  orders:
+    address: /orders
+    messages:
+      order:
+        payload:
+          type: object
+          required: [type, signature_type, side, offset]
+          properties:
+            type: { const: order }
+            signature_type: { $ref: "#/components/schemas/SignatureType" }
+            side:
+              type: integer
+              description: Order side, 0 BUY or 1 SELL. The document gives no names.
+              enum: [0, 1]
+            offset:
+              type: integer
+              enum: [-1, 0, 1]
+              x-enumNames: [Behind, Level, Ahead]
+            priority:
+              type: [integer, "null"]
+              enum: [1, 2, null]
+operations:
+  sendOrder:
+    action: send
+    channel: { $ref: "#/channels/orders" }
+    messages:
+      - $ref: "#/channels/orders/messages/order"
+components:
+  schemas:
+    SignatureType:
+      type: integer
+      description: How the order is signed.
+      enum: [0, 1, 2, 3]
+      x-enum-varnames: [EOA, POLY_PROXY, GNOSIS_SAFE, POLY_1271]

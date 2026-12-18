@@ -673,7 +673,7 @@ async fn try_send_gives_the_message_back_when_not_connected() {
     .unwrap();
     let (error, back) = client.try_send(join("rest")).unwrap_err();
     assert_eq!(error, Error::NotConnected);
-    assert_eq!(back, join("rest"));
+    assert_eq!(*back, join("rest"));
 }
 
 #[tokio::test]

@@ -93,8 +93,8 @@ impl TestClient {
         self.inner.send(message)
     }
 
-    /// Send only when connected; else give the message back.
-    pub fn try_send(&self, message: TestOutbound) -> Result<(), (Error, TestOutbound)> {
+    /// Send only when connected; else give the message back, in a `Box`.
+    pub fn try_send(&self, message: TestOutbound) -> Result<(), (Error, Box<TestOutbound>)> {
         self.inner.try_send(message)
     }
 

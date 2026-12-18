@@ -149,8 +149,8 @@ impl {{ c.name }} {
 {% endif %}
     }
 
-    /// Send only when connected; else give the message back.
-    pub fn try_send(&self, message: {{ c.outbound }}) -> Result<(), (Error, {{ c.outbound }})> {
+    /// Send only when connected; else give the message back, in a `Box`.
+    pub fn try_send(&self, message: {{ c.outbound }}) -> Result<(), (Error, Box<{{ c.outbound }}>)> {
 {% if c.binary == "all" %}
         self.inner.try_send_binary(message)
 {% elif c.binary == "some" %}

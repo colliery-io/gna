@@ -32,6 +32,12 @@ enum Command {
         /// The package version. Default: 0.1.0.
         #[arg(long)]
         package_version: Option<String>,
+        /// A YAML or JSON file of names for the values of integer enums:
+        /// the JSON Pointer of each schema in the document (as AsyncAPI
+        /// 3.x), then each value and its name. The names act as
+        /// `x-enum-varnames` on the schema.
+        #[arg(long)]
+        enum_names: Option<PathBuf>,
         /// Map `format: uuid` and `date-time` to UUID and date-time types
         /// (Rust uuid/chrono, Python UUID/datetime), not strings.
         #[arg(long)]
@@ -74,6 +80,12 @@ enum Command {
         /// Which application the document describes.
         #[arg(long, value_enum, default_value_t = Describes::Server)]
         document_describes: Describes,
+        /// A YAML or JSON file of names for the values of integer enums:
+        /// the JSON Pointer of each schema in the document (as AsyncAPI
+        /// 3.x), then each value and its name. The names act as
+        /// `x-enum-varnames` on the schema.
+        #[arg(long)]
+        enum_names: Option<PathBuf>,
     },
 }
 
@@ -126,6 +138,7 @@ fn main() -> ExitCode {
             lang,
             out,
             document_describes,
+            enum_names,
             name,
             package_version,
             typed_formats,
@@ -134,35 +147,66 @@ fn main() -> ExitCode {
             templates,
             allow_any_protocol,
             module,
-        } => generate(
-            &document,
-            lang,
-            &out,
-            document_describes.into(),
-            gna_codegen::package::PackageOptions {
-                name,
-                version: package_version,
-                types_only,
-                rust_dependencies,
-            },
-            gna_codegen::model::ModelOptions { typed_formats },
-            &Inputs {
-                templates: templates.as_deref(),
-                allow_any_protocol,
-                module,
-            },
-        ),
+        } => match ir_options(document_describes, enum_names.as_deref()) {
+            Ok(ir_options) => generate(
+                &document,
+                lang,
+                &out,
+                ir_options,
+                gna_codegen::package::PackageOptions {
+                    name,
+                    version: package_version,
+                    types_only,
+                    rust_dependencies,
+                },
+                gna_codegen::model::ModelOptions { typed_formats },
+                &Inputs {
+                    templates: templates.as_deref(),
+                    allow_any_protocol,
+                    module,
+                },
+            ),
+            Err(code) => code,
+        },
         Command::Templates { lang, out } => write_templates(lang, &out),
         Command::Ir {
             document,
             document_describes,
-        } => ir(&document, document_describes.into()),
+            enum_names,
+        } => match ir_options(document_describes, enum_names.as_deref()) {
+            Ok(options) => ir(&document, options),
+            Err(code) => code,
+        },
     }
 }
 
+/// How to read the document: the side it describes, and the names of
+/// `--enum-names`, if given.
+fn ir_options(
+    document_describes: Describes,
+    enum_names: Option<&Path>,
+) -> Result<gna_ir::Options, ExitCode> {
+    let enum_names = match enum_names {
+        Some(path) => read_enum_names(path).map_err(|e| fail(path, &e))?,
+        None => gna_ir::EnumNames::new(),
+    };
+    Ok(gna_ir::Options {
+        document_describes: document_describes.into(),
+        enum_names,
+    })
+}
+
+/// The file of `--enum-names`: pointer → value → name, in YAML or JSON.
+fn read_enum_names(path: &Path) -> Result<gna_ir::EnumNames, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    gna_asyncapi::yaml::from_str(&text).map_err(|e| {
+        format!("{e}. Write a map of schema pointers, each to a map of integer values and names")
+    })
+}
+
 /// `gna ir`: print the IR as JSON. Warnings and notes go to stderr.
-fn ir(document: &Path, document_describes: gna_ir::Side) -> ExitCode {
-    let ir = match load(document, document_describes) {
+fn ir(document: &Path, options: gna_ir::Options) -> ExitCode {
+    let ir = match load(document, options) {
         Ok(ir) => ir,
         Err(code) => return code,
     };
@@ -179,12 +223,11 @@ fn fail(document: &Path, error: &dyn std::fmt::Display) -> ExitCode {
 }
 
 /// Load the document and build its IR. Warnings and notes go to stderr.
-fn load(document: &Path, document_describes: gna_ir::Side) -> Result<gna_ir::Ir, ExitCode> {
+fn load(document: &Path, options: gna_ir::Options) -> Result<gna_ir::Ir, ExitCode> {
     let loaded = gna_asyncapi::load::load_path(document).map_err(|e| fail(document, &e))?;
     for line in loaded.warnings.iter().chain(&loaded.notes) {
         eprintln!("warning: {line}");
     }
-    let options = gna_ir::Options { document_describes };
     gna_ir::normalize(&loaded, options).map_err(|e| fail(document, &e))
 }
 
@@ -235,7 +278,7 @@ fn generate(
     document: &Path,
     lang: Lang,
     out: &Path,
-    document_describes: gna_ir::Side,
+    ir_options: gna_ir::Options,
     options: gna_codegen::package::PackageOptions,
     model_options: gna_codegen::model::ModelOptions,
     inputs: &Inputs,
@@ -247,7 +290,7 @@ fn generate(
             return ExitCode::FAILURE;
         }
     };
-    let ir = match load(document, document_describes) {
+    let ir = match load(document, ir_options) {
         Ok(ir) => ir,
         Err(code) => return code,
     };

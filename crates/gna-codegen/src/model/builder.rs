@@ -15,6 +15,8 @@ pub(super) struct Builder<'a> {
     pub(super) used: HashSet<String>,
     /// Component schema name → type name.
     pub(super) components: BTreeMap<String, String>,
+    /// What the model left out, such as enum names that do not fit.
+    pub(super) warnings: Vec<String>,
 }
 
 impl Builder<'_> {
@@ -50,14 +52,12 @@ impl Builder<'_> {
     }
 
     pub(super) fn body(&mut self, name: &str, schema: &Schema) -> Result<TypeBody, Error> {
+        if let Some(body) = self.enum_body(name, schema)? {
+            return Ok(body);
+        }
         Ok(match &schema.kind {
             SchemaKind::Object { .. } | SchemaKind::AllOf { .. } if !is_map(schema) => {
                 self.struct_or_union(name, schema)?
-            }
-            SchemaKind::String if schema.enum_values.len() > 1 && !schema.nullable => {
-                TypeBody::StringEnum {
-                    values: string_values(&schema.enum_values, name)?,
-                }
             }
             SchemaKind::TaggedUnion {
                 tag,
@@ -78,6 +78,37 @@ impl Builder<'_> {
                 target: self.inline_ref(schema, name)?,
             },
         })
+    }
+
+    /// The body of a string enum or an integer enum, or `None` when the
+    /// schema is neither.
+    fn enum_body(&mut self, name: &str, schema: &Schema) -> Result<Option<TypeBody>, Error> {
+        Ok(match &schema.kind {
+            _ if schema.nullable => None,
+            SchemaKind::String if schema.enum_values.len() > 1 => Some(TypeBody::StringEnum {
+                values: string_values(&schema.enum_values, name)?,
+            }),
+            SchemaKind::Integer if integer_enum(schema).is_some() => {
+                Some(self.integer_enum(name, schema))
+            }
+            _ => None,
+        })
+    }
+
+    /// An integer enum, with the names of its values when they fit: one
+    /// name for each value. Names that do not fit give a warning.
+    fn integer_enum(&mut self, name: &str, schema: &Schema) -> TypeBody {
+        let values = integer_enum(schema).unwrap_or_default();
+        let mut names = schema.enum_names.clone();
+        if !names.is_empty() && names.len() != values.len() {
+            self.warnings.push(format!(
+                "type `{name}`: {} enum names for {} values; the names are not used",
+                names.len(),
+                values.len()
+            ));
+            names.clear();
+        }
+        TypeBody::IntegerEnum { values, names }
     }
 
     /// The variants of a tagged union schema (a `discriminator`).
@@ -304,6 +335,7 @@ impl Builder<'_> {
                 self.hoist(schema, hint)?
             }
             SchemaKind::String if schema.enum_values.len() > 1 => self.hoist(schema, hint)?,
+            SchemaKind::Integer if integer_enum(schema).is_some() => self.hoist(schema, hint)?,
             SchemaKind::OneOf { .. }
             | SchemaKind::AnyOf { .. }
             | SchemaKind::TaggedUnion { .. } => self.hoist(schema, hint)?,
@@ -419,6 +451,19 @@ pub(super) fn const_of(schema: &Schema) -> Option<Value> {
             [one] => Some(one.clone()),
             _ => None,
         })
+}
+
+/// The values of an integer enum: the values of `enum` that are not `null`,
+/// when there are two or more and each is an integer that fits an `i64`.
+/// One value is a `const`, not an enum.
+pub(super) fn integer_enum(schema: &Schema) -> Option<Vec<i64>> {
+    let values = schema
+        .enum_values
+        .iter()
+        .filter(|v| !v.is_null())
+        .map(Value::as_i64)
+        .collect::<Option<Vec<i64>>>()?;
+    (values.len() > 1).then_some(values)
 }
 
 pub(super) fn string_values(values: &[Value], name: &str) -> Result<Vec<String>, Error> {

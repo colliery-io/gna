@@ -30,8 +30,13 @@ pub fn types_with(
     let model = &renamed;
     let mut classes = Vec::new();
     let mut aliases = Vec::new();
+    let mut int_enums = Vec::new();
     let field_names = python_field_names(model);
     for def in &model.types {
+        if let Some(int_enum) = int_enum(def) {
+            int_enums.push(int_enum);
+            continue;
+        }
         emit(def, &field_names, &mut classes, &mut aliases);
     }
     let aliases = order_aliases(aliases);
@@ -41,6 +46,7 @@ pub fn types_with(
         minijinja::context! {
             title => py_doc(title),
             version => py_doc(version),
+            int_enums,
             classes,
             aliases,
             class_names,
@@ -58,6 +64,35 @@ pub(super) struct Class {
     /// `extra="allow"`: keep the fields that the model does not name.
     extra_allow: bool,
     fields: Vec<PyField>,
+}
+
+/// An integer enum whose values have names: an `IntEnum` class.
+#[derive(Serialize)]
+pub(super) struct IntEnum {
+    name: String,
+    doc: Option<String>,
+    /// The member name and its value.
+    members: Vec<(String, i64)>,
+}
+
+/// The `IntEnum` of a type, when it is an integer enum with names.
+fn int_enum(def: &TypeDef) -> Option<IntEnum> {
+    let TypeBody::IntegerEnum { values, names } = &def.body else {
+        return None;
+    };
+    if names.is_empty() {
+        return None;
+    }
+    let mut used = HashSet::new();
+    Some(IntEnum {
+        name: def.name.clone(),
+        doc: def.doc.as_deref().map(py_doc),
+        members: names
+            .iter()
+            .zip(values)
+            .map(|(n, v)| (unique_member(n, &mut used), *v))
+            .collect(),
+    })
 }
 
 #[derive(Serialize)]
@@ -135,6 +170,19 @@ pub(super) fn emit(
                 values
                     .iter()
                     .map(|v| py_str(v))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            None,
+            Vec::new(),
+        ),
+        // An integer enum with names is an `IntEnum` (see `int_enum`).
+        TypeBody::IntegerEnum { values, .. } => (
+            format!(
+                "Literal[{}]",
+                values
+                    .iter()
+                    .map(i64::to_string)
                     .collect::<Vec<_>>()
                     .join(", ")
             ),

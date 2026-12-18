@@ -148,8 +148,8 @@ impl SmartylightingStreetlights10EventStreetlightIdLightingMeasuredClient {
         self.inner.send(message)
     }
 
-    /// Send only when connected; else give the message back.
-    pub fn try_send(&self, message: SmartylightingStreetlights10EventStreetlightIdLightingMeasuredOutbound) -> Result<(), (Error, SmartylightingStreetlights10EventStreetlightIdLightingMeasuredOutbound)> {
+    /// Send only when connected; else give the message back, in a `Box`.
+    pub fn try_send(&self, message: SmartylightingStreetlights10EventStreetlightIdLightingMeasuredOutbound) -> Result<(), (Error, Box<SmartylightingStreetlights10EventStreetlightIdLightingMeasuredOutbound>)> {
         self.inner.try_send(message)
     }
 

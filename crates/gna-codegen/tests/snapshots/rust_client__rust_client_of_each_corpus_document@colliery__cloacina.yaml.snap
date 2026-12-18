@@ -126,8 +126,8 @@ impl AccumulatorClient {
         self.inner.send_binary(message)
     }
 
-    /// Send only when connected; else give the message back.
-    pub fn try_send(&self, message: AccumulatorOutbound) -> Result<(), (Error, AccumulatorOutbound)> {
+    /// Send only when connected; else give the message back, in a `Box`.
+    pub fn try_send(&self, message: AccumulatorOutbound) -> Result<(), (Error, Box<AccumulatorOutbound>)> {
         self.inner.try_send_binary(message)
     }
 
@@ -209,8 +209,8 @@ impl DeliveryClient {
         self.inner.send(message)
     }
 
-    /// Send only when connected; else give the message back.
-    pub fn try_send(&self, message: DeliveryOutbound) -> Result<(), (Error, DeliveryOutbound)> {
+    /// Send only when connected; else give the message back, in a `Box`.
+    pub fn try_send(&self, message: DeliveryOutbound) -> Result<(), (Error, Box<DeliveryOutbound>)> {
         self.inner.try_send(message)
     }
 
@@ -315,8 +315,8 @@ impl ReactorClient {
         self.inner.send(message)
     }
 
-    /// Send only when connected; else give the message back.
-    pub fn try_send(&self, message: ReactorOutbound) -> Result<(), (Error, ReactorOutbound)> {
+    /// Send only when connected; else give the message back, in a `Box`.
+    pub fn try_send(&self, message: ReactorOutbound) -> Result<(), (Error, Box<ReactorOutbound>)> {
         self.inner.try_send(message)
     }
 

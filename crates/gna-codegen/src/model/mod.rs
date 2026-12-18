@@ -54,6 +54,14 @@ pub enum TypeBody {
     StringEnum {
         values: Vec<String>,
     },
+    /// An integer with a closed set of values (`type: integer` and an `enum`
+    /// of more than one value). `names` has a name for each value, in
+    /// order, when the document or `--enum-names` gives them; else it is
+    /// empty.
+    IntegerEnum {
+        values: Vec<i64>,
+        names: Vec<String>,
+    },
     /// A union whose member is known from a tag, with an unknown case. `tag`
     /// is `None` only for a union of one member.
     Tagged {
@@ -210,6 +218,7 @@ pub fn build_with(ir: &Ir, options: ModelOptions) -> Result<Model, Error> {
         types: Vec::new(),
         used: HashSet::new(),
         components: BTreeMap::new(),
+        warnings: Vec::new(),
     };
     for named in &ir.schemas {
         let name = builder.unique(&named.name);
@@ -221,6 +230,8 @@ pub fn build_with(ir: &Ir, options: ModelOptions) -> Result<Model, Error> {
     }
     let mut warnings = Vec::new();
     let channels = builder.channels(&mut warnings)?;
+    // The types of the schemas and messages, now all built.
+    warnings.append(&mut builder.warnings);
     builder.mark_tags();
     Ok(Model {
         types: builder.types,
@@ -257,7 +268,7 @@ impl Model {
                 .iter()
                 .any(|v| v.ty.as_ref().is_some_and(|t| walk(t, &pred))),
             TypeBody::Alias { target } => walk(target, &pred),
-            TypeBody::StringEnum { .. } => false,
+            TypeBody::StringEnum { .. } | TypeBody::IntegerEnum { .. } => false,
         })
     }
 }

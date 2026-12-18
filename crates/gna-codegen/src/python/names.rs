@@ -1,6 +1,6 @@
 //! Names and literals of the language.
 
-use heck::ToSnakeCase;
+use heck::{ToShoutySnakeCase, ToSnakeCase};
 use serde_json::Value;
 use std::collections::HashSet;
 
@@ -50,6 +50,27 @@ pub(super) fn unique_field(json_name: &str, used: &mut HashSet<String>) -> Strin
         n += 1;
     }
     name
+}
+
+/// The name of a member of an `IntEnum`: `SHOUTY_SNAKE`, unique. A name
+/// with a leading `_` is special to `Enum`, so it is not one.
+pub(super) fn unique_member(name: &str, used: &mut HashSet<String>) -> String {
+    let mut base = name
+        .to_shouty_snake_case()
+        .trim_start_matches('_')
+        .to_owned();
+    if base.is_empty() {
+        base = "VALUE".into();
+    } else if base.starts_with(|c: char| c.is_ascii_digit()) {
+        base = format!("V_{base}");
+    }
+    let mut member = base.clone();
+    let mut n = 2;
+    while !used.insert(member.clone()) {
+        member = format!("{base}_{n}");
+        n += 1;
+    }
+    member
 }
 
 /// A Python string literal. JSON string syntax is valid Python.

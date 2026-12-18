@@ -56,6 +56,14 @@ pub(super) enum Item {
         doc: Vec<String>,
         ty: String,
     },
+    /// An integer enum whose values have names: a `const` object of the
+    /// names, and a type of its values.
+    IntEnum {
+        name: String,
+        doc: Vec<String>,
+        /// The key and its value.
+        entries: Vec<(String, i64)>,
+    },
     Tagged {
         name: String,
         doc: Vec<String>,
@@ -100,6 +108,32 @@ pub(super) fn nested_union(t: &TypeRef, model: &Model) -> Option<String> {
         .map(|d| d.name.clone())
 }
 
+/// An integer enum: a `const` object when the values have names, else a
+/// union of the values.
+fn integer_enum(name: String, doc: Vec<String>, values: &[i64], names: &[String]) -> Item {
+    if names.is_empty() {
+        return Item::Alias {
+            name,
+            doc,
+            ty: values
+                .iter()
+                .map(i64::to_string)
+                .collect::<Vec<_>>()
+                .join(" | "),
+        };
+    }
+    let mut used = std::collections::HashSet::new();
+    Item::IntEnum {
+        name,
+        doc,
+        entries: names
+            .iter()
+            .zip(values)
+            .map(|(n, v)| (enum_key(n, &mut used), *v))
+            .collect(),
+    }
+}
+
 pub(super) fn item(def: &TypeDef, model: &Model) -> Item {
     let name = def.name.clone();
     let doc = doc_lines(def.doc.as_deref());
@@ -121,6 +155,7 @@ pub(super) fn item(def: &TypeDef, model: &Model) -> Item {
                 .collect::<Vec<_>>()
                 .join(" | "),
         },
+        TypeBody::IntegerEnum { values, names } => integer_enum(name, doc, values, names),
         TypeBody::Alias { target } => Item::Alias {
             name,
             doc,

@@ -80,8 +80,10 @@ pub(crate) fn seed() -> u64 {
     todo!()
 }
 
-/// What the transport needs for TLS, made once per client.
-pub(crate) type Tls = ();
+/// What the transport needs for TLS, made once per client. A unit struct
+/// when there is nothing to set up: a binding of `()` is
+/// `clippy::let_unit_value` in the session code.
+pub(crate) struct Tls;
 
 pub(crate) fn tls(config: &Config) -> Result<Tls, Error> {
     let _ = config;
@@ -252,6 +254,7 @@ Copied as they are: `runtime/mod.rs`, `runtime/client.rs`, `runtime/config.rs`, 
 | `items[].content` | none, string |
 | `items[].doc` | list |
 | `items[].doc[]` | string |
+| `items[].expected` | string |
 | `items[].fields` | list |
 | `items[].fields[]` | map |
 | `items[].fields[].attrs` | list |
@@ -262,9 +265,14 @@ Copied as they are: `runtime/mod.rs`, `runtime/client.rs`, `runtime/config.rs`, 
 | `items[].fields[].ty` | string |
 | `items[].kind` | string |
 | `items[].name` | string |
+| `items[].named` | list |
+| `items[].named[]` | list |
+| `items[].named[][]` | number, string |
 | `items[].tag` | none, string |
 | `items[].ty` | string |
 | `items[].unknown` | string |
+| `items[].values` | list |
+| `items[].values[]` | number |
 | `items[].variants` | list |
 | `items[].variants[]` | list, map |
 | `items[].variants[].name` | string |
@@ -406,6 +414,13 @@ Copied as they are: `_runtime/__init__.py`, `_runtime/_client.py`, `_runtime/_co
 | `classes[].fields[].doc` | none, string |
 | `classes[].fields[].name` | string |
 | `classes[].name` | string |
+| `int_enums` | list |
+| `int_enums[]` | map |
+| `int_enums[].doc` | none, string |
+| `int_enums[].members` | list |
+| `int_enums[].members[]` | list |
+| `int_enums[].members[][]` | number, string |
+| `int_enums[].name` | string |
 | `ir_version` | number |
 | `title` | string |
 | `unknown_tag` | string |
@@ -533,6 +548,9 @@ Copied as they are: `runtime.ts`.
 | `items[]` | map |
 | `items[].doc` | list |
 | `items[].doc[]` | string |
+| `items[].entries` | list |
+| `items[].entries[]` | list |
+| `items[].entries[][]` | number, string |
 | `items[].fields` | list |
 | `items[].fields[]` | map |
 | `items[].fields[].doc` | list |

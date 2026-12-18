@@ -108,8 +108,10 @@ type Ws =
 /// The TLS connector of a client: the webpki roots plus the config's CAs.
 #[cfg(feature = "tls")]
 pub(crate) type Tls = Option<tokio_tungstenite::Connector>;
+/// Without the `tls` feature there is nothing to set up. A unit struct, not
+/// `()`: a binding of `()` is `clippy::let_unit_value` in the session code.
 #[cfg(not(feature = "tls"))]
-pub(crate) type Tls = ();
+pub(crate) struct Tls;
 
 #[cfg(feature = "tls")]
 pub(crate) fn tls(config: &Config) -> Result<Tls, Error> {
@@ -145,7 +147,7 @@ pub(crate) fn tls(config: &Config) -> Result<Tls, Error> {
             "wss:// needs the `tls` feature of gna-runtime".into(),
         ));
     }
-    Ok(())
+    Ok(Tls)
 }
 
 pub(crate) enum Opened {
@@ -199,7 +201,7 @@ pub(crate) async fn handshake(
     .await;
     #[cfg(not(feature = "tls"))]
     let connected = {
-        let () = tls;
+        let Tls = tls;
         tokio_tungstenite::connect_async_with_config(request, Some(ws_config), false).await
     };
     match connected {

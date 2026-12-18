@@ -47,6 +47,7 @@ fn ir(text: &str, side: Side) -> Result<Ir, String> {
         &loaded,
         Options {
             document_describes: side,
+            ..Default::default()
         },
     )
     .map_err(|e| e.to_string())

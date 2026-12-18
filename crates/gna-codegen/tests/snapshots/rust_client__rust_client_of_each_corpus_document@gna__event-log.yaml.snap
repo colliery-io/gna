@@ -123,8 +123,8 @@ impl LiveClient {
         self.inner.send(message)
     }
 
-    /// Send only when connected; else give the message back.
-    pub fn try_send(&self, message: LiveOutbound) -> Result<(), (Error, LiveOutbound)> {
+    /// Send only when connected; else give the message back, in a `Box`.
+    pub fn try_send(&self, message: LiveOutbound) -> Result<(), (Error, Box<LiveOutbound>)> {
         self.inner.try_send(message)
     }
 
@@ -228,8 +228,8 @@ impl ReplayClient {
         self.inner.send(message)
     }
 
-    /// Send only when connected; else give the message back.
-    pub fn try_send(&self, message: ReplayOutbound) -> Result<(), (Error, ReplayOutbound)> {
+    /// Send only when connected; else give the message back, in a `Box`.
+    pub fn try_send(&self, message: ReplayOutbound) -> Result<(), (Error, Box<ReplayOutbound>)> {
         self.inner.try_send(message)
     }
 

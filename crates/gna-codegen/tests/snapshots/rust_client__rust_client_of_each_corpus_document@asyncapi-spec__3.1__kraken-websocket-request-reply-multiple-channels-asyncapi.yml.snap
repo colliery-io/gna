@@ -204,8 +204,8 @@ impl PingClient {
         self.inner.send(message)
     }
 
-    /// Send only when connected; else give the message back.
-    pub fn try_send(&self, message: PingOutbound) -> Result<(), (Error, PingOutbound)> {
+    /// Send only when connected; else give the message back, in a `Box`.
+    pub fn try_send(&self, message: PingOutbound) -> Result<(), (Error, Box<PingOutbound>)> {
         self.inner.try_send(message)
     }
 
@@ -338,8 +338,8 @@ impl SubscribeClient {
         self.inner.send(message)
     }
 
-    /// Send only when connected; else give the message back.
-    pub fn try_send(&self, message: SubscribeOutbound) -> Result<(), (Error, SubscribeOutbound)> {
+    /// Send only when connected; else give the message back, in a `Box`.
+    pub fn try_send(&self, message: SubscribeOutbound) -> Result<(), (Error, Box<SubscribeOutbound>)> {
         self.inner.try_send(message)
     }
 
@@ -472,8 +472,8 @@ impl UnsubscribeClient {
         self.inner.send(message)
     }
 
-    /// Send only when connected; else give the message back.
-    pub fn try_send(&self, message: UnsubscribeOutbound) -> Result<(), (Error, UnsubscribeOutbound)> {
+    /// Send only when connected; else give the message back, in a `Box`.
+    pub fn try_send(&self, message: UnsubscribeOutbound) -> Result<(), (Error, Box<UnsubscribeOutbound>)> {
         self.inner.try_send(message)
     }
 

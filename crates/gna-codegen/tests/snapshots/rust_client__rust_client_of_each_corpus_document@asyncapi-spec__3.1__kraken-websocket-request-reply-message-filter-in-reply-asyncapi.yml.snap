@@ -94,8 +94,8 @@ impl CurrencyExchangeClient {
         self.inner.send(message)
     }
 
-    /// Send only when connected; else give the message back.
-    pub fn try_send(&self, message: CurrencyExchangeOutbound) -> Result<(), (Error, CurrencyExchangeOutbound)> {
+    /// Send only when connected; else give the message back, in a `Box`.
+    pub fn try_send(&self, message: CurrencyExchangeOutbound) -> Result<(), (Error, Box<CurrencyExchangeOutbound>)> {
         self.inner.try_send(message)
     }
 
