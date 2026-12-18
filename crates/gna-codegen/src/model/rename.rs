@@ -199,7 +199,7 @@ impl Model {
                     }
                 }
                 TypeBody::Alias { target } => walk(target, &rename),
-                TypeBody::StringEnum { .. } => {}
+                TypeBody::StringEnum { .. } | TypeBody::IntegerEnum { .. } => {}
             }
         }
         for channel in &mut self.channels {

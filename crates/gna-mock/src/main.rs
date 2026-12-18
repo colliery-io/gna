@@ -47,6 +47,7 @@ async fn main() -> ExitCode {
         &loaded,
         gna_ir::Options {
             document_describes: side,
+            ..Default::default()
         },
     ) {
         Ok(ir) => ir,

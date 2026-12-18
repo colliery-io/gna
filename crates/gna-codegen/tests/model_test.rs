@@ -433,3 +433,90 @@ fn requests_and_their_reply_unions() {
         model.warnings
     );
 }
+
+const INTEGER_ENUMS: &str = r##"
+asyncapi: 3.1.0
+info: { title: T, version: "1" }
+channels:
+  orders:
+    address: /orders
+    messages:
+      order:
+        payload:
+          type: object
+          properties:
+            type: { const: order }
+            side: { type: integer, enum: [0, 1] }
+            kind: { type: integer, enum: [0, 1], x-enum-varnames: [Limit, Market] }
+            level: { type: integer, enum: [1, 2], x-enumNames: [Low] }
+operations:
+  sendOrder:
+    action: send
+    channel: { $ref: "#/channels/orders" }
+"##;
+
+fn integer_enum(m: &Model, name: &str) -> (Vec<i64>, Vec<String>) {
+    let TypeBody::IntegerEnum { values, names } = def(m, name) else {
+        panic!("{name} is not an integer enum")
+    };
+    (values.clone(), names.clone())
+}
+
+#[test]
+fn an_integer_enum_takes_the_names_that_the_document_gives() {
+    let m = model(INTEGER_ENUMS);
+    assert_eq!(integer_enum(&m, "OrderSide"), (vec![0, 1], vec![]));
+    assert_eq!(
+        integer_enum(&m, "OrderKind"),
+        (vec![0, 1], vec!["Limit".into(), "Market".into()])
+    );
+}
+
+#[test]
+fn names_that_do_not_fit_the_values_are_not_used() {
+    let m = model(INTEGER_ENUMS);
+    assert_eq!(integer_enum(&m, "OrderLevel"), (vec![1, 2], vec![]));
+    assert!(
+        m.warnings
+            .iter()
+            .any(|w| w.contains("type `OrderLevel`: 1 enum names for 2 values")),
+        "{:?}",
+        m.warnings
+    );
+}
+
+#[test]
+fn enum_names_of_the_options_name_the_values() {
+    let loaded = gna_asyncapi::load::load_str(INTEGER_ENUMS).unwrap();
+    let pointer = "#/channels/orders/messages/order/payload/properties/side";
+    let options = gna_ir::Options {
+        enum_names: [(
+            pointer.to_owned(),
+            [(0, "Buy".to_owned()), (1, "Sell".to_owned())].into(),
+        )]
+        .into(),
+        ..Default::default()
+    };
+    let ir = gna_ir::normalize(&loaded, options).unwrap();
+    let m = model::build(&ir).unwrap();
+    assert_eq!(
+        integer_enum(&m, "OrderSide"),
+        (vec![0, 1], vec!["Buy".into(), "Sell".into()])
+    );
+}
+
+#[test]
+fn enum_names_must_be_a_list_of_strings() {
+    let text = INTEGER_ENUMS.replace(
+        "x-enum-varnames: [Limit, Market]",
+        "x-enum-varnames: [1, 2]",
+    );
+    let loaded = gna_asyncapi::load::load_str(&text).unwrap();
+    let error = gna_ir::normalize(&loaded, Default::default()).unwrap_err();
+    assert!(
+        error
+            .message
+            .contains("`x-enum-varnames` must be a list of strings"),
+        "{error}"
+    );
+}

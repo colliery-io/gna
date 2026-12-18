@@ -72,6 +72,21 @@ These extensions of an AsyncAPI document change what gna generates:
 | `x-gna-max-message-bytes` | a channel or a server | The largest message that the client accepts, in bytes. The runtimes accept 64 MiB by default. A value in `Config` wins over this value. A larger message stops the client with a `MessageTooLarge` error. |
 | `x-gna-reply-order` | an operation with a `reply` | `fifo`: the server answers each request in order, with no correlation ID. The client matches the next reply message to the oldest waiting request. A server push of a reply type would be taken as a reply. |
 | `x-rust-type` | a schema | A Rust type to use for the schema, such as a type of your own crate. Add its crate with `--rust-dependency`. |
+| `x-enum-varnames` or `x-enumNames` | a schema with `type: integer` and an `enum` | A name for each value of the `enum` that is not `null`, in order. Rust: a `#[repr(i64)]` enum. Python: an `IntEnum`. TypeScript: a `const` object and a type of its values. With no names, Rust has a type that holds one of the values, Python a `Literal` and TypeScript a union of the values. |
+
+### Names for integer enums
+
+A document can give an integer `enum` and name its values only in the description, or not at all. `--enum-names` gives the names in a file, YAML or JSON, without a change to the document. A key is the JSON Pointer of the schema in the document as gna reads it (AsyncAPI 3.x). The names act as `x-enum-varnames` on that schema:
+
+```yaml
+"#/components/schemas/SignatureType": { 0: Eoa, 1: PolyProxy, 2: GnosisSafe, 3: Poly1271 }
+```
+
+```sh
+gna generate api.json --lang rust --out ./api-sdk --enum-names names.yaml
+```
+
+The names must be for the values of the `enum`, each value one name. Else `gna` stops with an error that gives the pointer. `gna ir` takes `--enum-names` too.
 
 ### Templates
 

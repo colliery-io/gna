@@ -49,6 +49,13 @@ export interface {{ item.name }} {
 }
 {% elif item.kind == "alias" %}
 export type {{ item.name }} = {{ item.ty }};
+{% elif item.kind == "int_enum" %}
+export const {{ item.name }} = {
+{% for e in item.entries %}
+  {{ e[0] }}: {{ e[1] }},
+{% endfor %}
+} as const;
+export type {{ item.name }} = (typeof {{ item.name }})[keyof typeof {{ item.name }}];
 {% elif item.kind == "tagged" %}
 export type {{ item.name }} =
 {% for m in item.members %}

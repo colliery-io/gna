@@ -237,10 +237,10 @@ class SubscribeReplyUnknown(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True, extra="allow")
 
-Depth = int
+Depth = Literal[10, 25, 100, 500, 1000]
 """Depth associated with book subscription in number of levels each side."""
 
-Interval = int
+Interval = Literal[1, 5, 15, 30, 60, 240, 1440, 10080, 21600]
 """Time interval associated with ohlc subscription in minutes."""
 
 Maxratecount = int

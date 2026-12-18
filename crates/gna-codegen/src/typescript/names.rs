@@ -86,6 +86,22 @@ pub(super) const TS_RESERVED: &[&str] = &[
     "options",
 ];
 
+/// The key of a value of an integer enum: `UpperCamelCase`, unique.
+pub(super) fn enum_key(name: &str, used: &mut std::collections::HashSet<String>) -> String {
+    use heck::ToUpperCamelCase;
+    let mut base = name.to_upper_camel_case();
+    if base.is_empty() || !base.starts_with(|c: char| c.is_ascii_alphabetic()) {
+        base = format!("V{base}");
+    }
+    let mut out = base.clone();
+    let mut n = 2;
+    while !used.insert(out.clone()) {
+        out = format!("{base}{n}");
+        n += 1;
+    }
+    out
+}
+
 pub(super) fn camel(name: &str, used: &mut std::collections::HashSet<String>) -> String {
     use heck::ToLowerCamelCase;
     let mut base = name.to_lower_camel_case();

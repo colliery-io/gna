@@ -513,3 +513,41 @@ fn python_and_typescript_modules_print_what_the_host_needs() {
         assert!(!out.join(file).exists(), "{file}");
     }
 }
+
+/// `--enum-names` names the values of an integer enum that the document
+/// does not name. A pointer to no schema fails with the pointer.
+#[test]
+fn enum_names_name_the_values_of_an_integer_enum() {
+    let dir = scratch("enum-names");
+    std::fs::create_dir_all(&dir).unwrap();
+    let names = dir.join("names.yaml");
+    let side = "#/channels/orders/messages/order/payload/properties/side";
+    std::fs::write(&names, format!("\"{side}\": {{ 0: Buy, 1: Sell }}\n")).unwrap();
+    let out = gna(&[
+        "ir",
+        &corpus("gna/integer-enums.yaml"),
+        "--enum-names",
+        names.to_str().unwrap(),
+    ]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let ir = String::from_utf8(out.stdout).unwrap();
+    assert!(ir.contains("\"Buy\""), "{ir}");
+
+    std::fs::write(&names, "\"#/components/schemas/Nope\": { 0: A }\n").unwrap();
+    let out = gna(&[
+        "ir",
+        &corpus("gna/integer-enums.yaml"),
+        "--enum-names",
+        names.to_str().unwrap(),
+    ]);
+    assert!(!out.status.success());
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        stderr.contains("/components/schemas/Nope") && stderr.contains("no schema here"),
+        "{stderr}"
+    );
+}

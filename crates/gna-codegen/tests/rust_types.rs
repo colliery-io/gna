@@ -51,6 +51,43 @@ fn a_variant_encodes_with_its_tag() {
     assert_eq!(value["type"], "user.join");
     assert_eq!(value["username"], "robin");
 }
+
+mod integer_enums {
+    use crate::d_gna_integer_enums_yaml::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_named_value_round_trips_as_its_number() {
+        let kind: SignatureType = serde_json::from_value(json!(2)).unwrap();
+        assert_eq!(kind, SignatureType::GnosisSafe);
+        assert_eq!(serde_json::to_value(kind).unwrap(), json!(2));
+        assert_eq!(i64::from(OrderOffset::Behind), -1);
+    }
+
+    #[test]
+    fn a_value_out_of_the_enum_does_not_decode() {
+        let error = serde_json::from_value::<SignatureType>(json!(7)).unwrap_err();
+        assert!(error.to_string().contains("one of 0, 1, 2, 3"), "{error}");
+        assert_eq!(SignatureType::try_from(7), Err(7));
+        assert!(serde_json::from_value::<OrderSide>(json!(2)).is_err());
+    }
+
+    #[test]
+    fn a_value_with_no_name_round_trips_through_the_checked_type() {
+        let side: OrderSide = serde_json::from_value(json!(1)).unwrap();
+        assert_eq!(i64::from(side), 1);
+        assert_eq!(OrderSide::VALUES, [0, 1]);
+        assert_eq!(serde_json::to_value(side).unwrap(), json!(1));
+    }
+
+    #[test]
+    fn null_is_none_for_a_nullable_enum() {
+        let order: Order = serde_json::from_value(json!({
+            "signature_type": 0, "side": 0, "offset": 0, "priority": null
+        })).unwrap();
+        assert_eq!(order.priority, None);
+    }
+}
 "#;
 
 /// Every output compiles: one crate with a module per corpus document.

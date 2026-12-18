@@ -1,0 +1,137 @@
+---
+source: crates/gna-ir/tests/snapshots.rs
+expression: ir
+input_file: corpus/gna/integer-enums.yaml
+---
+{
+  "ir_version": 9,
+  "source_version": "3.0.0",
+  "document_describes": "server",
+  "info": {
+    "title": "Integer enums",
+    "version": "1.0.0",
+    "description": "Integer schemas with an `enum` of more than one value, with and without names."
+  },
+  "servers": [
+    {
+      "name": "local",
+      "host": "localhost:9000",
+      "protocol": "ws"
+    }
+  ],
+  "channels": [
+    {
+      "name": "orders",
+      "address": "/orders",
+      "messages": [
+        {
+          "key": "order",
+          "payload": {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "offset",
+                "required": true,
+                "schema": {
+                  "kind": "integer",
+                  "enum": [
+                    -1,
+                    0,
+                    1
+                  ],
+                  "enum_names": [
+                    "Behind",
+                    "Level",
+                    "Ahead"
+                  ]
+                }
+              },
+              {
+                "name": "priority",
+                "required": false,
+                "schema": {
+                  "kind": "integer",
+                  "nullable": true,
+                  "enum": [
+                    1,
+                    2,
+                    null
+                  ]
+                }
+              },
+              {
+                "name": "side",
+                "required": true,
+                "schema": {
+                  "kind": "integer",
+                  "description": "Order side, 0 BUY or 1 SELL. The document gives no names.",
+                  "enum": [
+                    0,
+                    1
+                  ]
+                }
+              },
+              {
+                "name": "signature_type",
+                "required": true,
+                "schema": {
+                  "kind": "ref",
+                  "name": "SignatureType"
+                }
+              },
+              {
+                "name": "type",
+                "required": true,
+                "schema": {
+                  "kind": "string",
+                  "const": "order"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "inbound": {
+        "tag": "type",
+        "members": [
+          {
+            "message": "order",
+            "tag_value": "order"
+          }
+        ],
+        "unknown_name": "Unknown"
+      }
+    }
+  ],
+  "operations": [
+    {
+      "name": "sendOrder",
+      "action": "send",
+      "channel": "orders",
+      "messages": [
+        "order"
+      ]
+    }
+  ],
+  "schemas": [
+    {
+      "name": "SignatureType",
+      "schema": {
+        "kind": "integer",
+        "description": "How the order is signed.",
+        "enum": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "enum_names": [
+          "EOA",
+          "POLY_PROXY",
+          "GNOSIS_SAFE",
+          "POLY_1271"
+        ]
+      }
+    }
+  ]
+}

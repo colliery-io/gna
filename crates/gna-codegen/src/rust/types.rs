@@ -51,6 +51,17 @@ pub(super) enum Item {
         /// The variant name and its value as a Rust string literal.
         variants: Vec<(String, String)>,
     },
+    /// An integer enum: a `#[repr(i64)]` enum when `variants` has the
+    /// names, else a struct that holds one of `values`.
+    IntegerEnum {
+        name: String,
+        doc: Vec<String>,
+        /// The variant name and its value, when the values have names.
+        named: Vec<(String, i64)>,
+        values: Vec<i64>,
+        /// What a decode error expects, as a Rust string literal.
+        expected: String,
+    },
     Tagged {
         name: String,
         doc: Vec<String>,
@@ -132,6 +143,22 @@ pub(super) fn item(def: &TypeDef, boxed: &BTreeSet<(String, String)>) -> Item {
                 name,
                 doc,
                 variants,
+            }
+        }
+        TypeBody::IntegerEnum { values, names } => {
+            let mut used = HashSet::new();
+            let named = names
+                .iter()
+                .zip(values)
+                .map(|(n, v)| (unique_variant(n, &mut used), *v))
+                .collect();
+            let listed: Vec<String> = values.iter().map(i64::to_string).collect();
+            Item::IntegerEnum {
+                name,
+                doc,
+                named,
+                values: values.clone(),
+                expected: format!("{:?}", format!("one of {}", listed.join(", "))),
             }
         }
         TypeBody::Tagged {
@@ -282,7 +309,7 @@ pub(super) fn boxed_fields(model: &Model) -> BTreeSet<(String, String)> {
                 }
             }
             TypeBody::Alias { target } => direct_names(target, &mut deps),
-            TypeBody::StringEnum { .. } => {}
+            TypeBody::StringEnum { .. } | TypeBody::IntegerEnum { .. } => {}
         }
         direct.insert(&def.name, deps);
     }

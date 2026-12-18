@@ -40,16 +40,20 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {}
 
 /// How to read the document.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Options {
     /// Which application the document describes (GNA-A-0002).
     pub document_describes: Side,
+    /// Names for the values of integer enums, by the JSON Pointer of their
+    /// schema (`gna generate --enum-names`).
+    pub enum_names: crate::EnumNames,
 }
 
 /// Build the IR of a loaded document.
 pub fn normalize(loaded: &Loaded, options: Options) -> Result<Ir, Error> {
-    let root = serde_json::to_value(&loaded.document)
+    let mut root = serde_json::to_value(&loaded.document)
         .map_err(|e| Error::new("", format!("cannot read the document: {e}")))?;
+    crate::enum_names::apply(&mut root, &options.enum_names)?;
     let doc = Doc { root: &root };
 
     let info = doc.info()?;

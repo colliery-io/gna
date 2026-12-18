@@ -14,7 +14,7 @@ export const unknownMessage: unique symbol = Symbol("gna.unknownMessage");
 /**
  * Depth associated with book subscription in number of levels each side.
  */
-export type Depth = number;
+export type Depth = 10 | 25 | 100 | 500 | 1000;
 
 export interface Heartbeat {
 }
@@ -22,7 +22,7 @@ export interface Heartbeat {
 /**
  * Time interval associated with ohlc subscription in minutes.
  */
-export type Interval = number;
+export type Interval = 1 | 5 | 15 | 30 | 60 | 240 | 1440 | 10080 | 21600;
 
 /**
  * Max rate-limit budget. Compare to the ratecounter field in the openOrders updates to check whether you are approaching the rate limit.

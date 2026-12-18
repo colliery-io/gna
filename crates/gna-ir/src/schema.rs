@@ -55,6 +55,7 @@ impl<'d, 'a> SchemaBuilder<'d, 'a> {
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
+        schema.enum_names = enum_names(object, pointer)?;
         schema.default = object.get("default").cloned();
         schema.discriminator = match object.get("discriminator") {
             Some(Value::String(name)) => Some(name.clone()),
@@ -274,6 +275,24 @@ fn infer_from_values(object: &Map<String, Value>) -> SchemaKind {
     } else {
         SchemaKind::Any
     }
+}
+
+/// The names of the values of an `enum`: `x-enum-varnames`, else
+/// `x-enumNames` (NSwag). A list of strings, or nothing.
+fn enum_names(object: &Map<String, Value>, pointer: &str) -> Result<Vec<String>, Error> {
+    let Some((key, list)) = ["x-enum-varnames", "x-enumNames"]
+        .into_iter()
+        .find_map(|key| object.get(key).map(|list| (key, list)))
+    else {
+        return Ok(Vec::new());
+    };
+    list.as_array()
+        .and_then(|list| {
+            list.iter()
+                .map(|name| name.as_str().map(str::to_owned))
+                .collect::<Option<Vec<_>>>()
+        })
+        .ok_or_else(|| Error::new(pointer, format!("`{key}` must be a list of strings")))
 }
 
 fn string(object: &Map<String, Value>, key: &str) -> Option<String> {
