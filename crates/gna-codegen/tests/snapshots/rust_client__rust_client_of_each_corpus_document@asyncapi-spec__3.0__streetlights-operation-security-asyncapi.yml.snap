@@ -205,8 +205,8 @@ impl LightingMeasuredClient {
         self.inner.send(message)
     }
 
-    /// Send only when connected; else give the message back.
-    pub fn try_send(&self, message: LightingMeasuredOutbound) -> Result<(), (Error, LightingMeasuredOutbound)> {
+    /// Send only when connected; else give the message back, in a `Box`.
+    pub fn try_send(&self, message: LightingMeasuredOutbound) -> Result<(), (Error, Box<LightingMeasuredOutbound>)> {
         self.inner.try_send(message)
     }
 

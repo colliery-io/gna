@@ -95,8 +95,8 @@ impl BooksClient {
         self.inner.send(message)
     }
 
-    /// Send only when connected; else give the message back.
-    pub fn try_send(&self, message: BooksOutbound) -> Result<(), (Error, BooksOutbound)> {
+    /// Send only when connected; else give the message back, in a `Box`.
+    pub fn try_send(&self, message: BooksOutbound) -> Result<(), (Error, Box<BooksOutbound>)> {
         self.inner.try_send(message)
     }
 

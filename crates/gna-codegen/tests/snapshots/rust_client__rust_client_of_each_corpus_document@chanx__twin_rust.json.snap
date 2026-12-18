@@ -99,8 +99,8 @@ impl ChatClient {
         self.inner.send(message)
     }
 
-    /// Send only when connected; else give the message back.
-    pub fn try_send(&self, message: ChatOutbound) -> Result<(), (Error, ChatOutbound)> {
+    /// Send only when connected; else give the message back, in a `Box`.
+    pub fn try_send(&self, message: ChatOutbound) -> Result<(), (Error, Box<ChatOutbound>)> {
         self.inner.try_send(message)
     }
 
@@ -241,8 +241,8 @@ impl RoomTopicClient {
         self.inner.send(message)
     }
 
-    /// Send only when connected; else give the message back.
-    pub fn try_send(&self, message: RoomTopicOutbound) -> Result<(), (Error, RoomTopicOutbound)> {
+    /// Send only when connected; else give the message back, in a `Box`.
+    pub fn try_send(&self, message: RoomTopicOutbound) -> Result<(), (Error, Box<RoomTopicOutbound>)> {
         self.inner.try_send(message)
     }
 
@@ -354,8 +354,8 @@ impl TopicHubClient {
         self.inner.send(message)
     }
 
-    /// Send only when connected; else give the message back.
-    pub fn try_send(&self, message: TopicHubOutbound) -> Result<(), (Error, TopicHubOutbound)> {
+    /// Send only when connected; else give the message back, in a `Box`.
+    pub fn try_send(&self, message: TopicHubOutbound) -> Result<(), (Error, Box<TopicHubOutbound>)> {
         self.inner.try_send(message)
     }
 
@@ -462,8 +462,8 @@ impl TopicHubRoomTopicClient {
         self.inner.send(message)
     }
 
-    /// Send only when connected; else give the message back.
-    pub fn try_send(&self, message: TopicHubRoomTopicOutbound) -> Result<(), (Error, TopicHubRoomTopicOutbound)> {
+    /// Send only when connected; else give the message back, in a `Box`.
+    pub fn try_send(&self, message: TopicHubRoomTopicOutbound) -> Result<(), (Error, Box<TopicHubRoomTopicOutbound>)> {
         self.inner.try_send(message)
     }
 

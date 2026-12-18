@@ -95,8 +95,8 @@ impl HttpsExampleComBooksIdClient {
         self.inner.send(message)
     }
 
-    /// Send only when connected; else give the message back.
-    pub fn try_send(&self, message: HttpsExampleComBooksIdOutbound) -> Result<(), (Error, HttpsExampleComBooksIdOutbound)> {
+    /// Send only when connected; else give the message back, in a `Box`.
+    pub fn try_send(&self, message: HttpsExampleComBooksIdOutbound) -> Result<(), (Error, Box<HttpsExampleComBooksIdOutbound>)> {
         self.inner.try_send(message)
     }
 

@@ -80,8 +80,10 @@ pub(crate) fn seed() -> u64 {
     todo!()
 }
 
-/// What the transport needs for TLS, made once per client.
-pub(crate) type Tls = ();
+/// What the transport needs for TLS, made once per client. A unit struct
+/// when there is nothing to set up: a binding of `()` is
+/// `clippy::let_unit_value` in the session code.
+pub(crate) struct Tls;
 
 pub(crate) fn tls(config: &Config) -> Result<Tls, Error> {
     let _ = config;

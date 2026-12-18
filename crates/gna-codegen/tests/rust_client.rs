@@ -30,10 +30,8 @@ fn rust_client_of_each_corpus_document() {
     });
 }
 
-/// Every generated crate compiles against the runtime in this repository.
-#[test]
-fn rust_packages_pass_cargo_check() {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("rust-packages-check");
+/// A workspace at `root` with one generated crate per corpus document.
+fn write_corpus_packages(root: &Path) {
     let _ = std::fs::remove_dir_all(root.join("crates"));
     let mut members = Vec::new();
     for path in common::documents() {
@@ -58,18 +56,54 @@ fn rust_packages_pass_cargo_check() {
         ),
     )
     .unwrap();
+}
+
+fn cargo_in(root: &Path, args: &[&str]) {
     let out = Command::new(env!("CARGO"))
-        .args(["check", "--workspace", "--quiet"])
-        .current_dir(&root)
+        .args(args)
+        .current_dir(root)
         .env("CARGO_TARGET_DIR", root.join("target"))
         .output()
         .unwrap();
     assert!(
         out.status.success(),
-        "{}\n{}",
+        "cargo {}\n{}\n{}",
+        args.join(" "),
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
     );
+}
+
+/// Every generated crate compiles against the runtime in this repository.
+#[test]
+fn rust_packages_pass_cargo_check() {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("rust-packages-check");
+    write_corpus_packages(&root);
+    cargo_in(&root, &["check", "--workspace", "--quiet"]);
+}
+
+/// Clippy finds neither `result_large_err` (`try_send` gives the message
+/// back in a `Box`) nor `let_unit_value` (the `Tls` of the native transport
+/// without the `tls` feature) in a generated crate, with or without `tls`.
+#[test]
+fn rust_packages_pass_these_clippy_lints() {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("rust-packages-clippy");
+    write_corpus_packages(&root);
+    let lints = [
+        "--",
+        "-A",
+        "warnings",
+        "-D",
+        "clippy::result_large_err",
+        "-D",
+        "clippy::let_unit_value",
+    ];
+    for features in [None, Some("--no-default-features")] {
+        let mut args = vec!["clippy", "--workspace", "--quiet"];
+        args.extend(features);
+        args.extend(lints);
+        cargo_in(&root, &args);
+    }
 }
 
 /// The generated clients of the colliery documents compile for wasm32,

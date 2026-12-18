@@ -115,8 +115,8 @@ impl AgentClient {
         self.inner.send(message)
     }
 
-    /// Send only when connected; else give the message back.
-    pub fn try_send(&self, message: AgentOutbound) -> Result<(), (Error, AgentOutbound)> {
+    /// Send only when connected; else give the message back, in a `Box`.
+    pub fn try_send(&self, message: AgentOutbound) -> Result<(), (Error, Box<AgentOutbound>)> {
         self.inner.try_send(message)
     }
 

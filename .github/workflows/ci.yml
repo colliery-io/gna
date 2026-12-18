@@ -60,6 +60,8 @@ jobs:
           # A types-only crate and the generated clients are checked for wasm
           # (GNA-T-0028, GNA-T-0039).
           targets: wasm32-unknown-unknown
+          # The generated crates are checked with clippy.
+          components: clippy
       - uses: Swatinem/rust-cache@v2
       # The emitter tests run ty and tsc, and the round trips (crates/gna-e2e)
       # run the Python and TypeScript SDKs.
